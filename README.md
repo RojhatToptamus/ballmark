@@ -43,12 +43,15 @@ pnpm install
 pnpm build:programs      # builds programs/elf/*.so and verifies checksums (about 5 minutes the first time)
 pnpm install:agave       # once; or set AGAVE_BIN to an existing Agave ≥ 4.4.1 bin directory
 
-pnpm localnet            # terminal 1: clean local validator on 127.0.0.1:8899
+pnpm localnet            # terminal 1: clean local validator on 127.0.0.1:8899 (runs until stopped, prints nothing)
 
 pnpm typecheck           # terminal 2
 pnpm test:e2e            # full flow incl. transfer fixing      → results/e2e-localnet.md         (about 5 minutes)
 pnpm test:deficit        # deficit-mode exit                    → results/e2e-deficit-localnet.md (about 4 minutes)
 ```
+
+The validator is ready when `getHealth` on `http://127.0.0.1:8899` returns `ok`. Stop it when you are done: its
+ledger under `data/ledger` grows quickly.
 
 Both test scripts deploy the programs if needed, create a fresh market, start the guardian in-process and
 check every balance against on-chain accounts. On a local validator the admin keypair is created

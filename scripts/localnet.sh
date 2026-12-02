@@ -13,4 +13,4 @@ fi
 DATA="${BALLMARK_DATA:-$ROOT/data}"
 mkdir -p "$DATA"
 rm -f "$DATA/programs.localnet.json" "$DATA/deployment.localnet.json" "$DATA/guardian-state.localnet.json" "$DATA/transfer-claims.localnet.json"
-exec "$VALIDATOR" --reset --quiet --ledger "$DATA/ledger" --rpc-port 8899
+exec "$VALIDATOR" --reset --quiet --ledger "$DATA/ledger" --rpc-port 8899 --limit-ledger-size 10000
