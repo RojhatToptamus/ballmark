@@ -1,0 +1,199 @@
+diff --git a/Percolator/LimitMatcher.lean b/Percolator/LimitMatcher.lean
+index 907911a..77f7c2a 100644
+--- a/Percolator/LimitMatcher.lean
++++ b/Percolator/LimitMatcher.lean
+@@ -690,7 +690,7 @@ def handlePlaceOrder (input : Ptr) : SolanaM Unit := do
+ 
+ /-- Op 2 (`FillOrders`): Invoked ONLY via `Percolator::TradeWithMatcher` (`extraAcc = SysvarInstructions`). -/
+ def handleFillOrders (input : Ptr) : SolanaM Unit := do
+-  let (ctx, sysvarIx, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
++  let (ctx, sysvarIx, lpPfl, ix, progId) ← parseStrict3 input PErr.aliasedAccounts
+   SolanaM.require (ix.len >= 80) Err.invalidInstructionData
+   SolanaM.require (← AccountView.isWritable ctx) Err.invalidAccountData
+   SolanaM.require (← pubkeyEq (AccountView.ownerPtr ctx) progId) Err.illegalOwner
+@@ -698,6 +698,12 @@ def handleFillOrders (input : Ptr) : SolanaM Unit := do
+   let d := AccountView.dataPtr ctx
+   SolanaM.require ((← loadU32 d BookOff.magic) == MAGIC_MRET) PErr.invalidMagic
+   SolanaM.require ((← loadU8 d BookOff.paused) == 0) LErr.paused
++  -- PoC patch (owner check): the LP portfolio that core settles against must be a Percolator
++  -- portfolio owned by this book's owner. Without it any portfolio that points its `matcherCtx`
++  -- at this book can consume the book's orders.
++  SolanaM.require (← pubkeyEq (AccountView.ownerPtr lpPfl) (d + BookOff.percolatorProg)) PErr.ownerMismatch
++  SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) PErr.ownerMismatch
++  SolanaM.require (← pubkeyEq (AccountView.dataPtr lpPfl + PflOff.owner) (d + BookOff.owner)) PErr.ownerMismatch
+ 
+   checkCallerIsPercolatorTradeWithMatcher ctx sysvarIx (d + BookOff.percolatorProg) (d + BookOff.dex)
+ 
+diff --git a/Percolator/Program.lean b/Percolator/Program.lean
+index f87dc7c..6e29556 100644
+--- a/Percolator/Program.lean
++++ b/Percolator/Program.lean
+@@ -857,10 +857,10 @@ def handleUpdateCreateFee (input : Ptr) : SolanaM Unit := do
+     - Clamps signed sample premium `(execPrice - markP) * 10^6 / markP` to `±maxMoveBps * 100`,
+     - Weights by `min(25%, qty / oiRef)` so dust trades shift `premiumEwma` by ~0 and wash
+       manipulation pays real non-refundable `tradeFeeBps`! -/
+-@[noinline] def updatePremiumEwma (mData : Ptr) (qty execPrice markP oiRef fee : UInt64) : SolanaM Unit := do
+-  if execPrice == 0 || fee == 0 || oiRef == 0 || markP == 0 then return ()
++@[noinline] def updatePremiumEwma (mData : Ptr) (qty execPrice markP oiRef fee : UInt64) : SolanaM UInt64 := do
++  if execPrice == 0 || fee == 0 || oiRef == 0 || markP == 0 then return 0
+   let cfg ← loadU64 mData MktOff.fundingCfg
+-  if cfg == 0 then return ()
++  if cfg == 0 then return 0
+   let isPos := execPrice >= markP
+   let pDiff := if isPos then execPrice - markP else markP - execPrice
+   let rawSample ← mulDiv64 pDiff POS_SCALE markP
+@@ -869,7 +869,7 @@ def handleUpdateCreateFee (input : Ptr) : SolanaM Unit := do
+   let sampleBiased := if isPos then PREM_ZERO + sampleMag else PREM_ZERO - sampleMag
+   let rawW ← mulDiv64 qty POS_SCALE oiRef
+   let wE6 := if rawW < MAX_PREM_WEIGHT_E6 then rawW else MAX_PREM_WEIGHT_E6
+-  if wE6 == 0 then return ()
++  if wE6 == 0 then return 0
+   let curBiased ← loadU64 mData MktOff.premiumEwma
+   let cur := if curBiased == 0 then PREM_ZERO else curBiased
+   let nextBiased ←
+@@ -880,6 +880,15 @@ def handleUpdateCreateFee (input : Ptr) : SolanaM Unit := do
+       let step ← mulDiv64 (cur - sampleBiased) wE6 POS_SCALE
+       pure (cur - step)
+   storeU64 mData MktOff.premiumEwma nextBiased
++  -- PATCH C5: how much future mark-to-market this trade created. The premium is later turned 1:1 into a
++  -- mark move, which transfers `premium × OI × mark` between longs and shorts. Only growth of |premium| counts.
++  let magCur  := if cur >= PREM_ZERO then cur - PREM_ZERO else PREM_ZERO - cur
++  let magNext := if nextBiased >= PREM_ZERO then nextBiased - PREM_ZERO else PREM_ZERO - nextBiased
++  let sameSide := (cur >= PREM_ZERO) == (nextBiased >= PREM_ZERO)
++  let grownE6 := if sameSide then (if magNext > magCur then magNext - magCur else 0) else magNext
++  if grownE6 == 0 then return 0
++  let oiNotional ← mulDiv64Ceil oiRef markP POS_SCALE
++  mulDiv64Ceil oiNotional grownE6 POS_SCALE
+ 
+ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
+   let (dex, mkt, mint, oracleAuth, creatorRaw, creatorTok, feeVaultTokRaw, tokProg, ix, progId) ← parse8 input
+@@ -999,6 +1008,65 @@ def handleUpdateMarketAuth (input : Ptr) : SolanaM Unit := do
+       storeU64 mData (MktOff.marketAdmin + 8)  0
+       storeU64 mData (MktOff.marketAdmin + 16) 0
+       storeU64 mData (MktOff.marketAdmin + 24) 0
++  else if role == 2 then
++    -- PATCH C2 (Reopen): a wound-down market that is completely flat and fully paid out goes back to ACTIVE.
++    -- The next `UpdateOracle` then uses the existing empty-market snap to set the reopening price.
++    SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_WINDDOWN) PErr.invalidStatus
++    SolanaM.require ((← loadU64 mData MktOff.oiLong) == 0 && (← loadU64 mData MktOff.oiShort) == 0 &&
++                     (← loadU64 mData MktOff.rawBasisLong) == 0 && (← loadU64 mData MktOff.rawBasisShort) == 0 &&
++                     (← loadU64 mData MktOff.activeLegs) == 0 && (← loadU64 mData MktOff.totalPosPnl) == 0) PErr.nonzeroOi
++    storeU8  mData MktOff.status STATUS_ACTIVE
++    storeU8  mData MktOff.deficitMode 0
++    storeU64 mData MktOff.windDownSlot 0
++    storeU64 mData MktOff.lastRampSlot 0
++    storeU64 mData MktOff.lastOracleSlot (← getClockSlot)
++    storeU64 mData MktOff.premiumEwma PREM_ZERO
++  else if role == 3 then
++    -- PATCH C4 (SetParams): `maxOi` may change at any time (lowering it only blocks new opens);
++    -- the margin/fee block may change only while the market is completely empty.
++    SolanaM.require (ix.len >= 10) Err.invalidInstructionData
++    let st ← loadU8 mData MktOff.status
++    SolanaM.require (st == STATUS_ACTIVE || st == STATUS_WINDDOWN) PErr.invalidStatus
++    let maxOi ← loadU64 ix.ptr 2
++    SolanaM.require (maxOi > 0 && maxOi <= MAX_OI) PErr.invalidParams
++    let nt ← mulDiv64Ceil maxOi (← loadU64 mData MktOff.markPrice) POS_SCALE
++    SolanaM.require (nt <= MAX_MKT_NOTIONAL) PErr.invalidParams
++    storeU64 mData MktOff.maxOi maxOi
++    if ix.len >= 74 then
++      SolanaM.require ((← loadU64 mData MktOff.oiLong) == 0 && (← loadU64 mData MktOff.oiShort) == 0 &&
++                       (← loadU64 mData MktOff.rawBasisLong) == 0 && (← loadU64 mData MktOff.rawBasisShort) == 0 &&
++                       (← loadU64 mData MktOff.activeLegs) == 0 && (← loadU64 mData MktOff.totalPosPnl) == 0) PErr.nonzeroOi
++      let imBps        ← loadU64 ix.ptr 10
++      let mmBps        ← loadU64 ix.ptr 18
++      let liqFeeBps    ← loadU64 ix.ptr 26
++      let tradeFeeBps  ← loadU64 ix.ptr 34
++      let maxMoveBps   ← loadU64 ix.ptr 42
++      let minMm        ← loadU64 ix.ptr 50
++      let maxStaleness ← loadU64 ix.ptr 58
++      let exitWindow   ← loadU64 ix.ptr 66
++      SolanaM.require (exitWindow >= MIN_EXIT_WINDOW && exitWindow <= MAX_EXIT_WINDOW &&
++                       maxStaleness >= 1 && maxStaleness <= MAX_STALENESS) PErr.invalidParams
++      SolanaM.require (mmBps > 0 && mmBps < imBps && imBps <= BPS_DEN) PErr.invalidParams
++      SolanaM.require (liqFeeBps <= mmBps && maxMoveBps <= 1500 && tradeFeeBps <= 1000) PErr.invalidParams
++      let k5MoveBps := 5 * maxMoveBps + (maxMoveBps * maxMoveBps * 12 + 9999) / 10000
++      let liqAtP5   := liqFeeBps + (liqFeeBps * k5MoveBps + 9999) / 10000
++      SolanaM.require ((← checkedAdd64 k5MoveBps liqAtP5) <= mmBps &&
++                       (← checkedAdd64 mmBps maxMoveBps) <= imBps) PErr.invalidParams
++      checkFundingCfg (← loadU64 mData MktOff.fundingCfg) tradeFeeBps maxMoveBps
++      storeU64 mData MktOff.imBps imBps
++      storeU64 mData MktOff.mmBps mmBps
++      storeU64 mData MktOff.liqFeeBps liqFeeBps
++      storeU64 mData MktOff.tradeFeeBps tradeFeeBps
++      storeU64 mData MktOff.maxMoveBps maxMoveBps
++      storeU64 mData MktOff.minMm minMm
++      storeU64 mData MktOff.maxStaleness maxStaleness
++      storeU64 mData MktOff.exitWindow exitWindow
++  else if role == 4 then
++    -- PATCH C5 (SetImpact): the price-impact fee rate may change at any time; it only affects future trades.
++    SolanaM.require (ix.len >= 10) Err.invalidInstructionData
++    let bps ← loadU64 ix.ptr 2
++    SolanaM.require (bps <= BPS_DEN && (← loadU16 mData MktOff.maxFrontBps).toUInt64 <= bps) PErr.invalidParams
++    storeU64 mData MktOff.maxInsDrawBps bps
+   else
+     SolanaM.require (n >= 3) Err.notEnoughAccountKeys
+     let newOracle ← AccountView.nextCursor admin
+@@ -1450,6 +1518,19 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
+     addU64At mData MktOff.rewardAccrued  rewFee
+     addU64At dData DexOff.totalRewards   rewFee
+ 
++/-- PATCH C5 (price-impact fee): the portfolio that paid the exec-price spread also pays
++    `impactBps` (stored in the otherwise unused `Market.maxInsDrawBps`) of the PnL its trade created.
++    Routed through `creditTradeFee` exactly like the ordinary trade fee. -/
++@[noinline] def chargeImpactFee (dData mData payerData : Ptr) (pnlCreated : UInt64) : SolanaM Unit := do
++  if pnlCreated == 0 then return ()
++  let bps ← loadU64 mData MktOff.maxInsDrawBps
++  if bps == 0 then return ()
++  let tax ← mulDiv64Ceil pnlCreated bps BPS_DEN
++  let c ← loadU64 payerData PflOff.capital
++  SolanaM.require (c >= tax) PErr.insufficientFunds
++  storeU64 payerData PflOff.capital (c - tax)
++  creditTradeFee dData mData tax
++
+ /-- Shared core bilateral trade execution (used identically by `Trade` and CPI-Out `TradeWithMatcher`).
+     Takes 5 pointer args (`argsPtr` = `[mktKeyPtr:u64, mode:u64, qty:u64, execPrice:u64]`) so both
+     paths share 100% identical conservation, `maxMoveBps` spread clamping, fee splitting, and margin checks. -/
+@@ -1513,7 +1594,8 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
+       storeU64 fLData PflOff.capital (cL - fee)
+       storeU64 fSData PflOff.capital (cS - fee)
+       creditTradeFee dData mData (← checkedAdd64 fee fee)
+-      updatePremiumEwma mData qty execPrice markP maxOi' fee
++      let created ← updatePremiumEwma mData qty execPrice markP maxOi' fee
++      chargeImpactFee dData mData (if execPrice > markP then fLData else fSData) created
+ 
+     if sL == SIDE_FLAT then
+       storeU8  lpL LegOff.side SIDE_LONG
+@@ -1674,7 +1756,11 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
+       SolanaM.require (cBuy >= fee) PErr.insufficientFunds
+       storeU64 fSData PflOff.capital (cBuy - fee)
+       creditTradeFee dData mData fee
+-      updatePremiumEwma mData qty execPrice markP oiSide fee
++      let created ← updatePremiumEwma mData qty execPrice markP oiSide fee
++      -- same payer as `applyExecSpread` above: mode 2 buyer pays above mark, mode 3 seller-of-cover pays above mark
++      let payer := if mode == 2 then (if execPrice > markP then fSData else fLData)
++                   else (if execPrice > markP then fLData else fSData)
++      chargeImpactFee dData mData payer created
+ 
+     if sBuy == SIDE_FLAT then
+       storeU8  lpBuy LegOff.side targetSide
+@@ -1895,6 +1981,9 @@ def handleLiquidate (input : Ptr) : SolanaM Unit := do
+   let availCap ← checkedAdd64 freeCap legLock
+   let eq ← checkedAdd64 availCap posPnl
+   SolanaM.require (shortfall > 0 || eq < legMm) PErr.positionHealthy
++  -- PATCH C3: between MM and MM/2 only a takeover (mode 1) may liquidate; ADL (mode 0) needs eq < MM/2 or bankruptcy.
++  if mode != 1 then
++    SolanaM.require (shortfall > 0 || eq < (legMm >>> 1)) PErr.positionHealthy
+ 
+   -- Fair gradual deficit-scaled liquidation fee strictly bounded by `freeCap + legLock`
+   -- (NEVER touches any other leg's `lockedMm` firewall!).
+@@ -2076,7 +2165,9 @@ def handleStartWindDown (input : Ptr) : SolanaM Unit := do
+     let lastSlot ← loadU64 mData MktOff.lastOracleSlot
+     let maxStale ← loadU64 mData MktOff.maxStaleness
+     let age := if curSlot >= lastSlot then curSlot - lastSlot else 0
+-    SolanaM.require (age > maxStale) PErr.oracleNotStale
++    -- PATCH C1: a stale oracle only pauses the market (opens + liquidations are already blocked by
++    -- `checkOracleFresh`). Strangers may wind it down only after ABANDON_SLOTS (~30 days) of silence.
++    SolanaM.require (age > maxStale && age - maxStale > 6_480_000) PErr.oracleNotStale
+ 
+   storeU8  mData MktOff.status STATUS_WINDDOWN
+   storeU64 mData MktOff.windDownSlot curSlot

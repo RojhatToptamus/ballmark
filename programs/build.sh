@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Reproducible build of the two on-chain programs Ballmark deploys:
+#   percolator.so     percolator-lean core + Ballmark patches C1-C5
+#   limit_matcher.so  percolator-lean LimitMatcher + ownership patch
+#
+# Pinned inputs:
+#   percolator-lean  https://github.com/aeyakovenko/percolator-lean  9431d6216fa59b9db422c14d8bc6898253835937
+#   lean-svm         https://github.com/aeyakovenko/lean-svm         8abb4ca1c14082a67390cc28200eed3ff230c3d0
+#   Lean             4.36.0 (from the repositories' lean-toolchain files, installed through elan)
+#   patch            programs/patches/0001-ballmark-core-and-limitmatcher.patch
+#
+# Output: programs/elf/percolator.so, programs/elf/limit_matcher.so, checked against programs/SHA256SUMS.
+# Only the two program modules are compiled; the upstream proof files are NOT rebuilt (see README, "Known limitations").
+#
+# Usage: bash programs/build.sh            (needs git, curl, and about 4 GB of disk for the Lean toolchain)
+#        BALLMARK_BUILD_DIR=/some/dir      to choose the working directory (default: programs/.build)
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+WORK="${BALLMARK_BUILD_DIR:-$HERE/.build}"
+PERCOLATOR_LEAN_REPO="https://github.com/aeyakovenko/percolator-lean"
+PERCOLATOR_LEAN_COMMIT="9431d6216fa59b9db422c14d8bc6898253835937"
+LEAN_SVM_REPO="https://github.com/aeyakovenko/lean-svm"
+LEAN_SVM_COMMIT="8abb4ca1c14082a67390cc28200eed3ff230c3d0"
+PATCH="$HERE/patches/0001-ballmark-core-and-limitmatcher.patch"
+
+mkdir -p "$WORK" "$HERE/elf"
+
+if ! command -v lake >/dev/null 2>&1; then
+  export ELAN_HOME="${ELAN_HOME:-$WORK/.elan}"
+  if [ ! -x "$ELAN_HOME/bin/lake" ]; then
+    echo "== installing elan into $ELAN_HOME"
+    curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --no-modify-path --default-toolchain none
+  fi
+  export PATH="$ELAN_HOME/bin:$PATH"
+fi
+
+checkout() { # dir repo commit
+  if [ ! -d "$1/.git" ]; then git clone --quiet "$2" "$1"; fi
+  git -C "$1" fetch --quiet origin
+  git -C "$1" reset --quiet --hard
+  git -C "$1" clean --quiet -fd
+  git -C "$1" checkout --quiet --detach "$3"
+}
+echo "== fetching pinned sources"
+checkout "$WORK/lean-svm" "$LEAN_SVM_REPO" "$LEAN_SVM_COMMIT"
+checkout "$WORK/percolator-lean" "$PERCOLATOR_LEAN_REPO" "$PERCOLATOR_LEAN_COMMIT"
+
+echo "== applying $(basename "$PATCH")"
+git -C "$WORK/percolator-lean" apply --whitespace=nowarn "$PATCH"
+
+echo "== building the lean-svm compiler"
+(cd "$WORK/lean-svm" && lake build)
+
+echo "== compiling the patched programs to sBPF v3"
+cd "$WORK/percolator-lean"
+lake build Percolator.Program Percolator.LimitMatcher
+mkdir -p build
+export LEAN_PATH="../lean-svm/.lake/build/lib/lean:.lake/build/lib/lean"
+../lean-svm/.lake/build/bin/lean-svm build Percolator.Program Percolator.Program.entrypoint -o build/percolator.so
+../lean-svm/.lake/build/bin/lean-svm build Percolator.LimitMatcher Percolator.LimitMatcher.entrypoint -o build/limit_matcher.so
+cp build/percolator.so build/limit_matcher.so "$HERE/elf/"
+
+echo "== verifying checksums"
+cd "$HERE/elf"
+if command -v sha256sum >/dev/null 2>&1; then sha256sum -c ../SHA256SUMS; else shasum -a 256 -c ../SHA256SUMS; fi
+echo "== done: $HERE/elf"
