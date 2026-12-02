@@ -1,0 +1,29 @@
+{
+  "name": "ballmark",
+  "private": true,
+  "type": "module",
+  "description": "Perpetual futures on football players' transfer values, anchored to official transfer fees. Hackathon prototype on Solana (Percolator).",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "build:programs": "bash programs/build.sh",
+    "install:agave": "bash scripts/install-agave.sh",
+    "localnet": "bash scripts/localnet.sh",
+    "bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap.ts",
+    "guardian": "tsx --env-file-if-exists=.env scripts/guardian.ts",
+    "test:e2e": "tsx --env-file-if-exists=.env tests/e2e.ts",
+    "test:deficit": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/e2e-deficit.ts",
+    "test": "pnpm typecheck && pnpm test:e2e && pnpm test:deficit"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.3.11",
+    "@solana/web3.js": "^1.95.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.10",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.2"
+  }
+}

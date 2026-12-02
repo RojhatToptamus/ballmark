@@ -1,0 +1,23 @@
+# dependencies and tools
+node_modules/
+.tools/
+
+# runtime state: deployment records (contain the market oracle key), guardian state, transfer claims,
+# downloaded documents, local validator ledger, test reports
+data/
+results/
+
+# secrets
+.env
+.env.*
+!.env.example
+.keys/
+*keypair*.json
+*.pem
+
+# build output of programs/build.sh
+programs/elf/
+programs/.build/
+
+.DS_Store
+*.log
