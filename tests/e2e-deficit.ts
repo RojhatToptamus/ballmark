@@ -1,0 +1,62 @@
+// Deficit-mode exit: the keeper is switched off during a transfer fixing, a short's loss outgrows its
+// collateral, the late liquidation puts the market into deficit mode, and the guardian resets it
+// (StartWindDown → ClearDeadLeg / ForceClosePair → Reopen). Winners are paid pro rata from what the loser had.
+//
+//   pnpm localnet          (terminal 1)
+//   pnpm test:deficit      (terminal 2)   → results/e2e-deficit-<cluster>.md
+//
+// EXIT_WINDOW_SLOTS=20 (set by the package script) keeps the wind-down wait short. Limitation: in this
+// scenario ADL empties the market before the reset, so the ForceClosePair branch is not exercised.
+import fs from "fs";
+import path from "path";
+import { Chain, loadAdminKeypair } from "../src/chain.ts";
+import { bootstrap } from "../src/deployment.ts";
+import { Client } from "../src/client.ts";
+import { ADMIN_KEYPAIR, CLUSTER, DATA, ROOT, RPC, IS_LOCAL } from "../src/config.ts";
+import { Guardian } from "../src/guardian/guardian.ts";
+import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import * as L from "../src/percolator/index.ts";
+import { LM } from "../src/percolator/index.ts";
+import { Report, usd, Q, until } from "./harness.ts";
+
+if (CLUSTER === "custom") throw new Error("this run mints test USDC from the admin key; it runs on localnet or devnet only");
+const r = new Report();
+const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.check(ok, msg);
+
+const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
+fs.mkdirSync(DATA, { recursive: true });
+for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
+out(`# Deficit-mode exit — ${CLUSTER} — ${new Date().toISOString()}\n`);
+const d = await bootstrap(chain, { player: "Demo Player", placeholderPrice: 1_000_000n, say: () => {} });
+const c = new Client(chain, d), oracle = new AdminApprovalOracle(DATA), g = new Guardian(chain, d, admin, oracle, DATA);
+g.start();
+const WALLET = Q(5000);
+const mk = async (n: string, dep: number) => { const u = await c.createUser(n, WALLET); await c.deposit(u, Q(dep)); return u; };
+const alice = await mk("alice", 2000), carol = await mk("carol", 2000), bob = await mk("bob", 505);
+await c.placeOrder(alice, { slot: 0, isBuy: true, limitPrice: Q(5.1), qty: Q(60), flags: LM.FLAG.PRICE_IMPROVE });
+await c.placeOrder(bob, { slot: 0, isBuy: false, limitPrice: Q(4.9), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
+await g.open();
+await c.take(alice, bob, { takerIsLong: true, maxQty: Q(60) }); await c.cancelAll(alice);
+await c.take(carol, bob, { takerIsLong: true, maxQty: Q(40) });
+out("Start: alice long 60, carol long 40, bob short 100 (minimum collateral 505), mark 5.00. The keeper is off.\n");
+g.keeperEnabled = false;
+const claim = await oracle.propose({ player: "Demo Player", feeEur: "11000000", source: "TEST (fictional)", proposer: "test", documentBase64: fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt")).toString("base64"), documentContentType: "text/plain" });
+oracle.decide(claim.id, "REVIEW", "admin"); oracle.decide(claim.id, "APPROVE", "admin");
+await until("carry to 11", async () => oracle.get(claim.id)!.status === "DONE", 900_000);
+check((await c.market()).markPrice === Q(11), "mark carried to 11.00; bob's loss is 600, his collateral 504 (not liquidated)");
+g.keeperEnabled = true;
+await g.keeper(true, true);
+check(L.deficitMode(await chain.data(d.market)), "the late liquidation put the market into deficit mode");
+await until("guardian resets the market", async () => { const data = await chain.data(d.market); return L.parseMarket(data).status === L.STATUS.ACTIVE && !L.deficitMode(data) && !g.state.deficitReset; }, 900_000);
+const m = await c.market();
+check(m.status === L.STATUS.ACTIVE && m.oiLong === 0n && m.oiShort === 0n, `the guardian completed the reset: market ${m.statusName}, open interest 0, mark ${usd(m.markPrice)}`);
+const tot = async (u: typeof alice) => (await chain.tokenBalance(u.token)) + (await c.view(u.portfolio)).equity - WALLET;
+const [ra, rc, rb] = [await tot(alice), await tot(carol), await tot(bob)];
+check(ra > 0n && rc > 0n && ra + rc < Q(600) && rb >= -Q(505), `winners were paid short: alice ${usd(ra)} (full payment 360), carol ${usd(rc)} (full payment 240); bob ${usd(rb)} (deposited 505)`);
+check((ra * 40n - rc * 60n < Q(60)) && (rc * 60n - ra * 40n < Q(60)), "the haircut is proportional between the two winners");
+const cons = await c.conservation();
+check(cons.ok, `vault balanced: ${usd(cons.vault)}`);
+out("\nGuardian events:\n");
+for (const e of g.state.events.filter((e) => e.kind !== "fixing")) out(`- ${e.kind}: ${e.detail}`);
+g.stop();
+r.finish(`e2e-deficit-${CLUSTER}.md`);

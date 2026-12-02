@@ -1,0 +1,14 @@
+TEST DOCUMENT — NOT A REAL DISCLOSURE
+
+This file is used only by the end-to-end tests, to exercise the transfer oracle's document download and
+storage step. The player, the clubs and the amount are fictional.
+
+Material event disclosure (sample format)
+Subject: Professional football player transfer
+Player: Demo Player
+Selling club: Example Sports Club Inc.
+Buying club: Example FC
+Transfer type: Sale (permanent)
+Fixed guaranteed transfer fee: EUR 10,000,000 (excluding VAT)
+Contingent bonuses: up to EUR 2,000,000 (not part of the fixing)
+Sell-on share: 10% (not part of the fixing)
