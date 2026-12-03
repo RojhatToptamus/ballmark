@@ -231,6 +231,8 @@ reclaims SOL from abandoned loader buffers.
   so automatic retries can keep it used up. Off a local validator, the indexer reads at most 5 transactions per
   batch and waits about 1 second per transaction before the next batch. Its connection does not retry HTTP 429. After
   a rate-limit answer, the indexer makes no request for 15 seconds and then continues where it stopped.
+- The public devnet endpoint can answer a JSON-RPC batch in a different order than the requests (seen on 2026-12-03;
+  JSON-RPC allows it). The indexer matches each transaction in a batch answer by its own signature.
 
 ### Run plan
 

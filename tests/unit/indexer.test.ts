@@ -23,6 +23,8 @@ class FakeNode {
   /** Answers the next getTransactions calls with a rate-limit error. */
   refuse = 0;
   calls = 0;
+  /** Answers getTransactions batches in reverse order, as JSON-RPC allows. */
+  reverse = false;
   add(slot: number, price: bigint) { this.txs.unshift({ signature: `sig${slot}`, slot, price }); this.slot = Math.max(this.slot, slot + 2); }
   addOther(address: { toBase58(): string }, slot: number) {
     const k = address.toBase58(), list = this.other.get(k) ?? [];
@@ -52,7 +54,7 @@ class FakeNode {
       async getTransactions(sigs: string[]): Promise<(VersionedTransactionResponse | null)[]> {
         if (node.refuse > 0) { node.refuse--; throw new Error("failed to get transactions: Too many requests for a specific RPC call"); }
         node.requested.push(...sigs);
-        return sigs.map((s) => {
+        const answers = sigs.map((s) => {
           const o = [...node.other.values()].flat().find((x) => x.signature === s);
           if (o) {
             const message = new TransactionMessage({ payerKey: oracle, recentBlockhash: key().toBase58(), instructions: [] }).compileToV0Message();
@@ -65,6 +67,7 @@ class FakeNode {
           const logs = [`Program ${cfg.percolator.toBase58()} invoke [1]`, `Program log: 0x1, 0x1, 0x${t.price.toString(16)}, 0x0, 0x0`, `Program ${cfg.percolator.toBase58()} success`];
           return { slot: t.slot, blockTime: null, transaction: { message, signatures: [s] }, meta: { err: null, logMessages: logs, fee: 0, preBalances: [], postBalances: [] } } as unknown as VersionedTransactionResponse;
         });
+        return node.reverse ? answers.reverse() : answers;
       },
     } as unknown as Connection;
   }
@@ -134,4 +137,14 @@ test("after a rate-limit answer the indexer pauses, then continues where it stop
   await ix.poll();
   assert.deepEqual(store.marks().map((m) => m.slot), [10]);
   assert.equal(ix.health.lastError, null);
+});
+
+test("a batch answered out of order is matched by signature, not by position", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000);
+  node.reverse = true;
+  node.add(10, 5_000_000n);
+  node.add(11, 5_010_000n);
+  node.add(12, 5_020_000n);
+  await ix.poll();
+  assert.deepEqual(store.marks().map((m) => [m.signature, m.slot, m.price]), [["sig10", 10, "5000000"], ["sig11", 11, "5010000"], ["sig12", 12, "5020000"]]);
 });

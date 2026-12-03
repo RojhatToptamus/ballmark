@@ -102,7 +102,9 @@ export class Indexer {
         if (i > 0 && this.spacingMs) await sleep(this.batchSize * this.spacingMs);
         const batch = todo.slice(i, i + this.batchSize), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
         const txs = live.length ? await this.conn.getTransactions(live, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }) : [];
-        const bySig = new Map(live.map((sig, j) => [sig, txs[j]]));
+        // JSON-RPC allows batch answers in any order, and the public devnet endpoint uses that: match each answer by
+        // its own signature (the first one is the transaction's id), never by its position in the batch
+        const bySig = new Map(txs.flatMap((tx) => (tx ? [[tx.transaction.signatures[0], tx] as const] : [])));
         await this.learnOwners([...bySig.values()]);
         for (const [sig, s] of batch) {
           const tx = bySig.get(sig);
