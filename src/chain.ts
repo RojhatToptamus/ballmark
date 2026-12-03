@@ -31,6 +31,8 @@ export class Chain {
   log: { label: string; sig: string }[] = [];
   /** A long-running service turns this off so that `log` does not grow without bound. */
   keepLog = true;
+  /** The fetch of `conn`: requests made through it share its spacing (`maxRps`). */
+  readonly fetch: typeof fetch;
   private signer: WalletSigner;
   /** `maxRps` > 0 spaces out all HTTP RPC requests (public devnet endpoints rate-limit aggressively). Network errors
    *  and HTTP 502/503/504 are retried with backoff (sdk/rpc.ts); RPC_DEBUG=1 logs every non-200 answer. */
@@ -43,7 +45,8 @@ export class Chain {
       }
       return res;
     };
-    this.conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps, fetchImpl: logged }) });
+    this.fetch = rpcFetch({ maxRps, fetchImpl: logged });
+    this.conn = new Connection(rpc, { commitment: "confirmed", fetch: this.fetch });
     this.signer = keypairSigner(payer);
   }
 

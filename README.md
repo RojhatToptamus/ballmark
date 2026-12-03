@@ -227,8 +227,10 @@ reclaims SOL from abandoned loader buffers.
   outcome is unknown, the code reports `timeout` and the guardian decides again in its next step from chain state.
 - The guardian and the indexer retry a failed step in their next round. `GET /health` shows the last error of each.
 - The public devnet endpoint limits `getTransaction` more strictly than other calls. On 2026-12-03 it refused batches
-  of 8 or more of these calls and allowed about 6 in 10 seconds. Off a local validator, the indexer reads at most 5
-  transactions per batch, and web3.js waits and retries when the endpoint answers HTTP 429.
+  of 8 or more of these calls, and a second batch of 5 within about 3 seconds. A refused request also uses the budget,
+  so automatic retries can keep it used up. Off a local validator, the indexer reads at most 5 transactions per
+  batch and waits about 1 second per transaction before the next batch. Its connection does not retry HTTP 429. After
+  a rate-limit answer, the indexer makes no request for 15 seconds and then continues where it stopped.
 
 ### Run plan
 

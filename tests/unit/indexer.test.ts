@@ -20,6 +20,9 @@ class FakeNode {
   other = new Map<string, { signature: string; slot: number }[]>();
   /** Every signature passed to getTransactions. */
   requested: string[] = [];
+  /** Answers the next getTransactions calls with a rate-limit error. */
+  refuse = 0;
+  calls = 0;
   add(slot: number, price: bigint) { this.txs.unshift({ signature: `sig${slot}`, slot, price }); this.slot = Math.max(this.slot, slot + 2); }
   addOther(address: { toBase58(): string }, slot: number) {
     const k = address.toBase58(), list = this.other.get(k) ?? [];
@@ -32,7 +35,7 @@ class FakeNode {
     market.writeUInt32LE(L.MAGIC.MARKET, 0);
     market.writeBigUInt64LE(20n, L.MktOff.tradeFeeBps);
     return {
-      getSlot: async () => node.slot,
+      getSlot: async () => { node.calls++; return node.slot; },
       getFirstAvailableBlock: async () => node.first,
       getAccountInfo: async () => ({ data: market, owner: cfg.percolator, lamports: 1, executable: false }),
       getProgramAccounts: async () => [],
@@ -47,6 +50,7 @@ class FakeNode {
         return node.txs.slice(from, from + (o.limit ?? 1000)).map((t) => ({ signature: t.signature, slot: t.slot, err: null, memo: null, blockTime: null }));
       },
       async getTransactions(sigs: string[]): Promise<(VersionedTransactionResponse | null)[]> {
+        if (node.refuse > 0) { node.refuse--; throw new Error("failed to get transactions: Too many requests for a specific RPC call"); }
         node.requested.push(...sigs);
         return sigs.map((s) => {
           const o = [...node.other.values()].flat().find((x) => x.signature === s);
@@ -116,4 +120,18 @@ test("a fresh store starts at the deployment's first transaction, not at the sha
   await ix.poll();
   assert.deepEqual(node.requested, [`${cfg.limitMatcher.toBase58().slice(0, 6)}-14`]);
   assert.deepEqual(store.marks().map((m) => m.slot), [10]);
+});
+
+test("after a rate-limit answer the indexer pauses, then continues where it stopped", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000, { pauseMs: 100 });
+  node.add(10, 5_000_000n);
+  node.refuse = 1;
+  await assert.rejects(ix.poll(), /Too many requests/);
+  const calls = node.calls;
+  await ix.poll();
+  assert.equal(node.calls, calls, "no request during the pause");
+  await new Promise((r) => setTimeout(r, 120));
+  await ix.poll();
+  assert.deepEqual(store.marks().map((m) => m.slot), [10]);
+  assert.equal(ix.health.lastError, null);
 });

@@ -10,7 +10,7 @@
 // It is a trusted party: whoever holds these keys can move the mark (see README, "Trust assumptions").
 import fs from "fs";
 import path from "path";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client, type UserView } from "../client.ts";
 import { Deployment } from "../deployment.ts";
@@ -93,7 +93,10 @@ export class Guardian {
     this.store = new Store(path.join(dataDir, `store.${CLUSTER}.${market}.sqlite`));
     this.state = this.store.meta<State>("guardian") ?? adoptLegacyState(dataDir, this.store) ?? { opened: false };
     this.save();
-    this.indexer = new Indexer(chain.conn, this.client.cfg, this.store, GUARDIAN.indexerPollMs);
+    // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
+    // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
+    const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
+    this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs);
     oracle.onChange((c) => void this.claimChanged(c).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
   private save() { this.store.setMeta("guardian", this.state); }

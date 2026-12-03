@@ -22,9 +22,14 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 type ActivityBody = DistributiveOmit<Activity, "id" | "signature" | "slot" | "blockTime">;
 interface At { signature: string; slot: number; blockTime: number | null }
 interface Party { owner: string; portfolio: string }
-/** Transactions per getTransactions batch. The public devnet endpoint refused batches of 8 or more getTransaction
- *  calls and allowed about 6 per 10 seconds (measured 2026-12-03); web3.js retries HTTP 429 with backoff. */
+/** Transactions per getTransactions batch, and the wait per fetched transaction before the next batch. The public
+ *  devnet endpoint refused batches of 8 or more getTransaction calls, and a second batch of 5 within about 3 seconds
+ *  (measured 2026-12-03). A local validator has no such limit. */
 const BATCH = { local: 25, public: 5 };
+const SPACING_MS = { local: 0, public: 1_000 };
+/** An answer that says the endpoint limits this client's request rate. */
+const RATE_LIMITED = /\b429\b|too many requests|rate limit/i;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class Indexer {
   health: { lastSlot: number | null; lastPollAt: string | null; lastError: string | null } = { lastSlot: null, lastPollAt: null, lastError: null };
@@ -38,10 +43,19 @@ export class Indexer {
   private readonly market: string;
   private readonly dex: string;
   private readonly batchSize: number;
-  constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number) {
+  private readonly spacingMs: number;
+  private readonly pauseMs: number;
+  /** No poll starts before this time (ms since epoch): set after the endpoint answered that the rate is too high. */
+  private pausedUntil = 0;
+  /** `conn` should not retry HTTP 429 itself (`disableRetryOnRateLimit`): after a rate-limit answer the indexer pauses
+   *  `pauseMs` (default 15 s), so that the endpoint's budget can recover, and continues where it stopped. */
+  constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number, opts: { pauseMs?: number } = {}) {
     this.market = cfg.market.toBase58();
     this.dex = cfg.dex.toBase58();
-    this.batchSize = cfg.cluster === "localnet" ? BATCH.local : BATCH.public;
+    const local = cfg.cluster === "localnet";
+    this.batchSize = local ? BATCH.local : BATCH.public;
+    this.spacingMs = local ? SPACING_MS.local : SPACING_MS.public;
+    this.pauseMs = opts.pauseMs ?? 15_000;
   }
 
   /** `onError` hears about a failed poll; the next poll starts again from the same slots. */
@@ -55,7 +69,7 @@ export class Indexer {
 
   /** One round: fetch new signatures of the followed accounts, then process every new transaction in slot order. */
   async poll(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || Date.now() < this.pausedUntil) return;
     this.busy = true;
     try {
       const slot = await this.conn.getSlot("confirmed");
@@ -85,6 +99,7 @@ export class Indexer {
       const todo = [...found].filter(([sig]) => !this.store.isSeen(sig)).sort(([, a], [, b]) => a.slot - b.slot || b.pos - a.pos);
       let missing = 0;
       for (let i = 0; i < todo.length; i += this.batchSize) {
+        if (i > 0 && this.spacingMs) await sleep(this.batchSize * this.spacingMs);
         const batch = todo.slice(i, i + this.batchSize), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
         const txs = live.length ? await this.conn.getTransactions(live, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }) : [];
         const bySig = new Map(live.map((sig, j) => [sig, txs[j]]));
@@ -107,6 +122,9 @@ export class Indexer {
       this.store.setMeta("floors", { ...floors, ...newest });
       this.store.setMeta("indexedThrough", slot);
       this.health = { lastSlot: slot, lastPollAt: new Date().toISOString(), lastError: null };
+    } catch (e) {
+      if (RATE_LIMITED.test((e as Error).message)) this.pausedUntil = Date.now() + this.pauseMs;
+      throw e;
     } finally { this.busy = false; }
   }
 
