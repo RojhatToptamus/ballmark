@@ -1,58 +1,11 @@
 import { fillPrice, orderFromWire } from "@ballmark/sdk";
-import type { BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { getTestFunds } from "./faucet";
+import type { BookSnapshot, MarketState, PortfolioSummary, TradingAccounts } from "@ballmark/sdk/api-types";
+import { expect, test } from "@playwright/test";
+import { units } from "../src/lib/format";
+import { acknowledgeRisks, confirmed, limitOrder, onboard, ordersTable, ticketOf, walletButton } from "./wallet";
 
 // Two test wallets in two browser contexts trade through the order book with real transactions on localnet. Wallet A
 // rests orders, wallet B takes part of A's ask, closes and withdraws, and A cancels the rest. The market must be open.
-
-const E6 = 1_000_000n;
-const text = (v: bigint) => `${v / E6}.${(v % E6).toString().padStart(6, "0")}`;
-
-const ticketOf = (page: Page) => page.getByRole("complementary", { name: "Trade" });
-
-/** Waits for the transaction toast with this title to finish, and fails with its text if it did not confirm. */
-async function confirmed(page: Page, title: string | RegExp) {
-  const toast = page.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: title }).last();
-  await expect(toast).toContainText(/Confirmed|Failed/, { timeout: 60_000 });
-  expect(await toast.textContent()).toContain("Confirmed");
-}
-
-async function acknowledgeRisks(page: Page) {
-  await page.getByRole("button", { name: "I understand the risks" }).click();
-}
-
-/** Connect a fresh test wallet, fund it from the faucet, create its trading account and deposit. */
-async function onboard(page: Page, deposit: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
-  await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
-  await getTestFunds(page);
-
-  const ticket = ticketOf(page);
-  await ticket.getByRole("button", { name: "Create trading account" }).click();
-  await confirmed(page, "Create trading account");
-  await ticket.getByRole("button", { name: "Deposit test USDC" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Amount", { exact: true }).fill(deposit);
-  await dialog.getByRole("button", { name: "Deposit test USDC" }).click();
-  await confirmed(page, `Deposit ${Number(deposit).toLocaleString("en-US", { minimumFractionDigits: 2 })} USDC`);
-}
-
-async function limitOrder(page: Page, side: "Long" | "Short", price: bigint, units: string, firstTrade: boolean) {
-  const ticket = ticketOf(page);
-  await ticket.getByRole("radio", { name: "Limit" }).click();
-  await ticket.getByRole("radio", { name: side }).click();
-  await ticket.getByLabel("Limit price").fill(text(price));
-  await ticket.getByRole("radio", { name: "Units" }).click();
-  await ticket.getByLabel("Amount", { exact: true }).fill(units);
-  await ticket.getByRole("button", { name: `Place ${side.toLowerCase()} order` }).click();
-  if (firstTrade) await acknowledgeRisks(page);
-  await confirmed(page, `Place ${side.toLowerCase()} order`);
-}
-
-const ordersTable = (page: Page): Locator => page.locator("table").filter({ hasText: "Type" });
 
 test("two wallets: limit order, partial take, close, withdraw, cancel", async ({ browser, request }) => {
   test.setTimeout(240_000);
@@ -87,19 +40,35 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await buy.click();
   await acknowledgeRisks(taker);
   await confirmed(taker, "Long 20 units");
+  // The size is read back through the ADL index of the long side: after an auto-deleveraging the chain stores
+  // raw basis × index, so 20 units can read back as 19.999999. The guardian reads the same portfolio.
   const positions = taker.locator("table").filter({ hasText: "Liquidation" });
   await expect(positions).toContainText("Long");
-  await expect(positions).toContainText("20");
+  const owner = (await walletButton(taker).getAttribute("aria-label"))!.replace(/^Wallet /, "");
+  const accounts = (await (await request.get(`/api/accounts/${owner}`)).json()) as TradingAccounts;
+  const pf = (await (await request.get(`/api/portfolio/${accounts.portfolio}`)).json()) as PortfolioSummary;
+  expect(BigInt(pf.qty)).toBeGreaterThan(19_990_000n);
+  await expect(positions.locator("td").nth(1)).toHaveText(units(BigInt(pf.qty), "floor"));
 
   // A's ask was filled in part: 20 of 40 units remain, read from A's book on chain.
   await maker.getByRole("tab", { name: /^Orders/ }).click();
   await expect(ordersTable(maker).locator("tr", { hasText: "Sell" })).toContainText("20", { timeout: 30_000 });
 
-  await positions.getByRole("button", { name: "Close" }).click();
-  const close = taker.getByRole("dialog").getByRole("button", { name: /^Close [\d.]+ units$/ });
-  await expect(close).toBeEnabled({ timeout: 30_000 });
-  await close.click();
-  await confirmed(taker, /^Close [\d.]+ units/);
+  // A bid flagged to fill at the mark is planned at the mark of the preview. If the guardian moves the mark before
+  // the transaction runs, the simulation refuses it and nothing is sent (reported to the backend: the SDK uses the
+  // planned price as the taker's limit). A user closes again; so does the test, once.
+  const toasts = taker.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: /^Close [\d.]+ units/ });
+  for (let attempt = 0; ; attempt++) {
+    await positions.getByRole("button", { name: "Close" }).click();
+    const close = taker.getByRole("dialog").getByRole("button", { name: /^Close [\d.]+ units$/ });
+    await expect(close).toBeEnabled({ timeout: 30_000 });
+    await close.click();
+    const toast = toasts.last();
+    await expect(toast).toContainText(/Confirmed|Failed/, { timeout: 60_000 });
+    const text = (await toast.textContent())!;
+    if (text.includes("Confirmed")) break;
+    expect(attempt === 0 && text.includes("no longer available at that price"), text).toBe(true);
+  }
   await expect(taker.getByText("No open position")).toBeVisible({ timeout: 30_000 });
 
   await taker.getByRole("button", { name: "Withdraw", exact: true }).click();
@@ -108,7 +77,7 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await withdraw.getByRole("button", { name: "Withdraw test USDC" }).click();
   await confirmed(taker, /^Withdraw [\d,.]+ USDC/);
 
-  await ordersTable(maker).getByRole("button", { name: "Cancel all" }).click();
+  await maker.getByRole("button", { name: "Cancel all" }).click();
   await confirmed(maker, "Cancel all orders");
   await expect(maker.getByText("No open orders")).toBeVisible({ timeout: 30_000 });
 });

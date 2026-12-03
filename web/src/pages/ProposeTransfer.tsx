@@ -2,7 +2,7 @@
 // its SHA-256. A proposal changes nothing on-chain until an administrator reviews and approves it.
 import type { ProposalInput, TransferClaimView } from "@ballmark/sdk/api-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { parseAmount } from "../lib/amount";
 import { api } from "../lib/api";
@@ -51,6 +51,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   const [file, setFile] = useState<File | null>(null);
   const [tried, setTried] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const feeInput = useRef<HTMLInputElement>(null);
 
   const player = config.data?.market.player.name ?? "";
   const parsedFee = fee.trim() ? wholeEuros(fee) : null;
@@ -96,6 +97,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       onOpenChange={onOpenChange}
       title="Propose a transfer"
       description="A proposal has no effect on the market until an administrator reviews and approves it. The guardian stores the official document with its SHA-256 so that anyone can check it."
+      initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>
         <div className={s.field}>
@@ -108,6 +110,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
             Fixed transfer fee in euros
           </label>
           <input
+            ref={feeInput}
             id={field("fee")}
             className={s.input}
             inputMode="numeric"

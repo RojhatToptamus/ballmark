@@ -24,7 +24,11 @@ export function OrderBook() {
   const precisionId = useId();
   const decimals = Number(precision);
   const data = book.data;
-  const levels = useMemo(() => (data ? aggregate(data.orders, STEP[precision], data.band, owner) : null), [data, precision, owner]);
+  const open = phase !== undefined && phase !== "PRE_OPENING";
+  const levels = useMemo(
+    () => (data ? aggregate(data.orders, STEP[precision], data.band, owner, open ? BigInt(data.markPrice) : null) : null),
+    [data, precision, owner, open],
+  );
 
   return (
     <div className={s.root}>
@@ -33,6 +37,7 @@ export function OrderBook() {
         <InfoTip label="About the order book">
           Orders are personal: each trader keeps up to 8 orders in their own book, and a taker fills one book at a
           time. An order does not reserve collateral, so a fill can fail when the maker no longer has the margin.
+          Orders that fill at the mark are shown at the price they fill at now.
         </InfoTip>
         <label htmlFor={precisionId} className="visually-hidden">
           Price precision

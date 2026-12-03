@@ -11,7 +11,8 @@ import s from "./ChartPanel.module.css";
 
 export type Range = "1H" | "1D" | "1W" | "1M" | "All";
 
-/** An event on the time axis, placed on the oracle update that carries it. */
+/** An event on the time axis, placed on the oracle update that carries it. Its text is in the legend under the
+ *  chart: labels drawn on the canvas overlap when events are close and are cut off at the edges. */
 export interface ChartMarker { id: string; time: number; kind: "opening" | "fixing"; text: string }
 const SECONDS: Record<Exclude<Range, "All">, number> = { "1H": 3_600, "1D": 86_400, "1W": 604_800, "1M": 2_592_000 };
 
@@ -61,8 +62,7 @@ export default function MarkChart({ points, range, markers, onMarkerClick }: Pro
         time: m.time as UTCTimestamp,
         position: "aboveBar",
         shape: m.kind === "fixing" ? "arrowDown" : "circle",
-        color: tokenColor(m.kind === "fixing" ? "--caution" : "--text-2"),
-        text: m.text,
+        color: tokenColor(m.kind === "fixing" ? "--caution-strong" : "--text-2"),
       })),
     );
   }, [markers, theme]);

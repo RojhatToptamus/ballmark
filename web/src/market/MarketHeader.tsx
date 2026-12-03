@@ -7,7 +7,8 @@ import { describeFailure } from "../lib/failure";
 import { ago, changePercentE6, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useAuction, useBlockTime, useMarketState } from "../network/queries";
+import { ORDER_FLAG } from "@ballmark/sdk";
+import { useAuction, useBlockTime, useBook, useLiveMarketState } from "../network/queries";
 import { StateBadge } from "../ui/Badge";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { Num } from "../ui/Num";
@@ -18,9 +19,8 @@ import s from "./MarketHeader.module.css";
 
 export function MarketHeader() {
   const { config } = useNetwork();
-  const state = useMarketState();
+  const { query: state, data: st, fromChain } = useLiveMarketState();
   const c = config.data;
-  const st = state.data;
   const status = c && st ? marketStatus(st, c.market.params) : null;
   const meta = c ? [c.market.player.club, c.market.player.position].filter(Boolean).join(", ") : "";
 
@@ -58,9 +58,13 @@ export function MarketHeader() {
         )
       )}
       {st?.phase === "PRE_OPENING" && <AuctionLine />}
+      {st?.phase === "OPEN" && <OpeningNote mark={st.markPrice} />}
       {st && state.isError && (
         <p className={s.delayed} role="status">
-          {describeFailure(state.error)} The values shown are from the last successful read.
+          {describeFailure(state.error)}{" "}
+          {fromChain
+            ? "The mark, the band, open interest and the oracle age are read from the chain. The market phase is from the last successful read."
+            : "The values shown are from the last successful read."}
         </p>
       )}
     </div>
@@ -217,6 +221,27 @@ function AuctionLine() {
       ) : (
         "Bids and asks do not cross yet, so there is no indicative opening price."
       )}
+    </p>
+  );
+}
+
+/**
+ * Right after the opening, while the mark is still the auction price: auction orders do not fill by themselves.
+ * Orders flagged to fill at the mark that cross it can be taken now at that price.
+ */
+function OpeningNote({ mark }: { mark: string }) {
+  const auction = useAuction().data;
+  const book = useBook().data;
+  if (!auction?.openingPrice || auction.openingPrice !== mark || !book) return null;
+  const m = BigInt(mark);
+  const qty = book.orders
+    .filter((o) => o.flags & ORDER_FLAG.PRICE_IMPROVE && (o.side === "bid" ? BigInt(o.price) >= m : BigInt(o.price) <= m))
+    .reduce((sum, o) => sum + BigInt(o.qty), 0n);
+  if (qty === 0n) return null;
+  return (
+    <p className={s.auction}>
+      The market opened at <Num>{price(m, 4)}</Num>. Auction orders do not fill by themselves: resting orders for{" "}
+      <Num>{units(qty, "floor")}</Num> units fill at this price now, and a market order takes them.
     </p>
   );
 }

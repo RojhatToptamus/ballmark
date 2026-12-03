@@ -26,6 +26,8 @@
   /* Text on --long-solid and --short-solid. */
   --on-solid: oklch(0.985 0.004 155);
   --caution: oklch(0.640 0.139 70);
+  /* Caution as text or a thin fill on light surfaces: 5:1 on --bg. */
+  --caution-strong: oklch(0.540 0.120 65);
   --caution-tint: oklch(0.965 0.037 85);
 
   /* Floating layers only (popovers, dialogs, sheets); dark mode uses lighter surfaces instead. */
@@ -101,6 +103,7 @@
   --short-tint: oklch(0.280 0.050 25);
   --on-solid: oklch(0.165 0.012 160);
   --caution: oklch(0.800 0.130 80);
+  --caution-strong: oklch(0.800 0.130 80);
   --caution-tint: oklch(0.280 0.045 75);
 
   --shadow-float: none;

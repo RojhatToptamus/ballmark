@@ -106,7 +106,7 @@ export function ActivityList() {
     <>
       {activity.isError && <Delayed>Not updated: {describeFailure(activity.error)}</Delayed>}
       <div className={t.scroll}>
-        <table className={t.table}>
+        <table className={`${t.table} ${t.stack}`}>
           <thead>
             <tr>
               <th scope="col">Time</th>
@@ -120,7 +120,7 @@ export function ActivityList() {
               const link = a.signature ? explorerUrl("tx", a.signature, network, config.data?.rpcUrl) : null;
               return (
                 <tr key={a.id}>
-                  <td>
+                  <td data-label="Time">
                     {a.blockTime ? (
                       <time title={fullTime(a.blockTime * 1000)}>
                         <Num>{ago(a.blockTime * 1000, now)}</Num>
@@ -131,9 +131,9 @@ export function ActivityList() {
                       </>
                     )}
                   </td>
-                  <td>{activityLabel[a.type]}</td>
-                  <td>{activityDetail(a)}</td>
-                  <td className={t.num}>
+                  <td data-label="Event">{activityLabel[a.type]}</td>
+                  <td data-label="Details">{activityDetail(a)}</td>
+                  <td data-label="Transaction" className={t.num}>
                     {a.signature ? (
                       link ? (
                         <a href={link} target="_blank" rel="noopener noreferrer">

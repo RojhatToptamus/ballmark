@@ -5,7 +5,7 @@ import type { MarkPoint, TransferClaimView } from "@ballmark/sdk/api-types";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { describeFailure } from "../lib/failure";
-import { eurMillions, integer } from "../lib/format";
+import { eurMillions, integer, price } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
 import { claimLabel } from "../pages/claims";
@@ -22,7 +22,7 @@ const LAG_SLOTS = 150;
 function chartMarkers(points: MarkPoint[], claims: TransferClaimView[]): ChartMarker[] {
   const out: ChartMarker[] = [];
   const opening = points.find((p) => p.kind === "opening");
-  if (opening) out.push({ id: "opening", time: opening.blockTime!, kind: "opening", text: "Opening" });
+  if (opening) out.push({ id: "opening", time: opening.blockTime!, kind: "opening", text: `Opening at ${price(BigInt(opening.price), 4)}` });
   for (const c of claims) {
     const start = c.execution?.startedSlot;
     if (start === null || start === undefined) continue;
@@ -47,7 +47,6 @@ export function ChartPanel() {
     return [...bySecond.values()];
   }, [history.data]);
   const markers = useMemo(() => chartMarkers(points, fixings.data ?? []), [points, fixings.data]);
-  const fixingMarkers = markers.filter((m) => m.kind === "fixing");
   const claimsById = new Map((fixings.data ?? []).map((c) => [c.id, c]));
 
   return (
@@ -82,9 +81,16 @@ export function ChartPanel() {
         )}
       </div>
       {history.data && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
-      {fixingMarkers.length > 0 && (
-        <ul className={s.legend} aria-label="Transfer fixings on the chart">
-          {fixingMarkers.map((m) => {
+      {markers.length > 0 && (
+        <ul className={s.legend} aria-label="Events marked on the chart">
+          {markers.map((m) => {
+            if (m.kind === "opening")
+              return (
+                <li key={m.id}>
+                  <span className={s.legendDot} aria-hidden="true" />
+                  {m.text}
+                </li>
+              );
             const c = claimsById.get(m.id);
             return (
               <li key={m.id}>
