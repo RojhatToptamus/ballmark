@@ -62,7 +62,11 @@ export interface PublicConfig {
 }
 
 /** Facts about the player that the deployment was configured with. Never an estimated valuation. */
-export interface PlayerInfo { name: string; club: string | null; position: string | null }
+export interface PlayerInfo {
+  name: string; club: string | null; position: string | null;
+  /** True for a made-up player of a test market. Deployment records written before this field existed read as false. */
+  fictional: boolean;
+}
 
 export interface MarketParams {
   imBps: number;

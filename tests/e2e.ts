@@ -45,7 +45,7 @@ out("Every step is a real transaction; balances are read from on-chain accounts.
 
 // ------------------------------------------------------------------ 1. deployment and market creation
 out("## 1. Deployment and market creation");
-const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null }, placeholderPrice: 1_000_000n, say: () => {} });
+const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
 const c = new Client(chain, d);
 out(`- core \`${d.percolator.toBase58()}\`, LimitMatcher \`${d.limitMatcher.toBase58()}\``);
 out(`- market \`${d.market.toBase58()}\` (CreateMarket \`${d.signatures.createMarket}\`)`);

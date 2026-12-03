@@ -41,7 +41,7 @@ export function loadDeployment(file = DEPLOYMENT): Deployment {
   const o = JSON.parse(fs.readFileSync(file, "utf8"));
   for (const k of PK_FIELDS) o[k] = new PublicKey(o[k]);
   // records written before player metadata existed store only the name
-  const player: PlayerInfo = typeof o.player === "string" ? { name: o.player, club: null, position: null } : o.player;
+  const player: PlayerInfo = typeof o.player === "string" ? { name: o.player, club: null, position: null, fictional: false } : { ...o.player, fictional: o.player.fictional === true };
   return { ...o, player, marketId: BigInt(o.marketId), oracle: Keypair.fromSecretKey(Uint8Array.from(o.oracle)) };
 }
 

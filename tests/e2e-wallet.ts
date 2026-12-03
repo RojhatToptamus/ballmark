@@ -35,7 +35,7 @@ fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
-const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
+const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
 const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here

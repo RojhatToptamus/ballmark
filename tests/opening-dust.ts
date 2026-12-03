@@ -22,7 +22,7 @@ fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Opening with dust positions — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
-const d = await bootstrap(chain, { player: { name: "Dust Test Player", club: null, position: null }, placeholderPrice: E6, say: () => {} });
+const d = await bootstrap(chain, { player: { name: "Dust Test Player", club: null, position: null, fictional: true }, placeholderPrice: E6, say: () => {} });
 const c = new Client(chain, d), g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
 const user = async (name: string) => { const u = await c.createUser(name, Q(5000)); await c.deposit(u, Q(2000)); return u; };
 const [alice, bob, carol, dave] = [await user("alice"), await user("bob"), await user("carol"), await user("dave")];

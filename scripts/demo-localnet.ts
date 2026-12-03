@@ -37,7 +37,8 @@ if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" } } });
 // the demo opens the market through the API with this token, and the guardian keeps using it
 const token = checkAdminToken(process.env.ADMIN_TOKEN);
-const [name = "Demo Player"] = positionals, priceEur = values.price ?? "5000000";
+// a made-up player and club for the demo market; the record marks the player as fictional
+const [name = "Tomas Quillfeather"] = positionals, priceEur = values.price ?? "5000000";
 if (!/^[1-9]\d*$/.test(priceEur)) throw new Error(`--price must be a whole number of euros, got "${priceEur}"`);
 const price = BigInt(priceEur); // E6 price units equal whole euros (1.000000 = EUR 1 million)
 const qty = (500n * E6 * E6) / price; // auction size: a notional of 500 test USDC per side
@@ -53,7 +54,7 @@ console.log(`Ballmark LOCALNET DEMO on ${RPC}. Every step below is a real transa
 // 1. a fresh, closed market. Per-cluster state files of an older version would be adopted by the new market.
 fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
-const d = await bootstrap(chain, { player: { name, club: values.club ?? null, position: values.position ?? null }, placeholderPrice: E6 });
+const d = await bootstrap(chain, { player: { name, club: values.club ?? "Saltmarsh Albion FC", position: values.position ?? "Forward", fictional: true }, placeholderPrice: E6 });
 console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (closed)`);
 
 // 2. guardian and API, as `pnpm guardian` runs them

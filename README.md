@@ -67,12 +67,14 @@ automatically in `.keys/` and funded by airdrop.
 
 ```bash
 export ADMIN_TOKEN=$(openssl rand -hex 32)                                # terminal 2, while pnpm localnet runs
-pnpm demo:localnet "Player name" --price 5000000
+pnpm demo:localnet --price 5000000
 ```
 
 In one step, with real transactions, the script does these things:
 
-1. It deploys the programs if necessary and creates a fresh closed market.
+1. It deploys the programs if necessary and creates a fresh closed market. Its player is made up, "Tomas
+   Quillfeather" of "Saltmarsh Albion FC" unless you pass a name, `--club` and `--position`, and the record marks the
+   player as fictional (`player.fictional` in `GET /config`).
 2. It starts the guardian and its HTTP API in the same process.
 3. Three test wallets (alice, bob, carol) get SOL and 5000 test USDC from the admin key, and each deposits 2000.
 4. Alice rests a bid and bob rests an ask at the `--price` (default 5000000 EUR, that is 5.00). These orders cross in
@@ -92,7 +94,8 @@ pnpm bootstrap "Player name" 5000000 --club "Club" --position "Forward"   # depl
 pnpm guardian                            # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
 ```
 
-`pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
+`pnpm bootstrap --fictional` marks a made-up player of a test market (`player.fictional` in `GET /config`; records
+written before this flag existed read as `false`). `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
 stay private: it is written with mode 600, and a record that other users can read is set to mode 600 when it is
 loaded. Off localnet the scripts refuse an admin keypair file that other users can read (`chmod 600` fixes it).
 Claims and faucet records are written atomically (a temporary file, then a rename). State and claims files of the
