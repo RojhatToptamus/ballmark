@@ -17,9 +17,9 @@ import * as L from "../src/percolator/index.ts";
 import { fillIxs } from "../src/sdk/instructions.ts";
 import { simulate } from "../src/sdk/transactions.ts";
 import { exactCloseQty, nettedClose, type CloseState } from "../src/sdk/math.ts";
-import { capClose, planTake } from "../src/sdk/planner.ts";
+import { planClose } from "../src/sdk/planner.ts";
 import { fetchRestingOrders } from "../src/sdk/book.ts";
-import { previewTake } from "../src/sdk/preview.ts";
+import { previewClose, previewTake } from "../src/sdk/preview.ts";
 import { Report, usd, Q, until } from "./harness.ts";
 
 if (CLUSTER !== "localnet") throw new Error("this test runs on a local validator only");
@@ -71,11 +71,14 @@ check(!sim.failure && pb.closeQty < pa.closeQty && crossed?.side === L.SIDE.SHOR
 out("\n## 3. The SDK's exact quantity");
 check(exact === pa.closeQty - 1n, `exactCloseQty is ${exact}: one raw unit below closeQty`);
 const orders = (await fetchRestingOrders(chain.conn, c.cfg)).orders, market = { markPrice: mk.markPrice, band: { low: Q(9.7), high: Q(10.3) } };
-const plan = capClose(planTake(orders, { side: "sell", qty: pa.closeQty, reduce: true, excludeOwner: alice.kp.publicKey }, market), pa, mk, new Map([[bob.portfolio.toBase58(), pb.rawBasis]]));
+const plan = planClose(orders, pa, { ...market, ...mk }, { excludeOwner: alice.kp.publicKey, makers: new Map([[bob.portfolio.toBase58(), pb.rawBasis]]) });
 check(plan.fills.length === 1 && plan.fills[0].qty === exact && plan.unfilledQty === 0n, `planClose with the makers' legs plans one fill of ${plan.fills[0]?.qty} and nothing left`);
 const preview = await previewTake(chain.conn, c.cfg, alice.kp.publicKey, alice, { side: "sell", qty: pa.closeQty, reduce: true, excludeOwner: alice.kp.publicKey }, orders);
 check(preview.failure === null && preview.plan.fills[0]?.qty === exact && preview.after?.position === null,
   `previewTake for the close plans ${preview.plan.fills[0]?.qty} and its simulation ends with no position`);
+const whole = await previewClose(chain.conn, c.cfg, alice.kp.publicKey, alice, orders);
+check(whole.failure === null && whole.plan.fills[0]?.qty === exact && whole.after?.position === null && whole.plan.request.reduce === true,
+  `previewClose (close the whole position from a fresh read) plans ${whole.plan.fills[0]?.qty} and its simulation ends with no position`);
 await chain.send("alice: exact close", await fill(exact), [alice.kp]);
 const after = await c.view(alice.portfolio);
 check(after.position === null && after.side === "flat", "executed: alice's position is exactly zero, nothing on the other side");

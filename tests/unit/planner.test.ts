@@ -159,3 +159,12 @@ test("a netted close against a maker who can close only part of it: closeQty cro
     { makers: new Map([[bids[0].portfolio.toBase58(), 8_000_000n]]) });
   assert.deepEqual([plan.fills[0].qty, plan.unfilledQty], [19_090_909n, 0n]);
 });
+
+test("a fill-or-kill order that the exact close would fill only in part is left out", () => {
+  const side = { oiLong: 28_000_000n, rawBasisLong: 88_000_000n, oiShort: 28_000_000n, rawBasisShort: 28_000_000n };
+  const fok = order({ side: "bid", price: M, qty: 19_090_910n, flags: ORDER_FLAG.FOK }), plain = order({ side: "bid", price: M - 1n, qty: 20_000_000n });
+  const makers = new Map([[fok.portfolio.toBase58(), 8_000_000n], [plain.portfolio.toBase58(), 8_000_000n]]);
+  const plan = planClose([fok, plain], { side: "long", closeQty: 19_090_910n, rawBasis: 60_000_000n }, { ...market, ...side }, { makers });
+  assert.deepEqual(plan.fills.map((f) => [f.order, f.qty]), [[plain, 19_090_909n]], "the FOK order would need 19,090,910; the exact close is 19,090,909");
+  assert.equal(plan.unfilledQty, 0n);
+});

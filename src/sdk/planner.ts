@@ -77,7 +77,14 @@ function tieBreak(a: RestingOrder, b: RestingOrder): number {
 /** Best prices first. Within one book, orders at the same price fill in slot order, as the matcher scans. Each fill
  *  becomes one TradeWithMatcher with the fill's price as the taker limit, so the matcher picks that order (or one at
  *  the same price in a lower slot). */
-export function planTake(orders: RestingOrder[], req: TakeRequest, market: MarketContext): TakePlan {
+/** What an exact close needs (see planClose): the taker's leg, both sides of the market, and each maker portfolio's
+ *  raw basis on the other side (base58 → raw; 0 or absent: none). */
+export interface ExactClose { side: "long" | "short"; rawBasis: bigint; sides: SideState; makers?: Map<string, bigint> }
+
+/** With `close` (for a closing request), each fill is replayed as the core executes it (sdk/math nettedClose) and gets
+ *  at most exactCloseQty, so the position ends at exactly zero and never crosses it; a fill-or-kill order that would
+ *  be filled only in part is left out, and the next order is used instead. */
+export function planTake(orders: RestingOrder[], req: TakeRequest, market: MarketContext, close?: ExactClose): TakePlan {
   if (req.qty <= 0n) throw new RangeError("quantity must be positive");
   const buy = req.side === "buy", skip = new Set((req.excludeBooks ?? []).map((b) => b.toBase58()));
   const within = (p: bigint) => req.limitPrice === undefined || (buy ? p <= req.limitPrice : p >= req.limitPrice);
@@ -95,14 +102,32 @@ export function planTake(orders: RestingOrder[], req: TakeRequest, market: Marke
     : buy ? (market.markPrice * (BPS + bps)) / BPS : (market.markPrice * (BPS - bps) + BPS - 1n) / BPS;
   const fills: PlannedFill[] = [];
   let left = req.qty;
+  let s: CloseState | null = null;
+  const legs = new Map(close?.makers ?? []); // the makers' legs as the fills change them
+  if (close) {
+    const long = close.side === "long", m = close.sides;
+    s = { leg: close.rawBasis, side: long ? { oi: m.oiLong, raw: m.rawBasisLong } : { oi: m.oiShort, raw: m.rawBasisShort }, maker: 0n,
+      other: long ? { oi: m.oiShort, raw: m.rawBasisShort } : { oi: m.oiLong, raw: m.rawBasisLong } };
+  }
   for (const { o, price } of candidates) {
     if (left === 0n) break;
-    if ((o.flags & LM.FLAG.FOK) && left < o.qty) continue; // fill-or-kill: only in full
-    const qty = o.qty < left ? o.qty : left;
+    let most = left;
+    if (s) {
+      if (closeCap(s.leg, s.side.oi, s.side.raw) === 0n) break;
+      s = { ...s, maker: legs.get(o.portfolio.toBase58()) ?? 0n };
+      const exact = exactCloseQty(s);
+      if (exact < most) most = exact;
+    }
+    if ((o.flags & LM.FLAG.FOK) && most < o.qty) continue; // fill-or-kill: only in full
+    const qty = o.qty < most ? o.qty : most;
+    if (qty === 0n) continue;
     fills.push({ order: o, qty, price, mode: o.flags & LM.FLAG.REDUCE_ONLY ? 1 : 4, limit: limitOf(o, price) });
     left -= qty;
+    if (s) { s = nettedClose(s, qty).state; legs.set(o.portfolio.toBase58(), s.maker); }
   }
-  return summarize(req, market.markPrice, fills, left);
+  // closing: what the request still asks for and the position still has
+  const open = s ? closeCap(s.leg, s.side.oi, s.side.raw) : left;
+  return summarize(req, market.markPrice, fills, left < open ? left : open);
 }
 
 const BPS = 10_000n;
@@ -129,36 +154,15 @@ function summarize(req: TakeRequest, markPrice: bigint, fills: PlannedFill[], un
  *  the core's rounding. */
 export interface SideState { oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint }
 
-/** Plan to close `position` completely: sell a long, buy back a short. */
+/** Plan to close `position` completely: sell a long, buy back a short. With the position's `rawBasis`, the market's
+ *  side state (a MarketView has it) and `makers`, each maker's raw basis on the other side, the plan ends at exactly
+ *  zero (planTake with `close`): after ADL a netted fill of the close cap against a maker who can close only part of
+ *  it would end one raw unit beyond zero. Without `makers` every maker counts as having no position there. */
 export function planClose(orders: RestingOrder[], position: Pick<PositionView, "side" | "closeQty"> & { rawBasis?: bigint }, market: MarketContext & Partial<SideState>,
   opts: Pick<TakeRequest, "limitPrice" | "excludeOwner" | "excludeBooks" | "slippageBps"> & { makers?: Map<string, bigint> } = {}): TakePlan {
-  const plan = planTake(orders, { ...opts, side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true }, market);
-  return capClose(plan, position, market, opts.makers);
-}
-
-/** Cap the fills of a closing plan so that the position ends at exactly zero and never crosses it. Each netted fill
- *  is replayed as the core executes it (sdk/math nettedClose): after ADL, a fill against a maker that can close only
- *  part of it ends one raw unit beyond zero with the plain close cap, so each fill gets at most exactCloseQty.
- *  `makers`: each maker portfolio (base58) → the raw basis of its leg on the other side (0 or absent: none). Without
- *  `rawBasis` or the side state the plan is returned as it is. */
-export function capClose(plan: TakePlan, position: { side: "long" | "short"; rawBasis?: bigint }, market: Partial<SideState>, makers?: Map<string, bigint>): TakePlan {
-  const long = position.side === "long";
-  const [oi, raw, oiO, rawO] = long ? [market.oiLong, market.rawBasisLong, market.oiShort, market.rawBasisShort] : [market.oiShort, market.rawBasisShort, market.oiLong, market.rawBasisLong];
-  if (position.rawBasis === undefined || oi === undefined || raw === undefined || oiO === undefined || rawO === undefined) return plan;
-  const left = new Map(makers ?? []); // the makers' legs as the fills change them
-  let s: CloseState = { leg: position.rawBasis, side: { oi, raw }, maker: 0n, other: { oi: oiO, raw: rawO } };
-  const fills: PlannedFill[] = [];
-  for (const f of plan.fills) {
-    if (closeCap(s.leg, s.side.oi, s.side.raw) === 0n) break;
-    const key = f.order.portfolio.toBase58();
-    s = { ...s, maker: left.get(key) ?? 0n };
-    const most = exactCloseQty(s), qty = f.qty < most ? f.qty : most;
-    if (qty === 0n) break;
-    fills.push(qty === f.qty ? f : { ...f, qty });
-    s = nettedClose(s, qty).state;
-    left.set(key, s.maker);
-  }
-  // what the request still asks for and the position still has, which no eligible order covers right now
-  const asked = plan.request.qty - fills.reduce((t, f) => t + f.qty, 0n), open = closeCap(s.leg, s.side.oi, s.side.raw);
-  return summarize(plan.request, plan.markPrice, fills, asked < open ? asked : open);
+  const { makers, ...rest } = opts;
+  const { oiLong, oiShort, rawBasisLong, rawBasisShort } = market;
+  const close = position.rawBasis !== undefined && oiLong !== undefined && oiShort !== undefined && rawBasisLong !== undefined && rawBasisShort !== undefined
+    ? { side: position.side, rawBasis: position.rawBasis, sides: { oiLong, oiShort, rawBasisLong, rawBasisShort }, makers } : undefined;
+  return planTake(orders, { ...rest, side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true }, market, close);
 }
