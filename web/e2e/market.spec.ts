@@ -1,11 +1,14 @@
-import type { PublicConfig } from "@ballmark/sdk/api-types";
+import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 
 test("the market page shows the deployment's player and state from the guardian", async ({ page, request }) => {
   const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  const state = (await (await request.get("/api/state")).json()) as MarketState;
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
-  await expect(page.getByText("Implied transfer value")).toBeVisible();
+  // Before the opening the headline is the auction's indicative price; afterwards the mark as a transfer value.
+  await expect(page.getByText(state.phase === "PRE_OPENING" ? "Indicative opening price" : "Implied transfer value", { exact: true })).toBeVisible();
+  if (config.market.player.fictional) await expect(page.getByText(/Fictional player for the test network$/)).toBeVisible();
   await expect(page.getByRole("contentinfo").getByText("Live")).toBeVisible();
 });
 
