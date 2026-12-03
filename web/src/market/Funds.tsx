@@ -3,7 +3,7 @@
 import { depositIxs, withdrawIxs } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
-import { parseAmount } from "../lib/amount";
+import { parseAmount, readAs } from "../lib/amount";
 import { inputValue, usdc } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot } from "../network/queries";
@@ -111,7 +111,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
           }
         />
         <p id={ids.note} className={problem ? s.problem : s.note} aria-live="polite">
-          {problem ?? (portfolio && amount !== null ? afterText(mode, portfolio.equity, portfolio.withdrawable, amount) : " ")}
+          {problem ?? (portfolio && amount !== null ? [readAs(parsed), afterText(mode, portfolio.equity, portfolio.withdrawable, amount)].filter(Boolean).join(". ") : " ")}
         </p>
         <Button type="submit" variant="primary" size="lg" block disabled={!ready}>
           {t.title}

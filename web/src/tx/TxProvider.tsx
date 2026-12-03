@@ -67,7 +67,8 @@ export function TxProvider({ children }: { children: ReactNode }) {
         const { signature } = await sendAndConfirm(connection, signer, ixs, { onStatus: (step) => update(id, { step }) });
         signatures.push(signature);
         update(id, { signatures: [...signatures] });
-        await Promise.all(["snapshot", "tradingAccounts", "book", "state"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+        // Re-read what changed. The next transaction does not wait for it: it is built from its own fresh reads.
+        for (const k of ["snapshot", "tradingAccounts", "book", "state", "preview", "closePreview", "activity"]) void queryClient.invalidateQueries({ queryKey: [k] });
       }
       update(id, { step: "confirmed" });
       setTimeout(() => dismiss(id), 8_000);

@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useRiskAcknowledgement, useShowDisclosure } from "../disclosure/RiskDisclosure";
 import { useDebounced } from "../hooks/useDebounced";
-import { parseAmount } from "../lib/amount";
+import { parseAmount, readAs } from "../lib/amount";
 import { inputValue, percentBps, price, sol, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
@@ -45,6 +45,8 @@ interface TicketProps {
   onSideChange: (side: TicketSide) => void;
   /** Inside the mobile sheet: no surface of its own. */
   bare?: boolean;
+  /** Called when a transaction starts, so a sheet around the ticket can close and the toast is announced. */
+  onSubmit?: () => void;
 }
 
 interface Action {
@@ -56,7 +58,7 @@ interface Action {
   note?: string;
 }
 
-export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
+export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketProps) {
   const { connection, chain, config } = useNetwork();
   const { query: state, data: st } = useLiveMarketState();
   const book = useBook();
@@ -109,7 +111,9 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const canPreview = kind === "market" && qty !== null && qty > 0n && !!keys?.portfolio && !!keys.book && !!status && (!status.openBlocked || reducing);
   const previewQty = useDebounced(canPreview ? qty : null, 400);
   const request = (q: bigint): TakeRequest => ({ side: takerSide, qty: q, excludeOwner: publicKey! });
-  const previewKey = ["preview", publicKey?.toBase58(), takerSide, previewQty?.toString() ?? null, ordersKey, mark?.toString() ?? null];
+  // The preview depends on the book, the mark and the account: a deposit, a withdrawal or a fill changes it.
+  const accountKey = snap?.portfolio ? `${snap.portfolio.capital}:${snap.portfolio.lockedMm}:${position?.side ?? "flat"}:${position?.qty ?? 0n}` : null;
+  const previewKey = ["preview", publicKey?.toBase58(), takerSide, previewQty?.toString() ?? null, ordersKey, mark?.toString() ?? null, accountKey];
   const preview = useQuery<TradePreview>({
     queryKey: previewKey,
     queryFn: () => previewTake(connection!, chain!, publicKey!, { portfolio: keys!.portfolio! }, request(previewQty!), orders),
@@ -165,6 +169,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const createAccount = async () => {
     if (!connection || !chain || !publicKey || busy) return;
     setBusy(true);
+    onSubmit?.();
     try {
       await run({
         title: "Create trading account",
@@ -195,6 +200,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
         return;
       }
       const plan = fresh.plan, portfolioKey = keys.portfolio;
+      onSubmit?.();
       const ok = await run({ title: `${sideWord} ${units(fresh.filledQty, "floor")} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
       if (ok) setAmount("");
     } catch (e) {
@@ -210,6 +216,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     const accounts = keys, bookKey = keys.book, orderQty = qty, flags = status.phase === "PRE_OPENING" ? ORDER_FLAG.PRICE_IMPROVE : 0;
     let slot: Slot | null = null;
     setBusy(true);
+    onSubmit?.();
     try {
       const ok = await run({
         title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
@@ -265,12 +272,13 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   })();
 
   const inputError = amountParsed && !amountParsed.ok ? amountParsed.reason : null;
-  const derived =
+  const conversion =
     qty !== null && sizePrice
       ? unit === "usdc"
         ? `${units(qty, "floor")} units at ${kind === "limit" ? "your limit" : "the mark"}`
         : `${usdc((qty * sizePrice) / E6)} USDC at ${kind === "limit" ? "your limit" : "the mark"}`
-      : " ";
+      : null;
+  const derived = [readAs(amountParsed), conversion].filter(Boolean).join(". ") || " ";
   const ready = !!portfolio && !needsAccount && !needsDeposit;
 
   return (
@@ -305,6 +313,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
           value={limit}
           onChange={setLimit}
           invalid={limitParsed !== null && !limitParsed.ok}
+          aside={readAs(limitParsed)}
           suffix={<span className={s.suffix}>€m</span>}
         />
       )}

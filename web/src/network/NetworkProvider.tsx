@@ -1,7 +1,7 @@
 // The deployment the app talks to: public configuration from the guardian API, an RPC connection to the
 // endpoint it names, and the network identified by that endpoint's genesis hash.
 import type { PublicConfig } from "@ballmark/sdk/api-types";
-import { type ChainConfig, chainConfig } from "@ballmark/sdk";
+import { type ChainConfig, chainConfig, rpcFetch } from "@ballmark/sdk";
 import { Connection } from "@solana/web3.js";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -18,6 +18,8 @@ interface NetworkValue {
   network: Network | null;
   /** Set when the RPC endpoint from /config does not answer. */
   rpcError: Error | null;
+  /** Interval for history, events and claims: twice the poll interval on a local validator, four times elsewhere. */
+  slowPollMs: number;
   /** Polling interval for live data: 2 s on a local validator, 4 s elsewhere. */
   pollMs: number;
 }
@@ -32,7 +34,8 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     refetchInterval: (q) => (q.state.data ? false : 5_000),
   });
   const rpcUrl = config.data?.rpcUrl;
-  const connection = useMemo(() => (rpcUrl ? new Connection(rpcUrl, { commitment: "confirmed" }) : null), [rpcUrl]);
+  // Each RPC request gets a time limit (web3.js sets none) and two retries for network errors and HTTP 502 to 504.
+  const connection = useMemo(() => (rpcUrl ? new Connection(rpcUrl, { commitment: "confirmed", fetch: rpcFetch({ timeoutMs: 15_000, retries: 2 }) }) : null), [rpcUrl]);
   const chain = useMemo(() => (config.data ? chainConfig(config.data) : null), [config.data]);
   const genesis = useQuery({
     queryKey: ["genesis", rpcUrl],
@@ -44,10 +47,12 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const cluster = config.data?.cluster;
   const network = useMemo(() => (cluster && genesis.data ? identifyNetwork(cluster, genesis.data) : null), [cluster, genesis.data]);
   const pollMs = network?.kind === "test" ? network.pollMs : 4000;
+  // History, events and claims change slowly; on public networks they are read less often to spare the RPC and the API.
+  const slowPollMs = network?.kind === "test" && network.name === "localnet" ? pollMs * 2 : pollMs * 4;
 
   const value = useMemo<NetworkValue>(
-    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs }),
-    [config, connection, chain, network, genesis.error, pollMs],
+    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs }),
+    [config, connection, chain, network, genesis.error, pollMs, slowPollMs],
   );
   return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }

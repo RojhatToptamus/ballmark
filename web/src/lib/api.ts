@@ -30,12 +30,18 @@ export class ApiFailure extends Error {
 
 interface RequestInit { signal?: AbortSignal; body?: unknown; adminToken?: string }
 
+/** Reads must answer within 10 s. Writes get 60 s: a proposal makes the guardian download the document. */
+const READ_TIMEOUT_MS = 10_000;
+const WRITE_TIMEOUT_MS = 60_000;
+
 async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = {}): Promise<T> {
   let res: Response;
+  // A guardian that does not answer within the limit counts as unreachable; the caller's own abort is passed on.
+  const limit = AbortSignal.timeout(init.body === undefined ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   try {
     res = await fetch(BASE + path, {
       method: init.body === undefined ? "GET" : "POST",
-      signal: init.signal,
+      signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
       headers: {
         accept: "application/json",
         ...(init.body === undefined ? {} : { "content-type": "application/json" }),
@@ -195,7 +201,9 @@ export const api = {
   config: (signal?: AbortSignal) => request("/config", config, { signal }),
   state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
   book: (signal?: AbortSignal) => request("/book", book, { signal }),
-  markHistory: (limit: number, signal?: AbortSignal) => request(`/history/mark?limit=${limit}`, markHistory, { signal }),
+  /** The latest `limit` points, or with `since` the first `limit` points after that slot; oldest first. */
+  markHistory: (q: { limit: number; since?: number }, signal?: AbortSignal) =>
+    request(`/history/mark?limit=${q.limit}${q.since === undefined ? "" : `&since=${q.since}`}`, markHistory, { signal }),
   trades: (limit: number, before?: string, signal?: AbortSignal) => request(`/history/trades?${pageQuery(limit, before)}`, page(trade), { signal }),
   activity: (owner: string, limit: number, before?: string, signal?: AbortSignal) =>
     request(`/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`, page(activity), { signal }),

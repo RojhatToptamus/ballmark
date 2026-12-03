@@ -31,7 +31,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
   const orders = useMemo(() => (book.data ? book.data.orders.map(orderFromWire) : []), [book.data]);
   const ordersKey = book.data?.orders.map((o) => `${o.book}:${o.index}:${o.price}:${o.qty}`).join("|") ?? "";
   const request: TakeRequest | null = position && publicKey ? { side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true, excludeOwner: publicKey } : null;
-  const key = ["closePreview", publicKey?.toBase58(), position?.side, position?.closeQty.toString(), ordersKey, snap?.market.markPrice.toString()];
+  const key = ["closePreview", publicKey?.toBase58(), position?.side, position?.closeQty.toString(), ordersKey, snap?.market.markPrice.toString(), snap?.portfolio?.capital.toString()];
   const preview = useQuery<TradePreview>({
     queryKey: key,
     queryFn: () => previewTake(connection!, chain!, publicKey!, { portfolio: keys!.portfolio! }, request!, orders),

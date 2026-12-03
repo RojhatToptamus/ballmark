@@ -68,14 +68,16 @@ export function TransferPage() {
             <dl className={s.facts}>
               <dt>SHA-256</dt>
               <dd className={s.mono}>{c.document.sha256}</dd>
-              <dt>Original address</dt>
+              <dt>Address given by the proposer</dt>
               <dd>
-                {c.document.url ? (
+                {c.document.url === null ? (
+                  <span className={s.muted}>None: the document was uploaded with the proposal</span>
+                ) : /^https?:\/\//i.test(c.document.url) ? (
                   <a href={c.document.url} target="_blank" rel="noopener noreferrer">
                     {c.document.url}
                   </a>
                 ) : (
-                  <span className={s.muted}>Uploaded with the proposal</span>
+                  <span className={s.mono}>{c.document.url}</span>
                 )}
               </dd>
               <dt>Fetched at</dt>

@@ -90,7 +90,7 @@ export function MarketPage() {
               </Button>
             </div>
             <Dialog open={sheet} onOpenChange={setSheet} title="Trade">
-              <Ticket side={side} onSideChange={setSide} bare />
+              <Ticket side={side} onSideChange={setSide} bare onSubmit={() => setSheet(false)} />
             </Dialog>
           </>
         )}
