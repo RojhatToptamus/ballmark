@@ -63,8 +63,12 @@ every 500 slots (4 minutes) and then kept only 60 to 80 slots, about 30 seconds 
 load, at about 150 shreds per slot). An indexer that was more than about 30 seconds behind at a cleanup, or a
 guardian that was stopped for longer, lost history: the indexer records that as a gap. 1,000,000 shreds keep roughly
 45 to 55 minutes at that rate. The ledger directory measured 3.9 to 5.3 GB over 15 minutes with the former limit,
-most of it purged data that RocksDB had not compacted yet. The size with the new limit is not measured yet. The new
-limit applies after the next `pnpm localnet`, which resets the chain.
+most of it purged data that RocksDB had not compacted yet. With the new limit, the ledger directory of a fresh
+validator grew from 17 MB to 2.65 GB in 15 minutes: idle, one `pnpm test:e2e`, then idle again (measured on
+2026-12-03 on a private validator). The peak and the end size are the same, because in those 15 minutes (1,826 slots)
+the limit was not reached and nothing was cleaned up. The directory grew by about 175 MB per minute on average. At
+that rate it would reach about 8 to 10 GB at the first cleanup after 45 to 55 minutes; that figure is an
+extrapolation, not a measurement. The new limit applies after the next `pnpm localnet`, which resets the chain.
 
 Both test scripts deploy the programs if needed, create a fresh market, start the guardian in-process and
 check every balance against on-chain accounts. On a local validator the admin keypair is created
