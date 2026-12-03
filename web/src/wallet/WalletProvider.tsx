@@ -5,6 +5,7 @@ import { ConnectionContext, type ConnectionContextState, WalletProvider as Adapt
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useNetwork } from "../network/NetworkProvider";
 import { ConnectWalletDialog } from "./ConnectWalletDialog";
+import { SigningPrompt } from "./SigningPrompt";
 import { TestWalletAdapter } from "./TestWalletAdapter";
 import { WalletUiContext } from "./walletUi";
 
@@ -33,6 +34,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         <WalletUiContext.Provider value={ui}>
           {children}
           <ConnectWalletDialog open={open} onOpenChange={setOpen} />
+          {testWallet && <SigningPrompt wallet={testWallet} />}
         </WalletUiContext.Provider>
       </AdapterWalletProvider>
     </ConnectionContext.Provider>

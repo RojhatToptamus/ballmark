@@ -34,6 +34,25 @@ export function MenuRadioItem({ children, ...p }: ComponentProps<typeof M.RadioI
   );
 }
 
+/** An on/off setting. Selecting it keeps the menu open, so the new state stays visible. */
+export function MenuCheckboxItem({ children, onSelect, ...p }: ComponentProps<typeof M.CheckboxItem>) {
+  return (
+    <M.CheckboxItem
+      className={s.item}
+      onSelect={(e) => {
+        e.preventDefault();
+        onSelect?.(e);
+      }}
+      {...p}
+    >
+      {children}
+      <M.ItemIndicator className={s.indicator}>
+        <Check />
+      </M.ItemIndicator>
+    </M.CheckboxItem>
+  );
+}
+
 export const MenuSeparator = () => <M.Separator className={s.separator} />;
 
 export const MenuLabel = ({ children }: { children: ReactNode }) => <M.Label className={s.label}>{children}</M.Label>;

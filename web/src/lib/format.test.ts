@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, changePercentE6, duration, eurMillions, fixed, inputValue, MINUS, percentBps, percentE6, price, shortAddress, sol, units, usdc, withSign } from "./format";
+import { ago, changePercentE6, duration, eurMillions, fixed, inputValue, MINUS, percentBps, percentE6, price, shortAddress, sol, solExact, units, usdc, withSign } from "./format";
 
 describe("fixed", () => {
   it("formats E6 integers with grouping", () => {
@@ -64,6 +64,9 @@ describe("product formats", () => {
     expect(sol(2_000_000_000n)).toBe("2");
     expect(sol(13_641_840n)).toBe("0.0136");
     expect(sol(13_641_840n, "ceil")).toBe("0.0137");
+    expect(solExact(5_000n)).toBe("0.000005");
+    expect(solExact(1_234_000_000_001n)).toBe("1,234.000000001");
+    expect(solExact(0n)).toBe("0");
   });
   it("addresses", () => {
     expect(shortAddress("7qZNHPvRk8fULPQMFYyARHQ2e99ANrnUkJphbPpCMVsX")).toBe("7qZN…MVsX");

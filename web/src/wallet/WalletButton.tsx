@@ -1,13 +1,13 @@
 // Header wallet control: "Connect wallet" when disconnected; the address and a menu when connected.
 import { useWallet } from "@solana/wallet-adapter-react";
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import { explorerUrl } from "../lib/network";
 import { shortAddress } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
 import { useWalletUi } from "./walletUi";
 import s from "./WalletButton.module.css";
@@ -18,6 +18,8 @@ export function WalletButton() {
   const { network, config } = useNetwork();
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  // The setting lives in the adapter; re-render after changing it.
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
 
   if (!publicKey || !wallet) {
     return (
@@ -71,7 +73,20 @@ export function WalletButton() {
             </MenuItem>
           )}
           <MenuSeparator />
-          {isTest && testWallet && <MenuItem onSelect={() => setConfirmReset(true)}>Delete test wallet key</MenuItem>}
+          {isTest && testWallet && (
+            <>
+              <MenuCheckboxItem
+                checked={testWallet.askBeforeSigning}
+                onCheckedChange={(on) => {
+                  testWallet.askBeforeSigning = on;
+                  refresh();
+                }}
+              >
+                Ask before signing
+              </MenuCheckboxItem>
+              <MenuItem onSelect={() => setConfirmReset(true)}>Delete test wallet key</MenuItem>
+            </>
+          )}
           <MenuItem onSelect={() => void disconnect()}>Disconnect</MenuItem>
         </MenuContent>
       </Menu>
