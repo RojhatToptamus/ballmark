@@ -1,18 +1,43 @@
 // Mark price over time from indexed oracle updates (GET /history/mark). Every point is a confirmed
-// UpdateOracle; nothing is interpolated or seeded. Without history the chart says why it is empty.
-import type { MarkPoint } from "@ballmark/sdk/api-types";
+// UpdateOracle; nothing is interpolated or seeded. Without history the chart says why it is empty. The opening and
+// each transfer fixing are marked on the oracle update that carried them, and linked to their claim.
+import type { MarkPoint, TransferClaimView } from "@ballmark/sdk/api-types";
 import { lazy, Suspense, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { describeFailure } from "../lib/failure";
-import { useMarketState, useMarkHistory } from "../network/queries";
+import { eurMillions, integer } from "../lib/format";
+import { useNetwork } from "../network/NetworkProvider";
+import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
+import { claimLabel } from "../pages/claims";
 import { Segmented } from "../ui/Segmented";
-import { Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import s from "./ChartPanel.module.css";
-import type { Range } from "./MarkChart";
+import type { ChartMarker, Range } from "./MarkChart";
 
 const MarkChart = lazy(() => import("./MarkChart"));
 
+/** History counts as delayed when the indexer is this many slots behind the chain (about a minute). */
+const LAG_SLOTS = 150;
+
+function chartMarkers(points: MarkPoint[], claims: TransferClaimView[]): ChartMarker[] {
+  const out: ChartMarker[] = [];
+  const opening = points.find((p) => p.kind === "opening");
+  if (opening) out.push({ id: "opening", time: opening.blockTime!, kind: "opening", text: "Opening" });
+  for (const c of claims) {
+    const start = c.execution?.startedSlot;
+    if (start === null || start === undefined) continue;
+    const first = points.find((p) => p.slot >= start);
+    if (first) out.push({ id: c.id, time: first.blockTime!, kind: "fixing", text: `Transfer ${eurMillions(BigInt(c.feeEur))}` });
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
 export function ChartPanel() {
   const history = useMarkHistory();
+  const fixings = useFixings();
+  const lag = useHealth().data?.indexer.lagSlots ?? null;
+  const { network } = useNetwork();
+  const navigate = useNavigate();
   const phase = useMarketState().data?.phase;
   const [range, setRange] = useState<Range>("1D");
   // Points without a block time cannot be placed on a time axis; one point per second (the last) is kept.
@@ -21,6 +46,9 @@ export function ChartPanel() {
     for (const p of history.data?.points ?? []) if (p.blockTime !== null) bySecond.set(p.blockTime, p);
     return [...bySecond.values()];
   }, [history.data]);
+  const markers = useMemo(() => chartMarkers(points, fixings.data ?? []), [points, fixings.data]);
+  const fixingMarkers = markers.filter((m) => m.kind === "fixing");
+  const claimsById = new Map((fixings.data ?? []).map((c) => [c.id, c]));
 
   return (
     <div className={s.root}>
@@ -37,7 +65,7 @@ export function ChartPanel() {
       <div className={s.canvas}>
         {points.length > 0 ? (
           <Suspense fallback={<Skeleton width="100%" height={240} className={s.skeleton} />}>
-            <MarkChart points={points} range={range} />
+            <MarkChart points={points} range={range} markers={markers} onMarkerClick={(id) => id !== "opening" && navigate(`/transfers/${encodeURIComponent(id)}`)} />
           </Suspense>
         ) : history.isError ? (
           <Failure title="Price history unavailable" fill>
@@ -53,6 +81,24 @@ export function ChartPanel() {
           </Empty>
         )}
       </div>
+      {history.data && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
+      {fixingMarkers.length > 0 && (
+        <ul className={s.legend} aria-label="Transfer fixings on the chart">
+          {fixingMarkers.map((m) => {
+            const c = claimsById.get(m.id);
+            return (
+              <li key={m.id}>
+                <span className={s.legendMark} aria-hidden="true" />
+                <Link to={`/transfers/${encodeURIComponent(m.id)}`}>{m.text}</Link>
+                {c && <span className={s.legendNote}>{claimLabel[c.status]}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {network?.kind === "test" && network.name === "localnet" && points.length > 0 && (
+        <p className={s.caption}>On a local validator, history starts when the operator began indexing. The validator keeps only recent transactions.</p>
+      )}
     </div>
   );
 }
