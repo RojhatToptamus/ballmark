@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, ApiFailure } from "../lib/api";
 import { describeFailure } from "../lib/failure";
-import { duration, shortAddress, sol, usdc, withSign } from "../lib/format";
+import { duration, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot } from "../network/queries";
@@ -44,6 +44,8 @@ export function AccountPanel() {
   const address = accounts.data?.portfolio?.toBase58() ?? null;
   const link = address ? explorerUrl("address", address, network, config.data?.rpcUrl) : null;
   const loading = <Skeleton width={72} />;
+  const mmBps = config.data?.market.params.mmBps;
+  const mm = mmBps !== undefined ? percentBps(mmBps) : null;
 
   return (
     <section className={s.panel} aria-labelledby="account-title">
@@ -80,6 +82,20 @@ export function AccountPanel() {
                 />
               )}
               <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={<Num>{usdc(pf.initialMargin)}</Num>} unit="USDC" />
+              {pf.position && mm && (
+                <>
+                  <Row
+                    label={<Term definition={`${mm} of your position's value at the mark. Below it, another trader can take your position over; below half of it, it can be liquidated.`}>Maintenance margin</Term>}
+                    value={<Num>{usdc(pf.maintenanceMargin)}</Num>}
+                    unit="USDC"
+                  />
+                  <Row
+                    label={<Term definition="The part of your equity the program has set aside as maintenance margin. It counts in your equity but cannot be withdrawn.">Locked margin</Term>}
+                    value={<Num>{usdc(pf.lockedMm)}</Num>}
+                    unit="USDC"
+                  />
+                </>
+              )}
               <Row label={<Term definition="Collateral above the initial margin, as of the last settlement. If the mark moved since, slightly less may be available.">Withdrawable</Term>} value={<Num>{usdc(pf.withdrawable, "floor")}</Num>} unit="USDC" />
             </>
           )}

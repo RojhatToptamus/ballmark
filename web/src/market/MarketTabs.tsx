@@ -70,7 +70,7 @@ function useOwnData(what: string): { snap: UserSnapshot } | { view: ReactNode } 
   return { snap: snapshot.data };
 }
 
-function Positions() {
+export function Positions() {
   const own = useOwnData("your position");
   const [closing, setClosing] = useState(false);
   if ("view" in own) return own.view;
@@ -140,7 +140,7 @@ function Positions() {
 const flagNames = (flags: number) =>
   [flags & ORDER_FLAG.PRICE_IMPROVE && "Price improve", flags & ORDER_FLAG.REDUCE_ONLY && "Reduce only", flags & ORDER_FLAG.POST_ONLY && "Post only"].filter(Boolean).join(", ");
 
-function Orders() {
+export function Orders() {
   const own = useOwnData("your orders");
   const { chain } = useNetwork();
   const { publicKey } = useWallet();
