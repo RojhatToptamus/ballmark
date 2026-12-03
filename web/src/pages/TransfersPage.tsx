@@ -1,18 +1,22 @@
-// Official transfers (fixing claims), newest first, from GET /fixings.
+// Official transfers (fixing claims), newest first, from GET /fixings, and the form to propose one.
+import { useState } from "react";
 import { Link } from "react-router";
 import { describeFailure } from "../lib/failure";
 import { absolute, eurMillions, fullTime } from "../lib/format";
 import { useFixings } from "../network/queries";
 import { useNow } from "../hooks/useNow";
+import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
 import { Empty, Failure, Skeleton } from "../ui/states";
 import t from "../market/table.module.css";
 import { ClaimStatusText } from "./claims";
+import { ProposeTransferDialog } from "./ProposeTransfer";
 import s from "./pages.module.css";
 
 export function TransfersPage() {
   const fixings = useFixings();
   const now = useNow(60_000);
+  const [proposing, setProposing] = useState(false);
   const claims = fixings.data ? [...fixings.data].sort((a, b) => b.proposedAt.localeCompare(a.proposedAt)) : null;
   return (
     <div className={s.page}>
@@ -23,7 +27,13 @@ export function TransfersPage() {
           gains or loses the difference. Anyone can propose a transfer with the official document. A proposal has no
           effect until an administrator reviews and approves it.
         </p>
+        <div className={`${s.row} ${s.headAction}`}>
+          <Button variant="primary" onClick={() => setProposing(true)}>
+            Propose a transfer
+          </Button>
+        </div>
       </header>
+      <ProposeTransferDialog open={proposing} onOpenChange={setProposing} />
       {claims ? (
         claims.length === 0 ? (
           <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision taken on them.</Empty>

@@ -63,3 +63,23 @@
   font-size: var(--fs-caption);
   line-height: 16px;
 }
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-3) 0 0;
+}
+
+.caption {
+  margin: var(--sp-3) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+  max-width: 72ch;
+}
+
+/* A cell with running text: it wraps instead of widening the table. */
+.table td.wrap {
+  min-width: 280px;
+  white-space: normal;
+}

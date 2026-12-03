@@ -42,3 +42,39 @@
     height: 240px;
   }
 }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.legendMark {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid var(--caution);
+}
+
+.legendNote,
+.caption {
+  color: var(--text-2);
+}
+
+.caption {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}

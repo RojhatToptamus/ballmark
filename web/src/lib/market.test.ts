@@ -1,6 +1,6 @@
 import type { MarketParams, MarketState } from "@ballmark/sdk/api-types";
 import { describe, expect, it } from "vitest";
-import { marketStatus } from "./market";
+import { carrySteps, marketStatus } from "./market";
 
 const params: MarketParams = {
   imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000,
@@ -37,5 +37,18 @@ describe("marketStatus", () => {
   });
   it("a closed market accepts nothing", () => {
     expect(marketStatus(state({ phase: "RESOLVED" }), params)).toMatchObject({ ordersAllowed: false, openBlocked: "The market is closed" });
+  });
+});
+
+describe("carrySteps", () => {
+  it("counts the updates of at most 3% each, up and down", () => {
+    expect(carrySteps(5_000_000n, 5_000_000n, 300)).toBe(0);
+    expect(carrySteps(5_000_000n, 5_150_000n, 300)).toBe(1);
+    expect(carrySteps(5_000_000n, 5_150_001n, 300)).toBe(2);
+    expect(carrySteps(5_000_000n, 7_500_000n, 300)).toBe(14);
+    expect(carrySteps(7_500_000n, 5_000_000n, 300)).toBe(14);
+  });
+  it("gives up when the mark cannot move", () => {
+    expect(carrySteps(1n, 5_000_000n, 300)).toBeNull();
   });
 });

@@ -7,12 +7,13 @@ import { describeFailure } from "../lib/failure";
 import { ago, changePercentE6, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useBlockTime, useMarketState } from "../network/queries";
+import { useAuction, useBlockTime, useMarketState } from "../network/queries";
 import { StateBadge } from "../ui/Badge";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { Num } from "../ui/Num";
 import { Failure, Skeleton } from "../ui/states";
 import { Term, Tip } from "../ui/Tip";
+import { FixingBanner } from "./FixingBanner";
 import s from "./MarketHeader.module.css";
 
 export function MarketHeader() {
@@ -47,11 +48,16 @@ export function MarketHeader() {
         </div>
       )}
 
-      {status?.note && (
-        <p className={s.note} data-tone={status.tone}>
-          {status.note}
-        </p>
+      {st && c && st.phase.startsWith("FIXING_") ? (
+        <FixingBanner state={st} maxMoveBps={c.market.params.maxMoveBps} />
+      ) : (
+        status?.note && (
+          <p className={s.note} data-tone={status.tone}>
+            {status.note}
+          </p>
+        )
       )}
+      {st?.phase === "PRE_OPENING" && <AuctionLine />}
       {st && state.isError && (
         <p className={s.delayed} role="status">
           {describeFailure(state.error)} The values shown are from the last successful read.
@@ -194,5 +200,23 @@ function OracleAge({ slot, ageSlots }: { slot: number; ageSlots: number }) {
     <time dateTime={new Date(time * 1000).toISOString()} title={fullTime(time * 1000)}>
       <Num>{ago(time * 1000, now)}</Num>
     </time>
+  );
+}
+
+/** Before the opening: the price at which the market would open now, from the resting orders. */
+function AuctionLine() {
+  const auction = useAuction().data;
+  if (!auction?.preOpening) return null;
+  return (
+    <p className={s.auction}>
+      {auction.indicativePrice ? (
+        <>
+          Indicative opening price <Num>{price(BigInt(auction.indicativePrice), 4)}</Num> ({eurMillions(BigInt(auction.indicativePrice))}), with{" "}
+          <Num>{units(BigInt(auction.matchedQty), "floor")}</Num> units matched.
+        </>
+      ) : (
+        "Bids and asks do not cross yet, so there is no indicative opening price."
+      )}
+    </p>
   );
 }

@@ -173,3 +173,8 @@
     height: 48px;
   }
 }
+
+/* The page's main action under the lead paragraph. */
+.headAction {
+  margin-top: var(--sp-3);
+}

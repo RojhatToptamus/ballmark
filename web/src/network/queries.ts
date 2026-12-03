@@ -1,8 +1,8 @@
 // Live data. Guardian API reads poll at the network's interval; chain reads go straight to the RPC endpoint.
 import { findTradingAccounts, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
-import type { Activity, BookSnapshot, Health, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
+import type { Activity, AuctionState, BookSnapshot, Health, MarketEvent, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
 import type { PublicKey } from "@solana/web3.js";
-import { useQuery } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, type ApiFailure } from "../lib/api";
 import { useNetwork } from "./NetworkProvider";
 
@@ -40,18 +40,40 @@ export function useMarkHistory() {
 
 export function useTrades() {
   const { pollMs } = useNetwork();
-  return useQuery<Page<Trade>, ApiFailure>({ queryKey: ["history", "trades"], queryFn: ({ signal }) => api.trades(50, signal), refetchInterval: pollMs });
+  return useQuery<Page<Trade>, ApiFailure>({ queryKey: ["history", "trades"], queryFn: ({ signal }) => api.trades(50, undefined, signal), refetchInterval: pollMs });
 }
+
+/** A newest-first list read page by page. Polling re-reads the pages already loaded. */
+const paged = <T,>(read: (before: string | undefined, signal: AbortSignal) => Promise<Page<T>>) => ({
+  queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal: AbortSignal }) => read(pageParam, signal),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (last: Page<T>) => last.nextBefore ?? undefined,
+});
 
 export function useActivity(owner: PublicKey | null) {
   const { pollMs } = useNetwork();
   const key = owner?.toBase58() ?? null;
-  return useQuery<Page<Activity>, ApiFailure>({
+  return useInfiniteQuery<Page<Activity>, ApiFailure, InfiniteData<Page<Activity>, string | undefined>, unknown[], string | undefined>({
     queryKey: ["activity", key],
-    queryFn: ({ signal }) => api.activity(key!, 50, signal),
+    ...paged((before, signal) => api.activity(key!, 50, before, signal)),
     enabled: key !== null,
     refetchInterval: pollMs * 2,
   });
+}
+
+export function useEvents() {
+  const { pollMs } = useNetwork();
+  return useInfiniteQuery<Page<MarketEvent>, ApiFailure, InfiniteData<Page<MarketEvent>, string | undefined>, unknown[], string | undefined>({
+    queryKey: ["events"],
+    ...paged((before, signal) => api.events(50, before, signal)),
+    refetchInterval: pollMs * 2,
+  });
+}
+
+/** The opening auction's indicative result on the current books. */
+export function useAuction(enabled = true) {
+  const { pollMs } = useNetwork();
+  return useQuery<AuctionState, ApiFailure>({ queryKey: ["auction"], queryFn: ({ signal }) => api.auction(signal), refetchInterval: pollMs * 2, enabled });
 }
 
 /** Unix time of a slot as reported by the cluster. Null when the node no longer has that block. */
@@ -77,8 +99,9 @@ export function useFixings() {
   return useQuery<TransferClaimView[], ApiFailure>({ queryKey: ["fixings"], queryFn: ({ signal }) => api.fixings(signal), refetchInterval: 10_000 });
 }
 
-export function useFixing(id: string) {
-  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: 10_000 });
+export function useFixing(id: string, enabled = true) {
+  const { pollMs } = useNetwork();
+  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: Math.max(pollMs, 4_000), enabled });
 }
 
 /**
