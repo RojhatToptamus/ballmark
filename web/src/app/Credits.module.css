@@ -1,0 +1,19 @@
+.credits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.credits h3 {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+
+.credits p {
+  color: var(--text-2);
+}
+
+.credits .notice {
+  color: var(--text);
+}

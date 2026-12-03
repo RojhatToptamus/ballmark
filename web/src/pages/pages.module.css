@@ -166,3 +166,10 @@
     gap: 0;
   }
 }
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .input {
+    height: 48px;
+  }
+}

@@ -1,6 +1,7 @@
 // Live data. Guardian API reads poll at the network's interval; chain reads go straight to the RPC endpoint.
-import type { Activity, BookSnapshot, Health, MarketState, MarkHistory, Page, Trade, TradingAccounts, TransferClaimView } from "@ballmark/sdk/api-types";
-import { PublicKey } from "@solana/web3.js";
+import { findTradingAccounts, type TradingAccountKeys, usdcAccount } from "@ballmark/sdk/accounts";
+import type { Activity, BookSnapshot, Health, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
+import type { PublicKey } from "@solana/web3.js";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ApiFailure } from "../lib/api";
 import { useNetwork } from "./NetworkProvider";
@@ -20,13 +21,14 @@ export function useHealth() {
   return useQuery<Health, ApiFailure>({ queryKey: ["health"], queryFn: ({ signal }) => api.health(signal), refetchInterval: Math.max(pollMs, 5_000) });
 }
 
+/** The wallet's portfolio and order book at the SDK's derived addresses, read from chain in one RPC call. */
 export function useTradingAccounts(owner: PublicKey | null) {
-  const key = owner?.toBase58() ?? null;
-  return useQuery<TradingAccounts, ApiFailure>({
-    queryKey: ["accounts", key],
-    queryFn: ({ signal }) => api.accounts(key!, signal),
-    enabled: key !== null,
-    refetchInterval: 15_000,
+  const { connection, chain, pollMs } = useNetwork();
+  return useQuery<TradingAccountKeys>({
+    queryKey: ["tradingAccounts", connection?.rpcEndpoint, chain?.dex.toBase58(), owner?.toBase58()],
+    queryFn: () => findTradingAccounts(connection!, chain!, owner!),
+    enabled: connection !== null && chain !== null && owner !== null,
+    refetchInterval: pollMs * 5,
   });
 }
 
@@ -90,25 +92,20 @@ export function useSolBalance(owner: PublicKey | null) {
   });
 }
 
-/**
- * Balance of an SPL token account in base units. An account that does not exist holds zero. The account must
- * hold `mint` and belong to `owner`; anything else is an error, not a balance.
- */
-export function useTokenBalance(account: string | null, mint: string | null, owner: PublicKey | null) {
-  const { connection, pollMs } = useNetwork();
+/** Test USDC in the wallet's associated token account, in base units. An account that does not exist holds zero. */
+export function useWalletUsdc(owner: PublicKey | null) {
+  const { connection, chain, pollMs } = useNetwork();
   return useQuery({
-    queryKey: ["token", connection?.rpcEndpoint, account, mint, owner?.toBase58()],
+    queryKey: ["walletUsdc", connection?.rpcEndpoint, chain?.mint.toBase58(), owner?.toBase58()],
     queryFn: async () => {
-      const info = await connection!.getAccountInfo(new PublicKey(account!));
+      const info = await connection!.getAccountInfo(usdcAccount(chain!, owner!), "confirmed");
       if (!info) return 0n;
+      // SPL token account layout: mint (32 bytes), owner (32 bytes), amount (u64, little endian).
       const data = info.data;
-      if (data.length < 72) throw new Error("The test USDC account has an unexpected layout.");
-      const accountMint = new PublicKey(data.subarray(0, 32)).toBase58();
-      const accountOwner = new PublicKey(data.subarray(32, 64));
-      if (accountMint !== mint || !accountOwner.equals(owner!)) throw new Error("The test USDC account reported by the API does not belong to this wallet.");
+      if (data.length < 72 || !data.subarray(0, 32).equals(chain!.mint.toBuffer())) throw new Error("The wallet's test USDC account has an unexpected layout.");
       return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
     },
-    enabled: connection !== null && account !== null && mint !== null && owner !== null,
+    enabled: connection !== null && chain !== null && owner !== null,
     refetchInterval: pollMs * 2,
   });
 }

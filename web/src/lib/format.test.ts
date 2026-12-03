@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, eurMillions, fixed, MINUS, percentBps, percentE6, price, shortAddress, units, usdc, withSign } from "./format";
+import { ago, duration, eurMillions, fixed, MINUS, percentBps, percentE6, price, shortAddress, units, usdc, withSign } from "./format";
 
 describe("fixed", () => {
   it("formats E6 integers with grouping", () => {
@@ -53,6 +53,16 @@ describe("product formats", () => {
   });
   it("addresses", () => {
     expect(shortAddress("7qZNHPvRk8fULPQMFYyARHQ2e99ANrnUkJphbPpCMVsX")).toBe("7qZN…MVsX");
+  });
+});
+
+describe("duration", () => {
+  it("rounds waits up so a retry is never early", () => {
+    expect(duration(45)).toBe("45 s");
+    expect(duration(61)).toBe("2 min");
+    expect(duration(3120)).toBe("52 min");
+    expect(duration(3600)).toBe("1 h");
+    expect(duration(3_900)).toBe("1 h 5 min");
   });
 });
 

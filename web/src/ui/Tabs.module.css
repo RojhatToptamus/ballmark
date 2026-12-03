@@ -59,3 +59,10 @@
     transition: none;
   }
 }
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .tab {
+    height: 44px;
+  }
+}

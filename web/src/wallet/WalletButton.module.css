@@ -53,3 +53,10 @@
   flex-wrap: wrap;
   gap: var(--sp-3);
 }
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .trigger {
+    height: 44px;
+  }
+}

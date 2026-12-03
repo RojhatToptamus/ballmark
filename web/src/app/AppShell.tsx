@@ -9,6 +9,7 @@ import { Num } from "../ui/Num";
 import { Tip } from "../ui/Tip";
 import { Wordmark } from "../ui/Wordmark";
 import { WalletButton } from "../wallet/WalletButton";
+import { CreditsLink } from "./Credits";
 import { ThemeMenu } from "./ThemeMenu";
 import s from "./AppShell.module.css";
 
@@ -57,7 +58,7 @@ function MainnetRefusal() {
     <div className={s.refusal}>
       <h1>This app runs only on test networks</h1>
       <p >
-        The RPC endpoint configured for this deployment is Solana mainnet. Ballmark is a test-network prototype with a
+        This deployment is configured for Solana mainnet. Ballmark is a test-network prototype with a
         test token and unaudited programs, so the app does not connect to mainnet.
       </p>
     </div>
@@ -71,10 +72,10 @@ function useConnectionStatus(): Connection {
   const state = useMarketState();
   const health = useHealth();
   if (config.isPending) return { tone: "idle", text: "Connecting" };
-  if (!config.data) return { tone: "down", text: "Guardian API unavailable", detail: config.error?.message };
-  if (rpcError) return { tone: "down", text: "RPC endpoint unavailable", detail: rpcError.message };
+  if (!config.data) return { tone: "down", text: "Market service unavailable", detail: config.error?.message };
+  if (rpcError) return { tone: "down", text: "Network unavailable", detail: rpcError.message };
   if (state.isError) return state.data ? { tone: "warn", text: "Market data delayed", detail: state.error.message } : { tone: "down", text: "Market state unavailable", detail: state.error.message };
-  if (health.data && !health.data.ok) return { tone: "warn", text: "Guardian degraded", detail: health.data.guardian.lastError ?? health.data.indexer.lastError ?? undefined };
+  if (health.data && !health.data.ok) return { tone: "warn", text: "Market service degraded", detail: health.data.guardian.lastError ?? health.data.indexer.lastError ?? undefined };
   if (state.isPending) return { tone: "idle", text: "Connecting" };
   return { tone: "ok", text: "Live" };
 }
@@ -102,6 +103,7 @@ function StatusBar() {
         <div className={s.statusRight}>
           <span>Test-network prototype. Test USDC has no value.</span>
           <DisclosureLink />
+          <CreditsLink />
           <Link to="/admin" className={s.operator}>
             Operator
           </Link>

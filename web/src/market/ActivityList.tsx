@@ -86,7 +86,7 @@ export function ActivityList() {
                 </td>
                 <td>{activityLabel[a.type]}</td>
                 <td>{activityDetail(a)}</td>
-                <td className={t.num}>{a.signature ? link ? <a href={link} target="_blank" rel="noreferrer">{shortAddress(a.signature)}</a> : shortAddress(a.signature) : DASH}</td>
+                <td className={t.num}>{a.signature ? link ? <a href={link} target="_blank" rel="noopener noreferrer">{shortAddress(a.signature)}</a> : shortAddress(a.signature) : DASH}</td>
               </tr>
             );
           })}

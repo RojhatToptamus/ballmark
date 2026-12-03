@@ -42,3 +42,44 @@
 .muted {
   color: var(--text-2);
 }
+
+.note {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+.faucet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.faucetHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.faucetText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.faucetTitle {
+  font-weight: 500;
+}
+
+.tx {
+  margin-right: var(--sp-2);
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--short);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}

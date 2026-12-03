@@ -9,6 +9,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState, useTradingAccounts } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
+import { TextButton } from "../ui/TextButton";
 import { useWalletUi } from "../wallet/walletUi";
 import s from "./Ticket.module.css";
 
@@ -59,7 +60,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     if (kind === "market" && status.openBlocked) return status.openBlocked;
     if (kind === "limit" && !status.ordersAllowed) return status.openBlocked;
     if (!publicKey) return null;
-    if (accounts.isError) return "Trading account lookup unavailable";
+    if (accounts.isError) return "Trading account lookup failed";
     if (accounts.isPending) return "Looking up your trading account";
     if (!accounts.data.portfolio) return "Create a trading account first";
     if (kind === "limit" && !limitParsed) return "Enter a limit price";
@@ -185,9 +186,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
       </p>
       <p className={s.footnote}>
         1x only: you put up the full value of the position.{" "}
-        <button type="button" className={s.link} onClick={showDisclosure}>
-          Risk disclosure
-        </button>
+        <TextButton onClick={showDisclosure}>Risk disclosure</TextButton>
       </p>
     </div>
   );

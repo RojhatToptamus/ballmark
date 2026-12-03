@@ -1,9 +1,9 @@
 // Client for the guardian HTTP API. The wire format is the shared contract in src/sdk/api-types.ts; every
 // answer is decoded against it before use.
 import type {
-  Activity, BookOrder, BookSnapshot, ClaimStatus, Cluster, FaucetInfo, Health, MarketParams, MarketPhase, MarketState,
-  MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo, PriceBand, PublicConfig, Side, Trade, TradeParty,
-  TradingAccounts, TransferClaimView,
+  Activity, BookOrder, BookSnapshot, ClaimStatus, Cluster, FaucetInfo, FaucetResult, Health, MarketParams, MarketPhase,
+  MarketState, MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo, PriceBand, PublicConfig, Side, Trade,
+  TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, i64, int, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
@@ -13,18 +13,30 @@ const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
 export type ApiFailureKind = "unreachable" | "http" | "invalid";
 
 export class ApiFailure extends Error {
-  constructor(readonly kind: ApiFailureKind, readonly path: string, message: string, readonly status?: number) {
+  constructor(
+    readonly kind: ApiFailureKind,
+    readonly path: string,
+    message: string,
+    readonly status?: number,
+    /** Set on a 429 answer: when the request may be repeated. */
+    readonly retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = "ApiFailure";
   }
 }
 
-async function get<T>(path: string, decode: Decoder<T>, signal?: AbortSignal): Promise<T> {
+async function request<T>(path: string, decode: Decoder<T>, init: { signal?: AbortSignal; body?: unknown } = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(BASE + path, { signal, headers: { accept: "application/json" } });
+    res = await fetch(BASE + path, {
+      method: init.body === undefined ? "GET" : "POST",
+      signal: init.signal,
+      headers: { accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
   } catch (e) {
-    if (signal?.aborted) throw e;
+    if (init.signal?.aborted) throw e;
     throw new ApiFailure("unreachable", path, "The guardian API could not be reached.");
   }
   const text = await res.text();
@@ -35,10 +47,12 @@ async function get<T>(path: string, decode: Decoder<T>, signal?: AbortSignal): P
     body = undefined;
   }
   if (!res.ok) {
-    const reason = typeof body === "object" && body !== null && typeof (body as { error?: unknown }).error === "string" ? (body as { error: string }).error : null;
+    const fields = typeof body === "object" && body !== null ? (body as { error?: unknown; retryAfterSeconds?: unknown }) : {};
+    const reason = typeof fields.error === "string" ? fields.error : null;
     // A 5xx without the API's error body comes from a proxy in front of a guardian that is down.
     if (reason === null && res.status >= 500) throw new ApiFailure("unreachable", path, "The guardian API could not be reached.", res.status);
-    throw new ApiFailure("http", path, reason ?? `The guardian API answered ${path} with HTTP ${res.status}.`, res.status);
+    const retry = typeof fields.retryAfterSeconds === "number" ? fields.retryAfterSeconds : undefined;
+    throw new ApiFailure("http", path, reason ?? `The guardian API answered ${path} with HTTP ${res.status}.`, res.status, retry);
   }
   try {
     return decode(body, "answer");
@@ -99,7 +113,7 @@ const bookOrder = object<BookOrder>({
 });
 const book = object<BookSnapshot>({ slot: int, markPrice: u64, band, orders: array(bookOrder) });
 
-const accounts = object<TradingAccounts>({ owner: base58, portfolio: nullable(base58), book: nullable(base58), usdcAccount: base58 });
+const faucetResult = object<FaucetResult>({ signatures: array(base58), usdc: u64, solLamports: u64 });
 
 type Claim = TransferClaimView;
 const claim = object<Claim>({
@@ -146,16 +160,17 @@ const activity = tagged<Activity>({
 // ---------------------------------------------------------------- endpoints
 
 export const api = {
-  health: (signal?: AbortSignal) => get("/health", health, signal),
-  config: (signal?: AbortSignal) => get("/config", config, signal),
-  state: (signal?: AbortSignal) => get("/state", marketState, signal),
-  book: (signal?: AbortSignal) => get("/book", book, signal),
-  accounts: (owner: string, signal?: AbortSignal) => get(`/accounts/${encodeURIComponent(owner)}`, accounts, signal),
-  markHistory: (limit: number, signal?: AbortSignal) => get(`/history/mark?limit=${limit}`, markHistory, signal),
-  trades: (limit: number, signal?: AbortSignal) => get(`/history/trades?limit=${limit}`, page(trade), signal),
-  activity: (owner: string, limit: number, signal?: AbortSignal) => get(`/accounts/${encodeURIComponent(owner)}/activity?limit=${limit}`, page(activity), signal),
-  fixings: (signal?: AbortSignal) => get("/fixings", array(claim), signal),
-  fixing: (id: string, signal?: AbortSignal) => get(`/fixings/${encodeURIComponent(id)}`, claim, signal),
+  health: (signal?: AbortSignal) => request("/health", health, { signal }),
+  config: (signal?: AbortSignal) => request("/config", config, { signal }),
+  state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
+  book: (signal?: AbortSignal) => request("/book", book, { signal }),
+  markHistory: (limit: number, signal?: AbortSignal) => request(`/history/mark?limit=${limit}`, markHistory, { signal }),
+  trades: (limit: number, signal?: AbortSignal) => request(`/history/trades?limit=${limit}`, page(trade), { signal }),
+  activity: (owner: string, limit: number, signal?: AbortSignal) => request(`/accounts/${encodeURIComponent(owner)}/activity?limit=${limit}`, page(activity), { signal }),
+  fixings: (signal?: AbortSignal) => request("/fixings", array(claim), { signal }),
+  fixing: (id: string, signal?: AbortSignal) => request(`/fixings/${encodeURIComponent(id)}`, claim, { signal }),
+  /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
+  faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };
 
 /** URL of a claim's stored document, served by the API. */

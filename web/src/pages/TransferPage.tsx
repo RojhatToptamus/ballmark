@@ -1,15 +1,13 @@
 // One transfer claim: fee, source, the stored official document with its SHA-256, the execution on-chain and
 // every decision taken on it.
 import { Link, useParams } from "react-router";
-import { documentUrl } from "../lib/api";
 import { describeFailure } from "../lib/failure";
 import { DASH, eurMillions, fixed, fullTime, integer, price } from "../lib/format";
 import { useFixing } from "../network/queries";
 import { Failure, Skeleton } from "../ui/states";
 import { ClaimStatusText, claimLabel } from "./claims";
+import { DocumentView } from "./DocumentView";
 import s from "./pages.module.css";
-
-const bytes = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export function TransferPage() {
   const { id = "" } = useParams();
@@ -63,22 +61,14 @@ export function TransferPage() {
             <h2 id="claim-document" className={s.sectionTitle}>
               Official document
             </h2>
+            <DocumentView claim={c} />
             <dl className={s.facts}>
-              <dt>Stored copy</dt>
-              <dd>
-                <a href={documentUrl(c.id)} target="_blank" rel="noreferrer">
-                  Open the stored document
-                </a>{" "}
-                <span className={s.muted}>
-                  {c.document.contentType}, {bytes(c.document.bytes)}
-                </span>
-              </dd>
               <dt>SHA-256</dt>
               <dd className={s.mono}>{c.document.sha256}</dd>
               <dt>Original address</dt>
               <dd>
                 {c.document.url ? (
-                  <a href={c.document.url} target="_blank" rel="noreferrer">
+                  <a href={c.document.url} target="_blank" rel="noopener noreferrer">
                     {c.document.url}
                   </a>
                 ) : (

@@ -65,7 +65,7 @@ export function WalletButton() {
           <MenuItem onSelect={copy}>{copied ? "Address copied" : "Copy address"}</MenuItem>
           {explorer && (
             <MenuItem asChild>
-              <a href={explorer} target="_blank" rel="noreferrer">
+              <a href={explorer} target="_blank" rel="noopener noreferrer">
                 View on Solana Explorer
               </a>
             </MenuItem>

@@ -18,6 +18,19 @@ export default defineConfig(({ mode }) => {
     },
     server: { port: 5173, strictPort: true, fs: { allow: [path.resolve(here, "..")] }, proxy },
     preview: { port: 5173, strictPort: true, proxy },
+    build: {
+      rolldownOptions: {
+        output: {
+          // Libraries change less often than the app: separate chunks stay cached across app releases.
+          codeSplitting: {
+            groups: [
+              { name: "react", test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/, priority: 2 },
+              { name: "solana", test: /[\\/]node_modules[\\/](@solana|@solana-mobile|@wallet-standard|@noble|bn\.js|borsh|bs58|base-x|superstruct|rpc-websockets|jayson|buffer|eventemitter3)[\\/]/, priority: 1 },
+            ],
+          },
+        },
+      },
+    },
     test: { include: ["src/**/*.test.ts"] },
   };
 });
