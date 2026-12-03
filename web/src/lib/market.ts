@@ -1,6 +1,7 @@
 // Market state as the user should read it: a label, a tone, a one-line explanation, and whether new positions
 // can be opened right now (with the reason when they cannot). Derived only from GET /state and the market's
 // on-chain parameters.
+import type { MarketView } from "@ballmark/sdk";
 import type { MarketParams, MarketPhase, MarketState } from "@ballmark/sdk/api-types";
 import { integer, percentBps } from "./format";
 
@@ -81,4 +82,28 @@ export function carrySteps(mark: bigint, target: bigint, maxMoveBps: number, lim
     m = target > m ? (target - m > lim ? m + lim : target) : m - target > lim ? m - lim : target;
   }
   return n;
+}
+
+/**
+ * The last market state from the market service, with every value the market account holds replaced by its current
+ * reading from the chain. Used while the service does not answer: the mark, the band, the oracle age (so a stale
+ * oracle shows as paused), open interest and the ADL indices stay current. The phase, which the service derives
+ * from transfer claims, stays as last read.
+ */
+export function withChain(s: MarketState, m: MarketView): MarketState {
+  return {
+    ...s,
+    slot: Number(m.lastOracleSlot + m.oracleAgeSlots),
+    markPrice: m.markPrice.toString(),
+    band: { low: m.band.low.toString(), high: m.band.high.toString() },
+    premiumE6: m.premiumE6.toString(),
+    lastOracleSlot: Number(m.lastOracleSlot),
+    oracleAgeSlots: Number(m.oracleAgeSlots),
+    oiLong: m.oiLong.toString(),
+    oiShort: m.oiShort.toString(),
+    maxOi: m.maxOi.toString(),
+    adlLong: m.adlLong.toString(),
+    adlShort: m.adlShort.toString(),
+    deficitMode: m.deficitMode,
+  };
 }

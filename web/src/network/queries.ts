@@ -1,14 +1,41 @@
 // Live data. Guardian API reads poll at the network's interval; chain reads go straight to the RPC endpoint.
-import { findTradingAccounts, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
+import { findTradingAccounts, type MarketView, marketView, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
 import type { Activity, AuctionState, BookSnapshot, Health, MarketEvent, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
 import type { PublicKey } from "@solana/web3.js";
 import { type InfiniteData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, type ApiFailure } from "../lib/api";
+import { withChain } from "../lib/market";
 import { useNetwork } from "./NetworkProvider";
 
 export function useMarketState() {
   const { pollMs } = useNetwork();
   return useQuery<MarketState, ApiFailure>({ queryKey: ["state"], queryFn: ({ signal }) => api.state(signal), refetchInterval: pollMs });
+}
+
+/** The market account read straight from the chain, only while the market service does not answer. */
+function useChainMarket(enabled: boolean) {
+  const { connection, chain, pollMs } = useNetwork();
+  return useQuery<MarketView>({
+    queryKey: ["chainMarket", connection?.rpcEndpoint, chain?.market.toBase58()],
+    queryFn: async () => {
+      const { context, value } = await connection!.getAccountInfoAndContext(chain!.market, "confirmed");
+      if (!value) throw new Error(`market account ${chain!.market.toBase58()} not found`);
+      return marketView(chain!.market, value.data, BigInt(context.slot));
+    },
+    enabled: enabled && connection !== null && chain !== null,
+    refetchInterval: pollMs,
+  });
+}
+
+/**
+ * The market state to show. While the market service does not answer, the values the market account holds come
+ * from the chain (see withChain), so a stale oracle still shows as paused. `fromChain` says when that is the case.
+ */
+export function useLiveMarketState() {
+  const query = useMarketState();
+  const chainMarket = useChainMarket(query.isError);
+  const fromChain = query.isError && query.data !== undefined && chainMarket.data !== undefined;
+  return { query, data: fromChain ? withChain(query.data!, chainMarket.data!) : query.data, fromChain };
 }
 
 export function useBook() {

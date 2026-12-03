@@ -15,7 +15,7 @@ import { parseAmount } from "../lib/amount";
 import { inputValue, percentBps, price, sol, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useBook, useMarketState, useTradingAccounts, useUserSnapshot } from "../network/queries";
+import { useBook, useLiveMarketState, useTradingAccounts, useUserSnapshot } from "../network/queries";
 import { useTx } from "../tx/TxProvider";
 import { AmountInput } from "../ui/AmountInput";
 import { Button, type ButtonVariant } from "../ui/Button";
@@ -56,7 +56,7 @@ interface Action {
 
 export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const { connection, chain, config } = useNetwork();
-  const state = useMarketState();
+  const { query: state, data: st } = useLiveMarketState();
   const book = useBook();
   const { publicKey } = useWallet();
   const { openConnect } = useWalletUi();
@@ -75,7 +75,6 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const ids = { amount: useId(), limit: useId(), reason: useId(), derived: useId() };
 
-  const st = state.data;
   const params = config.data?.market.params;
   const status = st && params ? marketStatus(st, params) : null;
   const snap = snapshot.data;

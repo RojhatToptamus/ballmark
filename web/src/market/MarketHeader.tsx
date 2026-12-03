@@ -7,7 +7,7 @@ import { describeFailure } from "../lib/failure";
 import { ago, changePercentE6, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useAuction, useBlockTime, useMarketState } from "../network/queries";
+import { useAuction, useBlockTime, useLiveMarketState } from "../network/queries";
 import { StateBadge } from "../ui/Badge";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { Num } from "../ui/Num";
@@ -18,9 +18,8 @@ import s from "./MarketHeader.module.css";
 
 export function MarketHeader() {
   const { config } = useNetwork();
-  const state = useMarketState();
+  const { query: state, data: st, fromChain } = useLiveMarketState();
   const c = config.data;
-  const st = state.data;
   const status = c && st ? marketStatus(st, c.market.params) : null;
   const meta = c ? [c.market.player.club, c.market.player.position].filter(Boolean).join(", ") : "";
 
@@ -60,7 +59,10 @@ export function MarketHeader() {
       {st?.phase === "PRE_OPENING" && <AuctionLine />}
       {st && state.isError && (
         <p className={s.delayed} role="status">
-          {describeFailure(state.error)} The values shown are from the last successful read.
+          {describeFailure(state.error)}{" "}
+          {fromChain
+            ? "The mark, the band, open interest and the oracle age are read from the chain. The market phase is from the last successful read."
+            : "The values shown are from the last successful read."}
         </p>
       )}
     </div>
