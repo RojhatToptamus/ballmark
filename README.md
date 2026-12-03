@@ -132,7 +132,10 @@ Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for 
 from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new
 transactions and keeps what it derives in `data/store.<cluster>.<market>.sqlite`. A local validator keeps only a
 few minutes of transaction history, so history is complete only for periods in which the guardian ran. A gap is
-reported as a guardian warning in `GET /events`.
+reported as a guardian warning in `GET /events`. A node of a load-balanced endpoint can list a transaction before it
+can return it. The indexer then stops at that transaction and asks again in its next polls. It counts the
+transaction as a gap only when the transaction is older than the node's history, or after 5 polls. Each poll also
+lists the last 150 slots below where it stopped again, for signatures that a node listed late.
 
 The faucet gives SOL by airdrop on a local validator. Elsewhere it sends 0.02 SOL from the admin key, at most once per
 wallet and only to a wallet with less than 0.01 SOL. It stops the SOL part, but not the test USDC, after 25 SOL grants

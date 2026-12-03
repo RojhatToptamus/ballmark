@@ -25,6 +25,8 @@ class FakeNode {
   calls = 0;
   /** Answers getTransactions batches in reverse order, as JSON-RPC allows. */
   reverse = false;
+  /** Signatures the node lists but does not return yet, with the number of answers without data left. */
+  late = new Map<string, number>();
   add(slot: number, price: bigint) { this.txs.unshift({ signature: `sig${slot}`, slot, price }); this.slot = Math.max(this.slot, slot + 2); }
   addOther(address: { toBase58(): string }, slot: number) {
     const k = address.toBase58(), list = this.other.get(k) ?? [];
@@ -55,6 +57,8 @@ class FakeNode {
         if (node.refuse > 0) { node.refuse--; throw new Error("failed to get transactions: Too many requests for a specific RPC call"); }
         node.requested.push(...sigs);
         const answers = sigs.map((s) => {
+          const left = node.late.get(s) ?? 0;
+          if (left > 0) { node.late.set(s, left - 1); return null; }
           const o = [...node.other.values()].flat().find((x) => x.signature === s);
           if (o) {
             const message = new TransactionMessage({ payerKey: oracle, recentBlockhash: key().toBase58(), instructions: [] }).compileToV0Message();
@@ -147,4 +151,31 @@ test("a batch answered out of order is matched by signature, not by position", a
   node.add(12, 5_020_000n);
   await ix.poll();
   assert.deepEqual(store.marks().map((m) => [m.signature, m.slot, m.price]), [["sig10", 10, "5000000"], ["sig11", 11, "5010000"], ["sig12", 12, "5020000"]]);
+});
+
+test("a transaction listed before the node can return it is held, not lost", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000);
+  node.add(10, 5_000_000n);
+  node.add(11, 5_010_000n);
+  node.add(12, 5_020_000n);
+  node.late.set("sig11", 2);
+  await ix.poll();
+  assert.deepEqual(store.marks().map((m) => m.slot), [10], "processing stops at the transaction that is not available yet");
+  assert.equal(ix.health.lastSlot, 10, "the history is reported complete only before it");
+  await ix.poll();
+  await ix.poll();
+  assert.deepEqual(store.marks().map((m) => m.slot), [10, 11, 12]);
+  assert.equal(ix.health.lastSlot, 100);
+  assert.equal(store.events().items.length, 0, "no gap");
+});
+
+test("a transaction older than the node's history is a gap at once", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000);
+  node.add(10, 5_000_000n);
+  node.add(11, 5_010_000n);
+  node.late.set("sig10", 99);
+  node.first = 11;
+  await ix.poll();
+  assert.deepEqual(store.marks().map((m) => m.slot), [11]);
+  assert.match(store.events().items[0]?.message ?? "", /1 transaction\(s\) of this market were no longer available/);
 });
