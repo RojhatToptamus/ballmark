@@ -15,7 +15,11 @@
     "guardian": "tsx --env-file-if-exists=.env scripts/guardian.ts",
     "test:e2e": "tsx --env-file-if-exists=.env tests/e2e.ts",
     "test:deficit": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/e2e-deficit.ts",
-    "test": "pnpm typecheck && pnpm test:e2e && pnpm test:deficit"
+    "test": "pnpm typecheck && pnpm test:e2e && pnpm test:deficit",
+    "web:dev": "pnpm --filter @ballmark/web dev",
+    "web:build": "pnpm --filter @ballmark/web build",
+    "web:typecheck": "pnpm --filter @ballmark/web typecheck",
+    "web:test": "pnpm --filter @ballmark/web test"
   },
   "dependencies": {
     "@solana/spl-token": "^0.3.11",

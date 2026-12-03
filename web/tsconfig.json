@@ -1,0 +1,23 @@
+{
+  // Browser code: the app and the shared SDK in ../src/sdk. DOM types only, no Node types, so the SDK is
+  // checked for browser safety together with the app.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@ballmark/sdk": ["../src/sdk/index.ts"],
+      "@ballmark/sdk/*": ["../src/sdk/*"]
+    }
+  },
+  "include": ["src", "../src/sdk"]
+}

@@ -1,0 +1,83 @@
+// Display formatting. Amounts arrive as E6 fixed-point bigints (prices: 1.000000 = EUR 1 million of transfer
+// fee; quantities in units; test USDC with 6 decimals) and stay bigints until they become text.
+
+/** Shown for a value that is not known. A known zero is shown as a number. */
+export const DASH = "—";
+/** Typographic minus sign, used for every negative value. */
+export const MINUS = "−";
+
+/** "nearest" rounds half away from zero. "floor" never rounds up: use it for amounts a user can act on. */
+export type Rounding = "nearest" | "floor";
+
+const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const trimZeros = (s: string) => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
+
+/** E6 integer as a decimal string with `decimals` places (0 to 6) and thousands separators. */
+export function fixed(v: bigint, decimals: number, rounding: Rounding = "nearest"): string {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 6) throw new RangeError("decimals must be 0 to 6");
+  const unit = 10n ** BigInt(6 - decimals);
+  let q = v / unit;
+  const r = v % unit;
+  if (r !== 0n) {
+    if (rounding === "floor") {
+      if (v < 0n) q -= 1n;
+    } else if ((r < 0n ? -r : r) * 2n >= unit) {
+      q += v < 0n ? -1n : 1n;
+    }
+  }
+  const negative = q < 0n;
+  const digits = (negative ? -q : q).toString().padStart(decimals + 1, "0");
+  const int = group(digits.slice(0, digits.length - decimals));
+  const text = decimals ? `${int}.${digits.slice(digits.length - decimals)}` : int;
+  return negative ? MINUS + text : text;
+}
+
+/** Adds "+" to a positive value. Negative values already carry the minus sign from `fixed`. */
+export const withSign = (v: bigint, text: string) => (v > 0n ? `+${text}` : text);
+
+/** Full-precision price: "5.000091". */
+export const price = (v: bigint, decimals = 6) => fixed(v, decimals);
+
+/** Headline price as a transfer fee: "€5.00m". */
+export const eurMillions = (v: bigint) => `€${fixed(v, 2)}m`;
+
+/** Test USDC with two decimals: "1,997.96". */
+export const usdc = (v: bigint, rounding: Rounding = "nearest") => fixed(v, 2, rounding);
+
+/** Quantity in units, trimmed: "209.09", "300". Small non-zero quantities keep up to six decimals. */
+export function units(v: bigint, rounding: Rounding = "nearest"): string {
+  const two = fixed(v, 2, rounding);
+  const tooSmall = v !== 0n && /^−?0\.00$/.test(two);
+  return trimZeros(tooSmall ? fixed(v, 6, rounding) : two);
+}
+
+/** A fraction in E6 (1,000,000 = 100%) as a percentage: 3529n → "0.35%". */
+export const percentE6 = (v: bigint, decimals = 2) => `${fixed(v * 100n, decimals)}%`;
+
+/** Basis points as a percentage: 300 → "3%". */
+export const percentBps = (bps: number) => `${trimZeros((bps / 100).toFixed(2))}%`;
+
+export const integer = (n: number) => group(String(Math.trunc(n)));
+
+export const shortAddress = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+
+/** Relative time for the last hour ("12 s ago"), a clock time today, a date before that. */
+export function ago(atMs: number, nowMs: number): string {
+  const s = Math.max(0, Math.floor((nowMs - atMs) / 1000));
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  return absolute(atMs, nowMs);
+}
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const dateTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const fullDateTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" });
+
+/** "14:03" for today, "2 Dec 2026, 14:03" otherwise. */
+export function absolute(atMs: number, nowMs: number): string {
+  const sameDay = new Date(atMs).toDateString() === new Date(nowMs).toDateString();
+  return (sameDay ? clock : dateTime).format(atMs);
+}
+
+/** For tooltips and detail views: "3 Dec 2026, 14:03:12 CET". */
+export const fullTime = (atMs: number) => fullDateTime.format(atMs);
