@@ -1,4 +1,5 @@
-// The connected wallet's balances and trading account, under the ticket. Every number is read from chain.
+// The connected wallet's trading account and wallet balances, under the ticket. Every number comes from one chain
+// snapshot (SDK readUserSnapshot).
 import type { FaucetResult } from "@ballmark/sdk/api-types";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { PublicKey } from "@solana/web3.js";
@@ -6,25 +7,23 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, ApiFailure } from "../lib/api";
 import { describeFailure } from "../lib/failure";
-import { duration, fixed, shortAddress, usdc } from "../lib/format";
+import { duration, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
-import { useSolBalance, useTradingAccounts, useWalletUsdc } from "../network/queries";
+import { useTradingAccounts, useUserSnapshot } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
 import { Empty, Failure, Skeleton } from "../ui/states";
 import { Term } from "../ui/Tip";
+import { useFunds } from "./Funds";
 import s from "./AccountPanel.module.css";
-
-/** Lamports as SOL with up to four decimals, rounded down. */
-const sol = (lamports: bigint) => fixed(lamports / 1_000n, 4, "floor").replace(/\.?0+$/, "");
 
 export function AccountPanel() {
   const { publicKey } = useWallet();
   const { config, network } = useNetwork();
   const accounts = useTradingAccounts(publicKey);
-  const solBalance = useSolBalance(publicKey);
-  const walletUsdc = useWalletUsdc(publicKey);
+  const snapshot = useUserSnapshot(publicKey);
+  const openFunds = useFunds();
 
   if (!publicKey) {
     return (
@@ -39,47 +38,69 @@ export function AccountPanel() {
     );
   }
 
-  const portfolio = accounts.data?.portfolio?.toBase58() ?? null;
-  const portfolioLink = portfolio ? explorerUrl("address", portfolio, network, config.data?.rpcUrl) : null;
+  const failure = accounts.error ?? snapshot.error;
+  const snap = snapshot.data;
+  const pf = snap?.portfolio ?? null;
+  const address = accounts.data?.portfolio?.toBase58() ?? null;
+  const link = address ? explorerUrl("address", address, network, config.data?.rpcUrl) : null;
+  const loading = <Skeleton width={72} />;
 
   return (
     <section className={s.panel} aria-labelledby="account-title">
-      <h2 id="account-title" className={s.title}>
-        Account
-      </h2>
-      {accounts.isError && !accounts.data ? (
-        <Failure title="Trading account lookup failed" compact>
-          {describeFailure(accounts.error)}
+      <div className={s.head}>
+        <h2 id="account-title" className={s.title}>
+          Account
+        </h2>
+        {pf && (
+          <div className={s.actions}>
+            <Button size="sm" onClick={() => openFunds("deposit")}>
+              Deposit
+            </Button>
+            <Button size="sm" onClick={() => openFunds("withdraw")} disabled={pf.withdrawable === 0n}>
+              Withdraw
+            </Button>
+          </div>
+        )}
+      </div>
+      {failure && !snap ? (
+        <Failure title="Account unavailable" compact>
+          {describeFailure(failure)}
         </Failure>
       ) : (
         <dl className={s.rows}>
+          {pf && (
+            <>
+              <Row label={<Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>} value={<Num>{usdc(pf.equity)}</Num>} unit="USDC" />
+              {pf.position && pf.position.pendingProfit !== 0n && (
+                <Row
+                  label={<Term definition="Profit credited to your position that moves into your equity once the losing side has settled.">Pending profit</Term>}
+                  value={<Num>{withSign(pf.position.pendingProfit, usdc(pf.position.pendingProfit))}</Num>}
+                  unit="USDC"
+                />
+              )}
+              <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={<Num>{usdc(pf.initialMargin)}</Num>} unit="USDC" />
+              <Row label={<Term definition="Collateral above the initial margin, as of the last settlement. If the mark moved since, slightly less may be available.">Withdrawable</Term>} value={<Num>{usdc(pf.withdrawable, "floor")}</Num>} unit="USDC" />
+            </>
+          )}
+          <Row label={<Term definition="Test USDC in your wallet, not yet deposited. It is a test token with no value.">Wallet test USDC</Term>} value={snap ? <Num>{usdc(snap.usdc, "floor")}</Num> : loading} unit="USDC" />
+          <Row label={<Term definition="Pays network fees and the rent of your trading accounts.">Wallet SOL</Term>} value={snap ? <Num>{sol(snap.lamports)}</Num> : loading} unit="SOL" />
           <Row
             label={<Term definition="Holds your collateral and your position in this market. It belongs to your wallet; only you can trade or withdraw from it.">Trading account</Term>}
             value={
               accounts.isPending ? (
-                <Skeleton width={96} />
-              ) : portfolio ? (
-                portfolioLink ? (
-                  <a href={portfolioLink} target="_blank" rel="noopener noreferrer">
-                    {shortAddress(portfolio)}
+                loading
+              ) : address ? (
+                link ? (
+                  <a href={link} target="_blank" rel="noopener noreferrer">
+                    {shortAddress(address)}
                   </a>
                 ) : (
-                  shortAddress(portfolio)
+                  shortAddress(address)
                 )
               ) : (
                 <span className={s.muted}>Not created</span>
               )
             }
-          />
-          <Row
-            label={<Term definition="Test USDC in your wallet, not yet deposited. It is a test token with no value.">Wallet test USDC</Term>}
-            value={walletUsdc.data !== undefined ? <Num>{usdc(walletUsdc.data, "floor")}</Num> : walletUsdc.isError ? <span className={s.muted}>Unavailable</span> : <Skeleton width={72} />}
-            unit="USDC"
-          />
-          <Row
-            label={<Term definition="Pays the network fees of your transactions.">Wallet SOL</Term>}
-            value={solBalance.data !== undefined ? <Num>{sol(solBalance.data)}</Num> : solBalance.isError ? <span className={s.muted}>Unavailable</span> : <Skeleton width={56} />}
-            unit="SOL"
           />
         </dl>
       )}
@@ -114,7 +135,7 @@ function TestFaucet({ owner }: { owner: PublicKey }) {
   const queryClient = useQueryClient();
   const grant = useMutation<FaucetResult, unknown>({
     mutationFn: () => api.faucet(owner.toBase58()),
-    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["walletUsdc"] }), queryClient.invalidateQueries({ queryKey: ["sol"] })]),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["snapshot"] }),
   });
   const info = config.data?.faucet;
   if (!info) return null;

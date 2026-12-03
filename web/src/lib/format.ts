@@ -6,8 +6,9 @@ export const DASH = "—";
 /** Typographic minus sign, used for every negative value. */
 export const MINUS = "−";
 
-/** "nearest" rounds half away from zero. "floor" never rounds up: use it for amounts a user can act on. */
-export type Rounding = "nearest" | "floor";
+/** "nearest" rounds half away from zero. "floor" never rounds up: use it for amounts a user can act on. "ceil"
+ *  never rounds down: use it for amounts a user must have. */
+export type Rounding = "nearest" | "floor" | "ceil";
 
 const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const trimZeros = (s: string) => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
@@ -21,6 +22,8 @@ export function fixed(v: bigint, decimals: number, rounding: Rounding = "nearest
   if (r !== 0n) {
     if (rounding === "floor") {
       if (v < 0n) q -= 1n;
+    } else if (rounding === "ceil") {
+      if (v > 0n) q += 1n;
     } else if ((r < 0n ? -r : r) * 2n >= unit) {
       q += v < 0n ? -1n : 1n;
     }
@@ -34,6 +37,9 @@ export function fixed(v: bigint, decimals: number, rounding: Rounding = "nearest
 
 /** Adds "+" to a positive value. Negative values already carry the minus sign from `fixed`. */
 export const withSign = (v: bigint, text: string) => (v > 0n ? `+${text}` : text);
+
+/** An E6 amount as text for an input field: no grouping, rounded down, trailing zeros trimmed ("1234.5"). */
+export const inputValue = (v: bigint, decimals = 6) => trimZeros(fixed(v, decimals, "floor").replace(/,/g, ""));
 
 /** Full-precision price: "5.000091". */
 export const price = (v: bigint, decimals = 6) => fixed(v, decimals);
@@ -51,8 +57,18 @@ export function units(v: bigint, rounding: Rounding = "nearest"): string {
   return trimZeros(tooSmall ? fixed(v, 6, rounding) : two);
 }
 
+/** Lamports as SOL with up to four decimals: "0.0136". */
+export const sol = (lamports: bigint, rounding: Rounding = "floor") => trimZeros(fixed(lamports / 1_000n + (rounding === "ceil" && lamports % 1_000n ? 1n : 0n), 4, rounding));
+
 /** A fraction in E6 (1,000,000 = 100%) as a percentage: 3529n → "0.35%". */
 export const percentE6 = (v: bigint, decimals = 2) => `${fixed(v * 100n, decimals)}%`;
+
+/** A relative change in E6 with a sign, precise enough to show that it is not zero: "+0.32%", "+0.0003%". */
+export function changePercentE6(v: bigint): string {
+  let decimals = 2;
+  while (decimals < 4 && v !== 0n && fixed(v * 100n, decimals) === fixed(0n, decimals)) decimals++;
+  return withSign(v, percentE6(v, decimals));
+}
 
 /** Basis points as a percentage: 300 → "3%". */
 export const percentBps = (bps: number) => `${trimZeros((bps / 100).toFixed(2))}%`;

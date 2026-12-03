@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
 import { DisclosureProvider } from "../disclosure/RiskDisclosure";
+import { FundsProvider } from "../market/Funds";
 import { NetworkProvider } from "../network/NetworkProvider";
+import { TxProvider } from "../tx/TxProvider";
 import { TipProvider } from "../ui/Tip";
 import { WalletProvider } from "../wallet/WalletProvider";
 import { router } from "./router";
@@ -17,9 +19,13 @@ export function App() {
         <TipProvider>
           <NetworkProvider>
             <WalletProvider>
-              <DisclosureProvider>
-                <RouterProvider router={router} />
-              </DisclosureProvider>
+              <TxProvider>
+                <DisclosureProvider>
+                  <FundsProvider>
+                    <RouterProvider router={router} />
+                  </FundsProvider>
+                </DisclosureProvider>
+              </TxProvider>
             </WalletProvider>
           </NetworkProvider>
         </TipProvider>

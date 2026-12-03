@@ -1,5 +1,5 @@
 // Live data. Guardian API reads poll at the network's interval; chain reads go straight to the RPC endpoint.
-import { findTradingAccounts, type TradingAccountKeys, usdcAccount } from "@ballmark/sdk/accounts";
+import { findTradingAccounts, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
 import type { Activity, BookSnapshot, Health, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
 import type { PublicKey } from "@solana/web3.js";
 import { useQuery } from "@tanstack/react-query";
@@ -81,31 +81,17 @@ export function useFixing(id: string) {
   return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: 10_000 });
 }
 
-/** Lamports held by a wallet. */
-export function useSolBalance(owner: PublicKey | null) {
-  const { connection, pollMs } = useNetwork();
-  return useQuery({
-    queryKey: ["sol", connection?.rpcEndpoint, owner?.toBase58()],
-    queryFn: async () => BigInt(await connection!.getBalance(owner!)),
-    enabled: connection !== null && owner !== null,
-    refetchInterval: pollMs * 2,
-  });
-}
-
-/** Test USDC in the wallet's associated token account, in base units. An account that does not exist holds zero. */
-export function useWalletUsdc(owner: PublicKey | null) {
+/**
+ * Everything the app shows about one wallet, from one getMultipleAccountsInfo call: market, portfolio and position,
+ * own orders, test USDC and SOL in the wallet. All values share one slot.
+ */
+export function useUserSnapshot(owner: PublicKey | null) {
   const { connection, chain, pollMs } = useNetwork();
-  return useQuery({
-    queryKey: ["walletUsdc", connection?.rpcEndpoint, chain?.mint.toBase58(), owner?.toBase58()],
-    queryFn: async () => {
-      const info = await connection!.getAccountInfo(usdcAccount(chain!, owner!), "confirmed");
-      if (!info) return 0n;
-      // SPL token account layout: mint (32 bytes), owner (32 bytes), amount (u64, little endian).
-      const data = info.data;
-      if (data.length < 72 || !data.subarray(0, 32).equals(chain!.mint.toBuffer())) throw new Error("The wallet's test USDC account has an unexpected layout.");
-      return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
-    },
-    enabled: connection !== null && chain !== null && owner !== null,
-    refetchInterval: pollMs * 2,
+  const accounts = useTradingAccounts(owner).data;
+  return useQuery<UserSnapshot>({
+    queryKey: ["snapshot", connection?.rpcEndpoint, chain?.market.toBase58(), owner?.toBase58(), accounts?.portfolio?.toBase58() ?? null, accounts?.book?.toBase58() ?? null],
+    queryFn: () => readUserSnapshot(connection!, chain!, owner!, accounts!),
+    enabled: connection !== null && chain !== null && owner !== null && accounts !== undefined,
+    refetchInterval: pollMs,
   });
 }

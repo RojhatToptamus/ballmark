@@ -25,3 +25,16 @@
   padding-left: var(--sp-4);
   list-style: disc;
 }
+
+.actions {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-6));
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: var(--sp-6) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6));
+  padding: var(--sp-4) var(--sp-6) var(--sp-6);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}

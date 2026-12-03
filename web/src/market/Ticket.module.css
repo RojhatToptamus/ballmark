@@ -18,73 +18,15 @@
   align-self: flex-start;
 }
 
-.field {
+.amount {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 }
 
-.label {
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-  font-weight: 500;
-}
-
-.inputWrap {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-2) 0 var(--sp-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  transition: border-color var(--dur-press) var(--ease);
-}
-
-.inputWrap:focus-within {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
-}
-
-.inputWrap:has(input[aria-invalid="true"]) {
-  border-color: var(--short);
-}
-
-.amountInput,
-.priceInput {
-  flex: 1;
-  min-width: 0;
-  height: 52px;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--text);
-  outline: none;
-}
-
-.amountInput {
-  font-size: 1.5rem;
-  line-height: 32px;
-  font-weight: 500;
-}
-
-.priceInput {
-  height: 44px;
-  font-size: var(--fs-body);
-}
-
-.amountInput::placeholder {
-  color: var(--text-3);
-}
-
 .suffix {
   padding-right: var(--sp-2);
   color: var(--text-2);
-}
-
-.unit {
-  flex: none;
 }
 
 .hint {
@@ -119,6 +61,36 @@
   }
 }
 
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.row dt {
+  color: var(--text-2);
+}
+
+.row dd {
+  margin: 0;
+  text-align: right;
+}
+
 .reason {
   margin-top: calc(-1 * var(--sp-2));
   color: var(--text-2);
@@ -135,6 +107,7 @@
   line-height: 16px;
 }
 
+/* Touch: every target is at least 44 px (DESIGN.md). */
 @media (pointer: coarse) {
   .chip {
     height: 44px;

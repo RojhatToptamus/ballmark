@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, duration, eurMillions, fixed, MINUS, percentBps, percentE6, price, shortAddress, units, usdc, withSign } from "./format";
+import { ago, changePercentE6, duration, eurMillions, fixed, inputValue, MINUS, percentBps, percentE6, price, shortAddress, sol, units, usdc, withSign } from "./format";
 
 describe("fixed", () => {
   it("formats E6 integers with grouping", () => {
@@ -16,6 +16,10 @@ describe("fixed", () => {
   it("never rounds up with floor", () => {
     expect(fixed(497_999_999n, 2, "floor")).toBe("497.99");
     expect(fixed(-1_001n, 2, "floor")).toBe(`${MINUS}0.01`);
+  });
+  it("never rounds down with ceil", () => {
+    expect(fixed(1_001n, 2, "ceil")).toBe("0.01");
+    expect(fixed(1_000_000n, 2, "ceil")).toBe("1.00");
   });
   it("does not show a negative zero", () => {
     expect(fixed(-4n, 2)).toBe("0.00");
@@ -51,8 +55,27 @@ describe("product formats", () => {
     expect(percentBps(300)).toBe("3%");
     expect(percentBps(20)).toBe("0.2%");
   });
+  it("changes", () => {
+    expect(changePercentE6(3_190n)).toBe("+0.32%");
+    expect(changePercentE6(3n)).toBe("+0.0003%");
+    expect(changePercentE6(-3_190n)).toBe(`${MINUS}0.32%`);
+  });
+  it("SOL", () => {
+    expect(sol(2_000_000_000n)).toBe("2");
+    expect(sol(13_641_840n)).toBe("0.0136");
+    expect(sol(13_641_840n, "ceil")).toBe("0.0137");
+  });
   it("addresses", () => {
     expect(shortAddress("7qZNHPvRk8fULPQMFYyARHQ2e99ANrnUkJphbPpCMVsX")).toBe("7qZN…MVsX");
+  });
+});
+
+describe("inputValue", () => {
+  it("writes amounts the input parser reads back, never rounding up", () => {
+    expect(inputValue(1_234_500_000n)).toBe("1234.5");
+    expect(inputValue(497_129_999n, 2)).toBe("497.12");
+    expect(inputValue(300_000_000n)).toBe("300");
+    expect(inputValue(1n)).toBe("0.000001");
   });
 });
 

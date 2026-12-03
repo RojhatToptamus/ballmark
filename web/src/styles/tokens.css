@@ -74,6 +74,7 @@
   --z-header: 20;
   --z-overlay: 40;
   --z-dialog: 50;
+  --z-toast: 60;
   --z-tooltip: 70;
 }
 

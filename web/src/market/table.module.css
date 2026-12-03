@@ -56,3 +56,10 @@
   color: var(--text-2);
   font-size: var(--fs-caption);
 }
+
+.sub {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}

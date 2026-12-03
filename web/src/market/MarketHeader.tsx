@@ -4,7 +4,7 @@ import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { useEffect, useRef, useState } from "react";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
-import { ago, eurMillions, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
+import { ago, changePercentE6, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useBlockTime, useMarketState } from "../network/queries";
@@ -87,7 +87,9 @@ function Headline({ mark, oracleSlot }: { mark: bigint; oracleSlot: number }) {
   const change = useMarkChange(mark, oracleSlot);
   const delta = change ? mark - change.from : 0n;
   const direction = delta > 0n ? "up" : delta < 0n ? "down" : null;
-  const pct = change && change.from > 0n ? withSign(delta, percentE6((delta * 1_000_000n) / change.from)) : null;
+  const ratio = change && change.from > 0n ? (delta * 1_000_000n) / change.from : null;
+  // A move smaller than one millionth of the mark still has a direction; say how small it is.
+  const pct = ratio === null ? null : ratio === 0n ? `${delta > 0n ? "+" : MINUS}<0.0001%` : changePercentE6(ratio);
   const reference = change ? `${direction === "up" ? "Up" : "Down"} from ${price(change.from)}, the mark this page showed before the last change (set at slot ${integer(change.fromSlot)}).` : "";
 
   return (

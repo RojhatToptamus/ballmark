@@ -1,7 +1,7 @@
 // The deployment the app talks to: public configuration from the guardian API, an RPC connection to the
 // endpoint it names, and the network identified by that endpoint's genesis hash.
 import type { PublicConfig } from "@ballmark/sdk/api-types";
-import { type ChainConfig, chainConfig } from "@ballmark/sdk/config";
+import { type ChainConfig, chainConfig } from "@ballmark/sdk";
 import { Connection } from "@solana/web3.js";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
