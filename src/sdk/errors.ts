@@ -25,6 +25,8 @@ export interface FailureDetails {
   programId?: string;
   logs?: string[];
   signature?: string;
+  /** The RPC node's own error message, when the node answered with an error instead of accepting the transaction. */
+  nodeMessage?: string;
 }
 
 export class TxFailure extends Error implements FailureDetails {
@@ -36,6 +38,7 @@ export class TxFailure extends Error implements FailureDetails {
   programId?: string;
   logs?: string[];
   signature?: string;
+  nodeMessage?: string;
   constructor(kind: FailureKind, message: string, details: FailureDetails = {}) {
     super(message);
     this.name = "TxFailure";
@@ -140,7 +143,7 @@ export function describeFailure(f: TxFailure): string {
     case "timeout": return "The transaction was sent, but its outcome is not known yet. Check your account before you try again.";
     case "rpc": return f.signature
       ? "The network connection failed after the transaction was sent. Check your account before you try again."
-      : "The network could not be reached. Nothing was sent.";
+      : f.nodeMessage !== undefined ? "The network did not accept the transaction. Nothing was sent." : "The network could not be reached. Nothing was sent.";
   }
   const known = (f.codeName && CORE_MESSAGES[f.codeName]) ?? (f.runtimeError && RUNTIME_MESSAGES[f.runtimeError]);
   const reason = known ?? `The program rejected it (${f.codeName ?? f.runtimeError ?? "unknown error"}).`;
