@@ -44,6 +44,8 @@ test("faucet limits: per wallet cooldown, per client address and in all, per rol
   const g = new Faucet({} as Chain, { mint } as Deployment, Keypair.generate(), dir, {} as Store, { ...FAUCET, cooldownSeconds: 3600, perIpPerHour: 5, globalPerHour: 6 });
   assert.equal(g.waitSeconds(repeat, "5.6.7.8", now), 59 * 60, "the wallet's own cooldown");
   assert.equal(g.waitSeconds(fresh, "5.6.7.8", now), 10 * 60, "six grants in the hour reach the overall limit");
+  const off = new Faucet({} as Chain, { mint } as Deployment, Keypair.generate(), dir, {} as Store, { ...FAUCET, cooldownSeconds: 3600, perIpPerHour: 0, globalPerHour: 100 });
+  assert.equal(off.waitSeconds(fresh, "1.2.3.4", now), 0, "perIpPerHour 0: no per-address limit, the overall limit still applies");
 });
 
 test("addresses that are not on the public internet are recognized", () => {

@@ -75,5 +75,6 @@ export const FAUCET = {
   /** Grants per rolling hour: in all, with SOL, and from one client address. */
   globalPerHour: Number(envInt("FAUCET_GLOBAL_PER_HOUR", 200)),
   solPerHour: Number(envInt("FAUCET_SOL_GLOBAL_PER_HOUR", 25)),
-  perIpPerHour: Number(envInt("FAUCET_PER_IP_PER_HOUR", 5)),
+  /** 0 = no per-address limit. Off by default on localnet, where every browser test client is 127.0.0.1. */
+  perIpPerHour: Number(envInt("FAUCET_PER_IP_PER_HOUR", IS_LOCAL ? 0 : 5)),
 };

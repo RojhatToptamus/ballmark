@@ -59,7 +59,7 @@ export class Faucet {
   }
 
   /** Seconds until a grant to `owner` from `ip` is allowed: the wallet's cooldown, the client address's hourly
-   *  limit and the hourly limit of all grants. 0 = now. */
+   *  limit (none when `perIpPerHour` is 0) and the hourly limit of all grants. 0 = now. */
   waitSeconds(owner: PublicKey, ip: string, now: number): number {
     const last = this.grantsTo(owner).at(-1);
     const own = last ? Date.parse(last.at) + this.cfg.cooldownSeconds * 1000 - now : 0;
@@ -70,7 +70,7 @@ export class Faucet {
     };
     const recent = this.lastHour(now);
     const global = window(recent, this.pending.size, this.cfg.globalPerHour);
-    const perIp = window(recent.filter((g) => g.ip === ip), [...this.pending.values()].filter((p) => p === ip).length, this.cfg.perIpPerHour);
+    const perIp = this.cfg.perIpPerHour > 0 ? window(recent.filter((g) => g.ip === ip), [...this.pending.values()].filter((p) => p === ip).length, this.cfg.perIpPerHour) : 0;
     return Math.ceil(Math.max(own, global, perIp, 0) / 1000);
   }
 
