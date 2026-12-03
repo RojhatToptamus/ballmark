@@ -55,6 +55,7 @@ function adoptLegacyState(dataDir: string, store: Store): State | null {
   store.atomic(() => (old.events ?? []).forEach((e, n) => store.addEvent({ type: "guardian", level: "info", id: `legacy:${n}`, at: e.at, slot: Number(e.slot),
     signature: e.sig?.split(" ")[0] ?? null, message: `${e.kind}: ${e.detail}` })));
   fs.renameSync(file, `${file}.migrated`);
+  console.log(`[guardian] adopted ${file} (older per-cluster format) into this market's store and renamed it ${path.basename(file)}.migrated`);
   return { opened: old.opened, openingPrice: old.openingPrice, deficitReset: old.deficitReset };
 }
 
@@ -198,7 +199,8 @@ export class Guardian {
       return await this.record({ type: "deficit", stage: "started" }, sig);
     }
     const dt = slot - mk.lastOracleSlot;
-    const claim = this.oracle.active();
+    // a fixing acts only on an opened market: it would otherwise move the mark and set the cap without an auction
+    const claim = this.state.opened ? this.oracle.active() : undefined;
     if (claim) {
       if (mk.maxOi !== 1n) await this.setMaxOi("fixing: SetParams maxOi = 1", 1n);
       const F = BigInt(claim.feeEur);

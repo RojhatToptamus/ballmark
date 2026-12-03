@@ -17,6 +17,7 @@
     "test:deficit": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/e2e-deficit.ts",
     "test:wallet": "tsx --env-file-if-exists=.env tests/e2e-wallet.ts",
     "test:unit": "tsx --test tests/unit/*.test.ts",
+    "test:close-band": "tsx --env-file-if-exists=.env tests/close-band.ts",
     "test": "pnpm typecheck && pnpm test:unit && pnpm test:e2e && pnpm test:deficit && pnpm test:wallet",
     "web:dev": "pnpm --filter @ballmark/web dev",
     "web:build": "pnpm --filter @ballmark/web build",

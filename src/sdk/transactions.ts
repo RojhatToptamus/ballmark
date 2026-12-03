@@ -149,14 +149,16 @@ export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs
   try { await conn.sendRawTransaction(raw, { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 0 }); }
   catch (e) {
     if (!(e instanceof SendTransactionError)) { /* the node may have it; the loop below finds out */ }
-    else if (!/simulation failed/i.test(e.message)) throw new TxFailure("rpc", `the RPC node refused the transaction: ${e.message}`);
     else {
-      // preflight failure: nothing was executed. Simulate again for the structured error.
+      // The node answered with an error, so it did not forward the transaction. With preflight on, web3.js reports
+      // every such answer as "Simulation failed", also a node that is unhealthy. Simulating again tells a failing
+      // transaction apart from a refusing node.
+      const nodeMessage = e.transactionError.message;
       const again = await conn.simulateTransaction(signed, { sigVerify: false, commitment: "confirmed" }).catch(() => null);
       const err = again?.value.err;
-      if (err === "BlockhashNotFound" || /blockhash not found/i.test(e.message)) throw new TxFailure("expired", "the blockhash expired before the transaction was sent");
+      if (err === "BlockhashNotFound" || /blockhash not found/i.test(nodeMessage)) throw new TxFailure("expired", "the blockhash expired before the transaction was sent");
       if (err) throw failureFromError("simulation", err, { ...ctx, signature: undefined, logs: again?.value.logs ?? undefined });
-      throw new TxFailure("simulation", `the RPC node rejected the transaction: ${e.message}`, { logs: e.logs });
+      throw new TxFailure("rpc", `the RPC node did not accept the transaction: ${nodeMessage}`, { nodeMessage, logs: e.logs });
     }
   }
 

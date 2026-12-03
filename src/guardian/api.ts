@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { PublicKey } from "@solana/web3.js";
 import { CLUSTER, GUARDIAN } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { AuctionState, BookSnapshot, Health, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, BookSnapshot, Health, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -26,6 +26,34 @@ const CORS = {
 };
 const MAX_BODY_BYTES = 16 * 1024 * 1024; // a proposal may carry a base64 document of up to 10 MB
 const DECISIONS = new Map([["review", "REVIEW"], ["approve", "APPROVE"], ["reject", "REJECT"]] as const);
+/** Document types a browser may show inline. Everything else is served as a download. */
+const INLINE_TYPES = new Map([["application/pdf", "pdf"], ["image/png", "png"], ["image/jpeg", "jpg"], ["image/gif", "gif"], ["image/webp", "webp"]]);
+const EXTENSIONS = new Map([["text/plain", "txt"], ["text/html", "html"], ["application/json", "json"]]);
+
+/** Headers for a stored document. A proposer chooses its content, and the web app serves this API under its own
+ *  origin, so a document must never run as a page there: no type sniffing, a sandbox for everything but PDF, and only
+ *  PDF and common images inline. */
+export function documentHeaders(id: string, contentType: string): Record<string, string> {
+  const type = contentType.split(";")[0].trim().toLowerCase(), inline = INLINE_TYPES.get(type);
+  return {
+    "content-type": contentType, "x-content-type-options": "nosniff",
+    "content-disposition": inline ? "inline" : `attachment; filename="${id}.${EXTENSIONS.get(type) ?? "bin"}"`,
+    ...(type === "application/pdf" ? {} : { "content-security-policy": "sandbox" }),
+  };
+}
+
+/** The client's address: the socket's peer, or behind a trusted reverse proxy the last X-Forwarded-For entry. */
+function clientAddress(req: http.IncomingMessage): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  const last = GUARDIAN.trustProxy && typeof forwarded === "string" ? forwarded.split(",").at(-1)?.trim() : undefined;
+  return (last || req.socket.remoteAddress || "unknown").replace(/^::ffff:/, "");
+}
+
+const portfolioSummary = (v: Awaited<ReturnType<Guardian["client"]["view"]>>): PortfolioSummary => ({
+  address: v.address.toBase58(), owner: v.owner.toBase58(), capital: v.capital.toString(), lockedMm: v.lockedMm.toString(), equity: v.equity.toString(),
+  initialMargin: v.initialMargin.toString(), maintenanceMargin: v.maintenanceMargin.toString(), withdrawable: v.withdrawable.toString(),
+  side: v.side, qty: v.qty.toString(), pendingProfit: v.pendingProfit.toString(), lastRefreshSlot: Number(v.lastRefreshSlot),
+});
 /** The guardian counts as healthy while a tick completed within this window. */
 const healthyWithinMs = Math.max(60_000, 20 * GUARDIAN.tickMs);
 
@@ -98,7 +126,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     };
   }
 
-  async function publicConfig(): Promise<PublicConfig> {
+  const publicConfig = cached(10_000, async (): Promise<PublicConfig> => {
     const mk = await g.client.market();
     return {
       cluster: CLUSTER, rpcUrl: o.publicRpc,
@@ -113,9 +141,9 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
         },
       },
       oiCapUsdc: GUARDIAN.oiCapUsd.toString(),
-      faucet: o.faucet.info(),
+      faucet: await o.faucet.info(),
     };
-  }
+  });
 
   const book = cached(1_000, async (): Promise<BookSnapshot> => {
     const [{ slot, orders }, mk] = await Promise.all([fetchRestingOrders(g.chain.conn, cfg), g.client.market()]);
@@ -149,7 +177,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     if (get && seg.length === 2 && seg[0] === "portfolio") {
       let p: PublicKey;
       try { p = new PublicKey(seg[1]); } catch { throw new RequestError("not a valid public key"); }
-      return reply(200, await g.client.view(p));
+      return reply(200, portfolioSummary(await g.client.view(p)));
     }
     if (get && seg.length === 1 && seg[0] === "events") return reply(200, g.store.events(pageQuery()));
     if (seg[0] === "fixings") {
@@ -159,12 +187,13 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
       if (!claim) throw new RequestError("unknown claim", 404);
       if (get && seg.length === 2) return reply(200, claimView(claim));
       if (get && seg.length === 3 && seg[2] === "document") {
-        res.writeHead(200, { ...CORS, "content-type": claim.document.contentType, "x-sha256": claim.document.sha256 });
+        res.writeHead(200, { ...CORS, ...documentHeaders(claim.id, claim.document.contentType), "x-sha256": claim.document.sha256 });
         return res.end(fs.readFileSync(claim.document.file));
       }
       const decision = DECISIONS.get(seg[2] as "review");
       if (post && seg.length === 3 && decision) {
         requireAdmin(req);
+        if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be reviewed only after the opening auction", 409);
         const b = await readJson(req);
         return reply(200, claimView(g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
       }
@@ -174,7 +203,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
       await g.open();
       return reply(200, await g.marketState());
     }
-    if (post && seg.length === 1 && seg[0] === "faucet") return reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner")));
+    if (post && seg.length === 1 && seg[0] === "faucet") return reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner"), clientAddress(req)));
     throw new RequestError("not found", 404);
   }
 
@@ -190,7 +219,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
         return reply(e.status, { error: e.message, ...e.extra }, typeof retry === "number" ? { "retry-after": String(retry) } : {});
       }
       console.error(`[api] ${req.method} ${req.url}: ${(e as Error).stack ?? e}`);
-      reply(500, { error: (e as Error).message ?? "internal error" });
+      reply(500, { error: "internal error" });
     });
   });
   server.listen(o.port, o.host);

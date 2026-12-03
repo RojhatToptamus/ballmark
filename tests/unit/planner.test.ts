@@ -80,3 +80,32 @@ test("fills are grouped into transactions", () => {
 test("a zero quantity is rejected", () => {
   assert.throws(() => planTake([], { side: "buy", qty: 0n }, market), RangeError);
 });
+
+/** The LimitMatcher's choice for one TradeWithMatcher leg (tryFillOrderSlot, scanAndFillSlotLoop): the first slot in
+ *  index order whose fill price is within the band and no worse than the taker's limit. It consumes the slot. */
+function matcherFill(book: RestingOrder[], leg: { buy: boolean; limit: bigint; maxQty: bigint; mode: number }) {
+  for (const o of [...book].sort((a, b) => a.index - b.index)) {
+    if (o.qty === 0n || o.side !== (leg.buy ? "ask" : "bid")) continue;
+    if ((o.flags & ORDER_FLAG.REDUCE_ONLY) && leg.mode !== 1) continue;
+    if ((o.flags & ORDER_FLAG.FOK) && leg.maxQty < o.qty) continue;
+    const price = fillPrice(o, market);
+    if (price === null || (leg.buy ? price > leg.limit : price < leg.limit)) continue;
+    const qty = o.qty < leg.maxQty ? o.qty : leg.maxQty;
+    o.qty -= qty;
+    return { index: o.index, price, qty };
+  }
+  return null;
+}
+
+test("each planned leg makes the matcher pick exactly the planned order, never a worse slot of the same book", () => {
+  const book = key(), owner = key(), portfolio = key(), at = (index: number, price: bigint, flags = 0) => order({ side: "ask", price, qty: 10n, book, owner, portfolio, index, flags });
+  // slot order differs from price order; slot 3 improves to the mark, slot 4 is fill-or-kill
+  const orders = [at(0, 5_100_000n), at(1, 5_000_000n), at(2, 5_050_000n), at(3, 4_900_000n, ORDER_FLAG.PRICE_IMPROVE), at(4, 5_020_000n, ORDER_FLAG.FOK)];
+  const plan = planTake(orders, { side: "buy", qty: 45n }, market);
+  const live = orders.map((o) => ({ ...o }));
+  for (const f of plan.fills) {
+    const got = matcherFill(live, { buy: true, limit: f.price, maxQty: f.qty, mode: f.mode });
+    assert.deepEqual(got, { index: f.order.index, price: f.price, qty: f.qty });
+  }
+  assert.deepEqual(plan.fills.map((f) => [f.order.index, f.price]), [[1, 5_000_000n], [3, 5_000_000n], [4, 5_020_000n], [2, 5_050_000n], [0, 5_100_000n]]);
+});

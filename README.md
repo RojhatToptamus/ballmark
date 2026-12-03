@@ -84,19 +84,19 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /book` | — | All live resting orders of the market, aggregated from the personal books (refreshed at most once per second) |
 | `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts (null when not created) and its test-USDC token account address |
 | `GET /accounts/:owner/activity` | — | The wallet's indexed history: account creation, faucet grants, deposits, withdrawals, orders, fills, liquidations, ADL reductions, forced closes |
-| `GET /portfolio/:address` | — | One portfolio: capital, locked margin, equity, margins, withdrawable, position |
+| `GET /portfolio/:address` | — | One portfolio (`PortfolioSummary`): capital, locked margin, equity, margins, withdrawable, side, size after ADL, pending profit |
 | `GET /history/mark?since&limit` | — | Confirmed oracle updates, oldest first, each with its kind (opening, follow, heartbeat, carry; unknown if the guardian did not send it) |
 | `GET /history/trades?limit&before` | — | Indexed fills, newest first |
 | `GET /events?limit&before` | — | Market events with a plain sentence each: opening, open-interest cap changes, fixing steps, liquidations, ADL, deficit reset, guardian warnings |
 | `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
 | `GET /fixings`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata |
-| `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header) |
+| `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
 | `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer, documentUrl}` or `documentBase64` |
-| `POST /fixings/:id/review` | `x-admin-token` | Take a proposal under review; new positions are disabled on-chain |
+| `POST /fixings/:id/review` | `x-admin-token` | Take a proposal under review; new positions are disabled on-chain. Refused (HTTP 409) before the opening |
 | `POST /fixings/:id/approve` | `x-admin-token` | Approve a claim under review; the mark is carried to the fee |
 | `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
 | `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
-| `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account (and SOL on localnet). One grant per wallet per cooldown; HTTP 429 with `retryAfterSeconds` otherwise |
+| `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
 
 Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for the next page. The history comes
 from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new
@@ -104,8 +104,43 @@ transactions and keeps what it derives in `data/store.<cluster>.<market>.sqlite`
 few minutes of transaction history, so history is complete only for periods in which the guardian ran. A gap is
 reported as a guardian warning in `GET /events`.
 
-The API sends `access-control-allow-origin: *`. It has no TLS and one shared admin token; keep it on 127.0.0.1
-unless a TLS proxy and access control sit in front of it.
+The faucet gives SOL by airdrop on a local validator. Elsewhere it sends 0.02 SOL from the admin key, at most once per
+wallet and only to a wallet with less than 0.01 SOL. It stops the SOL part, but not the test USDC, after 25 SOL grants
+in an hour or when the admin balance would fall below 3 SOL, which the guardian needs for its own transactions. Every
+wallet may receive one grant per hour; every client address 5 per hour; all clients together 200 per hour. The client
+address is the socket's peer. Only with `GUARDIAN_TRUST_PROXY=1` is it the last `X-Forwarded-For` entry, which a
+reverse proxy in front of the API adds. `GET /config` shows in `faucet.solLamports` what a grant includes now.
+
+A proposal can name a document URL that the guardian then downloads. Off a local validator the URL must be https, the
+host must resolve only to public addresses (checked again on every redirect, at most 3), and the document is limited
+to 10 MB and 15 seconds. On a local validator http and private addresses are allowed for the test document server.
+
+`GET /config` is cached for 10 seconds. An unexpected error answers HTTP 500 with `{ "error": "internal error" }`;
+the details go to the guardian's log. The API sends `access-control-allow-origin: *`. It has no TLS and one shared
+admin token; keep it on 127.0.0.1 unless a TLS proxy and access control sit in front of it.
+
+### Browser SDK
+
+`src/sdk/` is the code a wallet needs, and it runs in a browser: it uses no Node module and no `process`.
+`pnpm typecheck` checks it with the DOM library and without Node types (`tsconfig.sdk.json`). The web app installs the
+`buffer` package as `globalThis.Buffer` before it loads the SDK. All amounts are E6 `bigint`s. The script client,
+the guardian and the tests use the same builders, so every instruction has one implementation.
+
+| Area | Exports |
+|---|---|
+| Configuration | `chainConfig(GET /config)`, `rpcFetch` for `new Connection(url, { fetch })` with time limits and retries |
+| Accounts | `findTradingAccounts`, `derivedAccounts`, `createTradingAccountIxs`. A wallet's portfolio and order book live at addresses derived from the wallet, so the wallet is the only signer and finds them again on any device |
+| Reads | `readUserSnapshot` (market, portfolio, orders, test USDC and SOL from one call), `marketView`, `portfolioView`, `freeOrderSlot` |
+| Builders | `depositIxs`, `withdrawIxs`, `placeOrderIxs`, `cancelOrderIxs`, `fillIxs` |
+| Trading | `planTake`, `planClose`, `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
+| Transactions | `simulate`, `sendAndConfirm` (confirmation by polling, no websocket), `TxFailure` with `describeFailure` |
+| Other | `parseCoreEvents`, `liquidationMarks`, `createApiClient` for every endpoint above |
+
+`sendAndConfirm` simulates, asks the wallet to sign once, sends with preflight, and polls the signature status while
+it sends the same signed bytes again. A failure has one of six kinds: `rejected` (the wallet did not sign),
+`simulation` (it would fail, no fee), `program` (it failed on-chain, the fee was paid), `expired` (it can no longer
+execute, so a retry is safe), `rpc` (the endpoint failed) and `timeout` (the outcome is unknown: look at the account
+before trying again). `tests/e2e-wallet.ts` uses the SDK exactly as the web app does.
 
 ## How the market works
 
@@ -124,11 +159,19 @@ are in a USDC-like token (the prototype mints its own test token).
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
   stored with its hash. Nothing happens until an admin takes it under review (new positions disabled) and then
   approves it. The guardian then moves the mark toward the fee by at most 3% per oracle update while the keeper
-  liquidates positions that fall below half their maintenance margin.
+  liquidates positions that fall below half their maintenance margin. A claim can be reviewed only after the opening.
+  The fixing does not clear the trade premium: premium left from earlier trades keeps moving the mark after the
+  carry (measured on devnet: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
 - **Liquidation and ADL.** A liquidated position is closed at the mark and the opposite side is reduced pro
   rata, keeping the profit earned so far.
 - **Deficit reset.** If a loss outgrows the loser's collateral, the market enters deficit mode; the guardian
   winds it down, pays winners pro rata, and reopens the same market.
+
+A close in which both sides reduce (core trade mode 1) can execute outside the ±3% band when the taker gives a limit
+price. `pnpm test:close-band` measured on a local validator: a close at 6 times the mark executed and only moved money
+between the two parties; the payer must keep its capital and its initial margin (otherwise errors 108 and 107); the
+mark and the premium did not change. It lets two holders of opposite positions exit each other at any agreed price.
+It does not solve the price deadlock below, because it needs such a holder on the other side and moves no mark.
 
 Profits are paid only from the collateral of the losing side. There is no insurance fund. A winner is paid in
 full only while the losers' collateral covers the move; at 1x a short covers a rise of about 82% and a long
@@ -166,15 +209,15 @@ Do not start this without the lead's go-ahead: it spends devnet SOL from the adm
 
 1. Use the admin key and the deployment record of the existing devnet deployment, or run `pnpm bootstrap` for a new
    market on the deployed programs (`data/programs.devnet.json`). A new market costs about 0.03 SOL in rent and fees.
-2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. Set `FAUCET_SOL_LAMPORTS` (for
-   example `50000000`, 0.05 SOL) only if test wallets cannot get devnet SOL elsewhere; the admin key pays it.
+2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. The faucet sends 0.02 SOL per new
+   wallet from the admin key; `FAUCET_SOL_LAMPORTS=0` turns that off.
 3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
    the market's whole transaction history, in pages of 1,000 signatures.
 4. Make sure that `GET /health` answers `ok: true` and that `indexer.lagSlots` stays below a few hundred.
 5. Run `pnpm test:wallet` first, then `pnpm test:e2e`. Each test creates its own market and starts its own guardian
-   and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test needs
-   `FAUCET_SOL_LAMPORTS` of at least `30000000` (0.03 SOL), because its two wallets pay their own rent and fees; it
-   costs about 0.1 SOL. The full run costs about 0.4 SOL: its six users get 0.05 SOL each for rent.
+   and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test's two wallets
+   receive 0.02 SOL each from the faucet and pay their own rent (about 0.015 SOL each) and fees; the run costs about
+   0.1 SOL. The full run costs about 0.4 SOL: its six users get 0.05 SOL each for rent.
 6. Keep the reports in `results/`. Record the cluster, the endpoint, the duration and every check that did not
    match.
 
@@ -209,5 +252,15 @@ Open problems that block any use with real money:
    `ForceClosePair` path is not exercised on a validator). There is no takeover (mode 1) liquidation bot.
 9. **Weak anchor.** Most transfers never publish an official fee; a market whose player is never transferred
    for a disclosed fee has no external anchor at all.
+
+Operational limits of this prototype:
+
+- The lock that stops a second guardian works only for guardians that share one data directory. A guardian started
+  elsewhere with a copy of the deployment record is not detected.
+- Indexed history is complete only while the guardian runs: a local validator keeps a few minutes of transactions.
+- The indexed history cannot show the price-impact fee of a side that paid a spread (no event carries it), and shows
+  ADL reductions only for liquidations that this guardian sent.
+- State is kept in files and SQLite on one host. The admin token is shared, the API has no TLS, and the market's
+  oracle key is stored in plain JSON.
 
 Third-party code and licenses: `THIRD_PARTY.md`.

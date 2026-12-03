@@ -291,6 +291,15 @@ export interface AuctionState {
 // ---------------------------------------------------------------- POST /faucet
 
 export interface FaucetRequest { owner: Base58 }
-export interface FaucetResult { signatures: Base58[]; usdc: U64; solLamports: U64 }
+/** Why a grant includes no SOL: SOL is off on this deployment, the wallet received SOL before, it holds enough SOL,
+ *  the hourly cap of SOL grants is reached, or the admin balance is at its reserve. */
+export type FaucetSolSkipped = "disabled" | "already_received" | "wallet_has_sol" | "hourly_cap" | "admin_reserve";
+export interface FaucetResult {
+  signatures: Base58[];
+  usdc: U64;
+  solLamports: U64;
+  /** Null when the grant includes SOL. */
+  solSkipped: FaucetSolSkipped | null;
+}
 /** Body of the 429 answer. */
 export interface FaucetCooldown extends ApiError { retryAfterSeconds: number }

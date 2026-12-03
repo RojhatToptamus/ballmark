@@ -1,9 +1,9 @@
 // Client for the guardian HTTP API. The wire format is the shared contract in src/sdk/api-types.ts; every
 // answer is decoded against it before use.
 import type {
-  Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult, Health,
-  MarketEvent, MarketParams, MarketPhase, MarketState, MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo,
-  PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
+  Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
+  FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarkHistory, MarkPoint, OracleUpdateKind,
+  Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, i64, int, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
@@ -121,7 +121,10 @@ const bookOrder = object<BookOrder>({
 });
 const book = object<BookSnapshot>({ slot: int, markPrice: u64, band, orders: array(bookOrder) });
 
-const faucetResult = object<FaucetResult>({ signatures: array(base58), usdc: u64, solLamports: u64 });
+const faucetResult = object<FaucetResult>({
+  signatures: array(base58), usdc: u64, solLamports: u64,
+  solSkipped: nullable(literal<FaucetSolSkipped>({ disabled: true, already_received: true, wallet_has_sol: true, hourly_cap: true, admin_reserve: true })),
+});
 
 type Claim = TransferClaimView;
 const claim = object<Claim>({
