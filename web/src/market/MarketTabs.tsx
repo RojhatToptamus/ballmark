@@ -81,7 +81,7 @@ export function Positions() {
   const marks = liquidationMarks(pos.side, pos.qty, portfolio!.equity + pos.pendingProfit, market.markPrice, market.params.mmBps);
   return (
     <div className={t.scroll}>
-      <table className={t.table}>
+      <table className={`${t.table} ${t.stack}`}>
         <thead>
           <tr>
             <th scope="col">Side</th>
@@ -100,17 +100,17 @@ export function Positions() {
         </thead>
         <tbody>
           <tr>
-            <td className={pos.side === "long" ? t.long : t.short}>{pos.side === "long" ? "Long" : "Short"}</td>
-            <td className={t.num}>
+            <td data-label="Side" className={pos.side === "long" ? t.long : t.short}>{pos.side === "long" ? "Long" : "Short"}</td>
+            <td data-label="Size (units)" className={t.num}>
               <Num>{units(pos.qty, "floor")}</Num>
             </td>
-            <td className={t.num}>
+            <td data-label="Value at mark (USDC)" className={t.num}>
               <Num>{usdc(value)}</Num>
             </td>
-            <td className={t.num}>
+            <td data-label="Pending profit (USDC)" className={t.num}>
               <Num>{withSign(pos.pendingProfit, usdc(pos.pendingProfit))}</Num>
             </td>
-            <td className={t.num}>
+            <td data-label="Liquidation (derived)" className={t.num}>
               {marks.adl === null ? (
                 <Term definition="At 1x a long's equity always equals the value of the position, so it never falls below the maintenance margin.">Not at 1x</Term>
               ) : (
@@ -124,7 +124,7 @@ export function Positions() {
                 </>
               )}
             </td>
-            <td className={t.num}>
+            <td className={`${t.num} ${t.action}`}>
               <Button size="sm" onClick={() => setClosing(true)}>
                 Close
               </Button>
@@ -161,7 +161,14 @@ export function Orders() {
 
   return (
     <div className={t.scroll}>
-      <table className={t.table}>
+      {orders.length > 1 && (
+        <div className={t.toolbar}>
+          <Button size="sm" variant="ghost" onClick={() => cancel("all")}>
+            Cancel all
+          </Button>
+        </div>
+      )}
+      <table className={`${t.table} ${t.stack}`}>
         <thead>
           <tr>
             <th scope="col">Side</th>
@@ -169,32 +176,26 @@ export function Orders() {
             <th scope="col" className={t.num}>Units</th>
             <th scope="col" className={t.num}>Value (USDC)</th>
             <th scope="col">Type</th>
-            <th scope="col" className={t.num}>
-              {orders.length > 1 ? (
-                <Button size="sm" variant="ghost" onClick={() => cancel("all")}>
-                  Cancel all
-                </Button>
-              ) : (
-                <span className="visually-hidden">Actions</span>
-              )}
+            <th scope="col">
+              <span className="visually-hidden">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
           {orders.map((o) => (
             <tr key={o.index}>
-              <td className={o.side === "bid" ? t.long : t.short}>{o.side === "bid" ? "Buy" : "Sell"}</td>
-              <td className={t.num}>
+              <td data-label="Side" className={o.side === "bid" ? t.long : t.short}>{o.side === "bid" ? "Buy" : "Sell"}</td>
+              <td data-label="Price (€m)" className={t.num}>
                 <Num>{price(o.price, 4)}</Num>
               </td>
-              <td className={t.num}>
-                <Num>{units(o.qty)}</Num>
+              <td data-label="Units" className={t.num}>
+                <Num>{units(o.qty, "floor")}</Num>
               </td>
-              <td className={t.num}>
+              <td data-label="Value (USDC)" className={t.num}>
                 <Num>{usdc((o.price * o.qty) / E6)}</Num>
               </td>
-              <td>{flagNames(o.flags) || "Limit"}</td>
-              <td className={t.num}>
+              <td data-label="Type">{flagNames(o.flags) || "Limit"}</td>
+              <td className={`${t.num} ${t.action}`}>
                 <Button size="sm" onClick={() => cancel(o)}>
                   Cancel
                 </Button>

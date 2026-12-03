@@ -39,7 +39,7 @@ export function TransfersPage() {
           <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision taken on them.</Empty>
         ) : (
           <div className={`${t.scroll} ${s.list}`}>
-            <table className={t.table}>
+            <table className={`${t.table} ${t.stack}`}>
               <thead>
                 <tr>
                   <th scope="col">Proposed</th>
@@ -52,19 +52,19 @@ export function TransfersPage() {
               <tbody>
                 {claims.map((c) => (
                   <tr key={c.id}>
-                    <td>
+                    <td data-label="Proposed">
                       <time dateTime={c.proposedAt} title={fullTime(Date.parse(c.proposedAt))}>
                         {absolute(Date.parse(c.proposedAt), now)}
                       </time>
                     </td>
-                    <td>
+                    <td data-label="Player">
                       <Link to={`/transfers/${encodeURIComponent(c.id)}`}>{c.player}</Link>
                     </td>
-                    <td className={t.num}>
+                    <td data-label="Fee" className={t.num}>
                       <Num>{eurMillions(BigInt(c.feeEur))}</Num>
                     </td>
-                    <td>{c.source}</td>
-                    <td>
+                    <td data-label="Source">{c.source}</td>
+                    <td data-label="Status">
                       <ClaimStatusText status={c.status} />
                     </td>
                   </tr>

@@ -36,7 +36,7 @@ export function EventsList() {
     <>
       {events.isError && <Delayed>Not updated: {describeFailure(events.error)}</Delayed>}
       <div className={t.scroll}>
-        <table className={t.table}>
+        <table className={`${t.table} ${t.stack}`}>
           <thead>
             <tr>
               <th scope="col">Time</th>
@@ -51,13 +51,13 @@ export function EventsList() {
               const link = e.signature ? explorerUrl("tx", e.signature, network, config.data?.rpcUrl) : null;
               return (
                 <tr key={e.id}>
-                  <td>
+                  <td data-label="Time">
                     <time dateTime={e.at} title={fullTime(at)}>
                       <Num>{ago(at, now)}</Num>
                     </time>
                   </td>
-                  <td>{title(e)}</td>
-                  <td className={t.wrap}>
+                  <td data-label="Event">{title(e)}</td>
+                  <td data-label="Details" className={t.wrap}>
                     {e.message}
                     {e.type === "fixing" && (
                       <>
@@ -67,7 +67,7 @@ export function EventsList() {
                     )}
                     {e.type === "liquidation" && <span className={t.sub}>Wallet {shortAddress(e.owner)}</span>}
                   </td>
-                  <td className={t.num}>
+                  <td data-label="Transaction" className={t.num}>
                     {e.signature ? (
                       link ? (
                         <a href={link} target="_blank" rel="noopener noreferrer">
