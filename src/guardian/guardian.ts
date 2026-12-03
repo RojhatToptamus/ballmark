@@ -133,10 +133,13 @@ export class Guardian {
   start() {
     this.releaseLock ??= acquireLock(this.lockFile);
     this.timer ??= setInterval(() => void this.tick().catch((e) => this.failed(e)), GUARDIAN.tickMs);
+    // a failing poll is retried; the same message is printed again once a minute with its count, so a loop shows
+    let repeats = 0, printedAt = 0;
     this.indexer.start((msg) => {
-      if (msg === this.lastIndexerError) return;
-      this.lastIndexerError = msg;
-      this.say(`[guardian] indexer poll failed (retried next poll): ${msg}`);
+      if (msg === this.lastIndexerError && Date.now() - printedAt < 60_000) { repeats++; return; }
+      const again = msg === this.lastIndexerError ? ` (${repeats + 1} times in the last minute)` : "";
+      this.lastIndexerError = msg; repeats = 0; printedAt = Date.now();
+      this.say(`[guardian] indexer poll failed (retried next poll)${again}: ${msg}`);
     });
   }
   stop() {

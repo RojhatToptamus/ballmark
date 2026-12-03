@@ -28,6 +28,11 @@ class FakeNode {
   reverse = false;
   /** Signatures the node lists but does not return yet, with the number of answers without data left. */
   late = new Map<string, number>();
+  /** Slots below this were purged, but the signature index still lists them: a listing page that reaches one fails
+   *  ("slot cleaned up"), as an Agave node with a small ledger limit does. */
+  purgedBelow = 0;
+  /** Transactions purged after they were listed: fetching them fails ("slot cleaned up"). */
+  purgedSigs = new Set<string>();
   add(slot: number, price: bigint) { this.txs.unshift({ signature: `sig${slot}`, slot, price }); this.slot = Math.max(this.slot, slot + 2); }
   addLiquidation(slot: number, liquidate: NonNullable<FakeNode["txs"][number]["liquidate"]>) { this.txs.unshift({ signature: `sig${slot}`, slot, price: 0n, liquidate }); this.slot = Math.max(this.slot, slot + 2); }
   addOther(address: { toBase58(): string }, slot: number) {
@@ -53,10 +58,20 @@ class FakeNode {
         }
         for (const ref of [o.before, o.until]) if (ref && !node.txs.some((t) => t.signature === ref)) throw new Error(`failed to get signatures for address: Transaction ${ref} not found`);
         const from = o.before ? node.txs.findIndex((t) => t.signature === o.before) + 1 : 0;
-        return node.txs.slice(from, from + (o.limit ?? 1000)).map((t) => ({ signature: t.signature, slot: t.slot, err: null, memo: null, blockTime: null }));
+        const page = node.txs.slice(from, from + (o.limit ?? 1000));
+        if (page.some((t) => t.slot < node.purgedBelow)) throw new Error("failed to get signatures for address: slot cleaned up");
+        return page.map((t) => ({ signature: t.signature, slot: t.slot, err: null, memo: null, blockTime: null }));
       },
-      async getTransactions(sigs: string[]): Promise<(VersionedTransactionResponse | null)[]> {
+      async getTransaction(sig: string) {
+        if (node.purgedSigs.has(sig)) throw new Error("failed to get transaction: slot cleaned up");
+        return (await fetchMany([sig]))[0];
+      },
+      getTransactions: (sigs: string[]) => fetchMany(sigs),
+    } as unknown as Connection;
+    async function fetchMany(sigs: string[]): Promise<(VersionedTransactionResponse | null)[]> {
+      {
         if (node.refuse > 0) { node.refuse--; throw new Error("failed to get transactions: Too many requests for a specific RPC call"); }
+        if (sigs.some((s) => node.purgedSigs.has(s))) throw new Error("failed to get transactions: slot cleaned up");
         node.requested.push(...sigs);
         const answers = sigs.map((s) => {
           const left = node.late.get(s) ?? 0;
@@ -77,8 +92,8 @@ class FakeNode {
           return { slot: t.slot, blockTime: null, transaction: { message, signatures: [s] }, meta: { err: null, logMessages: logs, fee: 0, preBalances: [], postBalances: [] } } as unknown as VersionedTransactionResponse;
         });
         return node.reverse ? answers.reverse() : answers;
-      },
-    } as unknown as Connection;
+      }
+    }
   }
 }
 
@@ -204,4 +219,32 @@ test("a keeper liquidation shows its size and ADL only if it executed as simulat
   assert.equal(at("sig12", "adl").length, 0, "no ADL details from a simulation that did not match");
   for (const sig of ["sig12", "sig13"]) assert.match(at(sig, "liquidation")[0]?.message ?? "", /raw basis of 100 was liquidated.*size in units is not known/);
   assert.deepEqual(["sig11", "sig12", "sig13"].map((sig) => (at(sig, "liquidation")[0] as { qtyKind?: string } | undefined)?.qtyKind), ["units", "raw", "raw"]);
+});
+
+test("a ledger that purges slots: listing stops at purged history without failing, and a gap is recorded only for lost history", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000);
+  node.add(10, 5_000_000n);
+  node.add(20, 5_010_000n);
+  node.add(30, 5_020_000n);
+  node.purgedBelow = 15; node.first = 15; // slot 10 is purged but still in the signature index
+  await ix.poll();
+  assert.equal(ix.health.lastError, null, "the poll does not fail");
+  assert.deepEqual(store.marks().map((m) => m.slot), [20, 30]);
+  const gaps = () => store.events().items.filter((e) => e.id.startsWith("gap:"));
+  assert.equal(gaps().length, 1, "the store started before the purged slot: what lay there is a recorded gap");
+  node.add(40, 5_030_000n);
+  await ix.poll();
+  assert.deepEqual(store.marks().map((m) => m.slot), [20, 30, 40]);
+  assert.equal(gaps().length, 1, "later polls reach the same purged slot, but the store had indexed past it: no new gap");
+});
+
+test("a batch that fails because one of its transactions was purged after listing: the others are indexed, the purged one is a gap", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000);
+  node.add(10, 5_000_000n);
+  node.add(20, 5_010_000n);
+  node.purgedSigs.add("sig10"); node.first = 15;
+  await ix.poll();
+  assert.equal(ix.health.lastError, null);
+  assert.deepEqual(store.marks().map((m) => m.slot), [20]);
+  assert.match(store.events().items.map((e) => e.message).join(" | "), /1 transaction\(s\) of this market were no longer available from the RPC node/);
 });
