@@ -185,3 +185,40 @@
   gap: var(--sp-8);
   min-width: 0;
 }
+
+/* Portfolio summary: equity large, then the other balances, on one row that wraps. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4) var(--sp-8);
+  margin: 0;
+  padding-bottom: var(--sp-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.summary dt {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+.summary dd {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-body);
+  line-height: 24px;
+}
+
+.summaryMain dd {
+  font-size: var(--fs-title);
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.unit {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-weight: 400;
+  letter-spacing: 0;
+}
