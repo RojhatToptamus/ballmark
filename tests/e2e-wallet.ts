@@ -105,7 +105,8 @@ await send(alice, sdk.cancelOrderIxs(cfg, alice.owner, alice, "all"));
 
 out("\n## 4. A partial fill away from the mark");
 await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 1, side: "ask", price: Q(5.1), qty: Q(100) }));
-p = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(40), limitPrice: Q(5.1), excludeOwner: alice.owner }, await book());
+p = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(40), limitPrice: Q(5.1), excludeOwner: alice.owner },
+  await bookUntil("bob's ask at 5.10", (o) => o.some((x) => x.book.equals(bob.book) && x.index === 1)));
 before = await snap(alice);
 sig = (await send(alice, await sdk.takeIxs(conn, cfg, alice.owner, alice, p.plan))).signature;
 after = await snap(alice);
@@ -127,7 +128,8 @@ const tooMuch = await failureOf(send(alice, await sdk.withdrawIxs(conn, cfg, ali
 check(tooMuch?.kind === "simulation" && tooMuch.codeName === "insufficientMargin", `withdrawing more than the free collateral is refused before signing: "${tooMuch ? sdk.describeFailure(tooMuch) : "no failure"}"`);
 await send(bob, await sdk.withdrawIxs(conn, cfg, bob.owner, bob, sb.portfolio!.withdrawable - Q(1)));
 await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 2, side: "ask", price: Q(5), qty: Q(100) }));
-p = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(100), excludeOwner: alice.owner }, (await book()).filter((o) => o.index === 2));
+p = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(100), excludeOwner: alice.owner },
+  (await bookUntil("bob's unbacked ask", (o) => o.some((x) => x.book.equals(bob.book) && x.index === 2))).filter((o) => o.index === 2));
 check(p.failure === null && p.fills.length === 0 && p.dropped.length === 1 && p.dropped[0].book.equals(bob.book) && p.dropped[0].failure.codeName === "insufficientMargin",
   `bob withdrew his free collateral and rested an ask he cannot back: the preview drops bob (${p.dropped[0]?.failure.codeName}) and plans no fill`);
 await send(bob, sdk.cancelOrderIxs(cfg, bob.owner, bob, 2));
@@ -136,8 +138,9 @@ out("\n## 7. Closing with a reduce-only order");
 await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 3, side: "bid", price: Q(5), qty: Q(140), flags: sdk.ORDER_FLAG.REDUCE_ONLY }));
 const pos = (await snap(alice)).portfolio!.position!;
 const mkt = (await snap(alice)).market;
-const plan = sdk.planClose(await book(), pos, { markPrice: mkt.markPrice, band: mkt.band }, { excludeOwner: alice.owner });
-p = await sdk.previewTake(conn, cfg, alice.owner, alice, plan.request, await book());
+const closeBook = await bookUntil("bob's reduce-only bid", (o) => o.some((x) => x.book.equals(bob.book) && x.index === 3));
+const plan = sdk.planClose(closeBook, pos, { markPrice: mkt.markPrice, band: mkt.band }, { excludeOwner: alice.owner });
+p = await sdk.previewTake(conn, cfg, alice.owner, alice, plan.request, closeBook);
 check(plan.fills.length === 1 && plan.fills[0].mode === 1 && p.filledQty === pos.closeQty && p.fees.trade === 0n && p.after?.position === null,
   `alice's close plan fills bob's reduce-only bid in mode 1 (both sides reduce): ${usd(p.filledQty)} units, no trade fee, no position afterwards`);
 await send(alice, await sdk.takeIxs(conn, cfg, alice.owner, alice, p.plan));

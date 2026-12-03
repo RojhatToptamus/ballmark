@@ -95,7 +95,7 @@ const config = object<PublicConfig>({
     player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str) }),
     params: object<MarketParams>({
       imBps: int, mmBps: int, minMm: u64, tradeFeeBps: int, liqFeeBps: int, maxMoveBps: int, impactFeeBps: int,
-      maxStalenessSlots: int, exitWindowSlots: int,
+      maxStalenessSlots: int, exitWindowSlots: int, premiumDecaySlots: int,
     }),
   }),
   oiCapUsdc: u64,
