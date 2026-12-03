@@ -137,7 +137,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
       </div>
       <div className={s.stat}>
         <dt>
-          <Term definition={`Trades execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
+          <Term definition={`Trades in this app execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
         </dt>
         <dd>
           <Num>{`${price(BigInt(st.band.low), 4)}\u2013${price(BigInt(st.band.high), 4)}`}</Num>

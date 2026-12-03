@@ -1,6 +1,7 @@
 import { fillPrice, orderFromWire } from "@ballmark/sdk";
 import type { BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { getTestFunds } from "./faucet";
 
 // Two test wallets in two browser contexts trade through the order book with real transactions on localnet. Wallet A
 // rests orders, wallet B takes part of A's ask, closes and withdraws, and A cancels the rest. The market must be open.
@@ -27,8 +28,7 @@ async function onboard(page: Page, deposit: string) {
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
-  await page.getByRole("button", { name: "Get test funds" }).click();
-  await expect(page.getByText(/^Received/)).toBeVisible({ timeout: 30_000 });
+  await getTestFunds(page);
 
   const ticket = ticketOf(page);
   await ticket.getByRole("button", { name: "Create trading account" }).click();
