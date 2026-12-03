@@ -54,11 +54,21 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await maker.getByRole("tab", { name: /^Orders/ }).click();
   await expect(ordersTable(maker).locator("tr", { hasText: "Sell" })).toContainText("20", { timeout: 30_000 });
 
-  await positions.getByRole("button", { name: "Close" }).click();
-  const close = taker.getByRole("dialog").getByRole("button", { name: /^Close [\d.]+ units$/ });
-  await expect(close).toBeEnabled({ timeout: 30_000 });
-  await close.click();
-  await confirmed(taker, /^Close [\d.]+ units/);
+  // A bid flagged to fill at the mark is planned at the mark of the preview. If the guardian moves the mark before
+  // the transaction runs, the simulation refuses it and nothing is sent (reported to the backend: the SDK uses the
+  // planned price as the taker's limit). A user closes again; so does the test, once.
+  const toasts = taker.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: /^Close [\d.]+ units/ });
+  for (let attempt = 0; ; attempt++) {
+    await positions.getByRole("button", { name: "Close" }).click();
+    const close = taker.getByRole("dialog").getByRole("button", { name: /^Close [\d.]+ units$/ });
+    await expect(close).toBeEnabled({ timeout: 30_000 });
+    await close.click();
+    const toast = toasts.last();
+    await expect(toast).toContainText(/Confirmed|Failed/, { timeout: 60_000 });
+    const text = (await toast.textContent())!;
+    if (text.includes("Confirmed")) break;
+    expect(attempt === 0 && text.includes("no longer available at that price"), text).toBe(true);
+  }
   await expect(taker.getByText("No open position")).toBeVisible({ timeout: 30_000 });
 
   await taker.getByRole("button", { name: "Withdraw", exact: true }).click();

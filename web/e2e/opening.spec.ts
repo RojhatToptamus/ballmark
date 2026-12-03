@@ -1,6 +1,7 @@
-import type { AuctionState, MarketState } from "@ballmark/sdk/api-types";
+import { ORDER_FLAG } from "@ballmark/sdk";
+import type { AuctionState, BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
-import { price } from "../src/lib/format";
+import { price, units } from "../src/lib/format";
 import { limitOrder, onboard, ticketOf } from "./wallet";
 
 // Acceptance criterion 2 on a fresh market, before the opening: order entry works, taking is off with the reason
@@ -30,9 +31,11 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await limitOrder(buyer, "Long", placeholder + placeholder / 100n, "20", true);
   await limitOrder(seller, "Short", placeholder - placeholder / 100n, "20", true);
 
-  await expect(buyer.getByText(/^Indicative opening price [\d.]+ \(€[\d.]+m\), with 20 units matched\.$/)).toBeVisible({ timeout: 30_000 });
-  const auction = (await (await request.get("/api/auction")).json()) as AuctionState;
+  // Other auction orders may rest too, so the matched quantity is read from the guardian.
+  let auction = (await (await request.get("/api/auction")).json()) as AuctionState;
+  await expect.poll(async () => BigInt((auction = (await (await request.get("/api/auction")).json()) as AuctionState).matchedQty), { timeout: 30_000 }).toBeGreaterThanOrEqual(20_000_000n);
   expect(auction.indicativePrice).not.toBeNull();
+  await expect(buyer.getByText(`with ${units(BigInt(auction.matchedQty), "floor")} units matched.`, { exact: false })).toBeVisible({ timeout: 30_000 });
 
   // The operator opens the market from the operator page.
   await buyer.goto("/admin");
@@ -43,7 +46,9 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });
 
   const after = (await (await request.get("/api/state")).json()) as MarketState;
-  const opened = (await (await request.get("/api/auction")).json()) as AuctionState;
+  // The guardian caches the auction answer for 2 s.
+  let opened = (await (await request.get("/api/auction")).json()) as AuctionState;
+  await expect.poll(async () => (opened = (await (await request.get("/api/auction")).json()) as AuctionState).openingPrice, { timeout: 10_000 }).not.toBeNull();
   expect(after.phase).toBe("OPEN");
   expect(opened.openingPrice).toBe(auction.indicativePrice);
   expect(after.markPrice).toBe(opened.openingPrice);
@@ -51,6 +56,12 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await buyer.goto("/");
   await expect(buyer.locator("dt", { hasText: /^Mark$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText(price(BigInt(after.markPrice)));
   await expect(buyer.getByRole("main").getByText("Open", { exact: true })).toBeVisible();
-  // Auction orders do not fill by themselves; the page says that they can be taken at the opening price.
-  await expect(buyer.getByText(/^The market opened at [\d.]+\. Auction orders do not fill by themselves: resting orders for 40 units fill at this price now/)).toBeVisible();
+  // Auction orders do not fill by themselves; the page says how many units can be taken at the opening price.
+  const book = (await (await request.get("/api/book")).json()) as BookSnapshot;
+  const mark = BigInt(after.markPrice);
+  const crossing = book.orders
+    .filter((o) => o.flags & ORDER_FLAG.PRICE_IMPROVE && (o.side === "bid" ? BigInt(o.price) >= mark : BigInt(o.price) <= mark))
+    .reduce((sum, o) => sum + BigInt(o.qty), 0n);
+  expect(crossing).toBeGreaterThanOrEqual(40_000_000n);
+  await expect(buyer.getByText(`Auction orders do not fill by themselves: resting orders for ${units(crossing, "floor")} units fill at this price now`, { exact: false })).toBeVisible();
 });
