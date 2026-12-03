@@ -1,0 +1,392 @@
+// Trade ticket: Market or Limit, Long or Short, one amount. A market order is simulated against the chain before the
+// wallet signs (SDK previewTake): fills, average price, fees, margin and withdrawable after come from that simulation.
+// Until the wallet has a funded trading account, the main button is the next setup step. Every disabled action says
+// why next to it.
+import {
+  createTradingAccountIxs, describeFailure as describeTxFailure, E6, freeOrderSlot, ORDER_FLAG, orderFromWire, placeOrderIxs,
+  planTake, previewTake, takeIxs, type TakeRequest, type TradePreview,
+} from "@ballmark/sdk";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useMemo, useState } from "react";
+import { useRiskAcknowledgement, useShowDisclosure } from "../disclosure/RiskDisclosure";
+import { useDebounced } from "../hooks/useDebounced";
+import { parseAmount } from "../lib/amount";
+import { inputValue, percentBps, price, sol, units, usdc } from "../lib/format";
+import { marketStatus } from "../lib/market";
+import { useNetwork } from "../network/NetworkProvider";
+import { useBook, useMarketState, useTradingAccounts, useUserSnapshot } from "../network/queries";
+import { useTx } from "../tx/TxProvider";
+import { AmountInput } from "../ui/AmountInput";
+import { Button, type ButtonVariant } from "../ui/Button";
+import { Num } from "../ui/Num";
+import { Segmented } from "../ui/Segmented";
+import { TextButton } from "../ui/TextButton";
+import { Term } from "../ui/Tip";
+import { useWalletUi } from "../wallet/walletUi";
+import { useFunds } from "./Funds";
+import { PreviewRow as Row, TradePreviewRows as PreviewRows } from "./TradePreview";
+import s from "./Ticket.module.css";
+
+export type TicketSide = "long" | "short";
+type Kind = "market" | "limit";
+type Unit = "usdc" | "units";
+
+/** Quantities derived from a USDC amount are whole multiples of 0.01 units. */
+const UNIT_STEP = 10_000n;
+
+/** Network fees of one transaction with room to spare, for the SOL check before account creation. */
+const FEE_RESERVE_LAMPORTS = 20_000n;
+
+interface TicketProps {
+  side: TicketSide;
+  onSideChange: (side: TicketSide) => void;
+  /** Inside the mobile sheet: no surface of its own. */
+  bare?: boolean;
+}
+
+interface Action {
+  label: string;
+  variant: ButtonVariant;
+  onClick?: () => void;
+  /** Why the action is disabled; null when it can be used. */
+  reason: string | null;
+  note?: string;
+}
+
+export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
+  const { connection, chain, config } = useNetwork();
+  const state = useMarketState();
+  const book = useBook();
+  const { publicKey } = useWallet();
+  const { openConnect } = useWalletUi();
+  const accounts = useTradingAccounts(publicKey);
+  const snapshot = useUserSnapshot(publicKey);
+  const run = useTx();
+  const acknowledge = useRiskAcknowledgement();
+  const openFunds = useFunds();
+  const showDisclosure = useShowDisclosure();
+  const queryClient = useQueryClient();
+  const [kind, setKind] = useState<Kind>("market");
+  const [unit, setUnit] = useState<Unit>("usdc");
+  const [amount, setAmount] = useState("");
+  const [limit, setLimit] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const ids = { amount: useId(), limit: useId(), reason: useId(), derived: useId() };
+
+  const st = state.data;
+  const params = config.data?.market.params;
+  const status = st && params ? marketStatus(st, params) : null;
+  const snap = snapshot.data;
+  const mk = snap?.market;
+  const mark = mk?.markPrice ?? (st ? BigInt(st.markPrice) : null);
+  const keys = accounts.data;
+  const portfolio = snap?.portfolio ?? null;
+  const position = portfolio?.position ?? null;
+  const takerSide = side === "long" ? "buy" : "sell";
+  const sideWord = side === "long" ? "Long" : "Short";
+  const reducing = position !== null && position.side !== side;
+
+  const amountParsed = amount.trim() ? parseAmount(amount) : null;
+  const limitParsed = kind === "limit" && limit.trim() ? parseAmount(limit) : null;
+  const limitPrice = limitParsed?.ok && limitParsed.value > 0n ? limitParsed.value : null;
+  const sizePrice = kind === "limit" ? limitPrice : mark;
+  // A USDC amount becomes a quantity at the mark (or the limit), rounded down to 0.01 units, so its value never
+  // exceeds the amount typed and every place shows the same quantity.
+  const qty = amountParsed?.ok && sizePrice ? (unit === "units" ? amountParsed.value : (((amountParsed.value * E6) / sizePrice) / UNIT_STEP) * UNIT_STEP) : null;
+
+  const orders = useMemo(() => (book.data ? book.data.orders.map(orderFromWire) : []), [book.data]);
+  const ordersKey = useMemo(() => book.data?.orders.map((o) => `${o.book}:${o.index}:${o.price}:${o.qty}`).join("|") ?? "", [book.data]);
+
+  // ---- market preview: simulated on chain once the amount has settled
+  const canPreview = kind === "market" && qty !== null && qty > 0n && !!keys?.portfolio && !!keys.book && !!status && (!status.openBlocked || reducing);
+  const previewQty = useDebounced(canPreview ? qty : null, 400);
+  const request = (q: bigint): TakeRequest => ({ side: takerSide, qty: q, excludeOwner: publicKey! });
+  const previewKey = ["preview", publicKey?.toBase58(), takerSide, previewQty?.toString() ?? null, ordersKey, mark?.toString() ?? null];
+  const preview = useQuery<TradePreview>({
+    queryKey: previewKey,
+    queryFn: () => previewTake(connection!, chain!, publicKey!, { portfolio: keys!.portfolio! }, request(previewQty!), orders),
+    enabled: canPreview && previewQty !== null && previewQty === qty && connection !== null && chain !== null && publicKey !== null,
+    staleTime: Infinity,
+    gcTime: 30_000,
+  });
+
+  // ---- account setup
+  const needsAccount = publicKey !== null && !!keys && (!keys.portfolio || !keys.book);
+  const creation = useQuery({
+    queryKey: ["createAccount", publicKey?.toBase58(), chain?.dex.toBase58()],
+    queryFn: () => createTradingAccountIxs(connection!, chain!, publicKey!),
+    enabled: needsAccount && connection !== null && chain !== null,
+    staleTime: 30_000,
+  });
+  const needsDeposit = portfolio !== null && portfolio.equity === 0n && position === null;
+
+  // ---- the largest amount the chips offer: the position to close, or what free collateral opens at the worst
+  // price in the band, limited by the resting orders that can fill a market order now
+  const maxQty = useMemo(() => {
+    if (!portfolio || !mk || !mark) return null;
+    if (reducing && position) return position.closeQty;
+    const p = kind === "limit" ? limitPrice : mark;
+    if (!p) return null;
+    const free = portfolio.equity > portfolio.initialMargin ? portfolio.equity - portfolio.initialMargin : 0n;
+    const slippage = kind === "market" ? (takerSide === "buy" ? mk.band.high - mark : mark - mk.band.low) : 0n;
+    let q = (free * E6) / ((p * (mk.params.imBps + mk.params.tradeFeeBps)) / 10_000n + slippage);
+    if (kind === "market" && publicKey) {
+      const depth = planTake(orders, { side: takerSide, qty: 10n ** 18n, excludeOwner: publicKey }, { markPrice: mark, band: mk.band }).filledQty;
+      if (depth < q) q = depth;
+    }
+    return q;
+  }, [portfolio, mk, mark, reducing, position, kind, limitPrice, takerSide, publicKey, orders]);
+
+  const setShare = (percent: bigint) => {
+    if (maxQty === null || !sizePrice) return;
+    const q = (maxQty * percent) / 100n;
+    setAmount(unit === "units" ? inputValue(q) : inputValue((q * sizePrice) / E6, 2));
+  };
+  const changeUnit = (next: Unit) => {
+    if (amountParsed?.ok && sizePrice) setAmount(next === "units" ? inputValue((amountParsed.value * E6) / sizePrice) : inputValue((amountParsed.value * sizePrice) / E6, 2));
+    setUnit(next);
+  };
+  const switchKind = (next: Kind) => {
+    setKind(next);
+    setNotice(null);
+    if (next === "limit" && !limit && mark) setLimit(inputValue(mark));
+  };
+
+  // ---- actions
+  const createAccount = () => {
+    if (!connection || !chain || !publicKey) return;
+    void run({ title: "Create trading account", build: async () => (await createTradingAccountIxs(connection, chain, publicKey)).ixs });
+  };
+
+  const submitMarket = async () => {
+    const shown = preview.data;
+    if (!connection || !chain || !publicKey || !keys?.portfolio || !shown || previewQty === null) return;
+    if (!(await acknowledge(publicKey.toBase58()))) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      // Plan again on the current book: what the wallet signs must be what the preview showed.
+      const fresh = await previewTake(connection, chain, publicKey, { portfolio: keys.portfolio }, request(previewQty), orders);
+      if (fresh.failure || fresh.filledQty !== shown.filledQty || fresh.averagePrice !== shown.averagePrice) {
+        queryClient.setQueryData(previewKey, fresh);
+        setNotice("The order book changed. Check the new preview, then submit again.");
+        return;
+      }
+      const plan = fresh.plan, portfolioKey = keys.portfolio;
+      const ok = await run({ title: `${sideWord} ${units(fresh.filledQty, "floor")} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
+      if (ok) setAmount("");
+    } catch (e) {
+      setNotice(`The order could not be checked. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitLimit = async () => {
+    if (!chain || !publicKey || !keys?.book || !snap || !limitPrice || !qty || !status) return;
+    const index = freeOrderSlot(snap.orders);
+    if (index === null) return;
+    if (!(await acknowledge(publicKey.toBase58()))) return;
+    const bookKey = keys.book, orderQty = qty, flags = status.phase === "PRE_OPENING" ? ORDER_FLAG.PRICE_IMPROVE : 0;
+    const ok = await run({
+      title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
+      build: () => placeOrderIxs(chain, publicKey, { book: bookKey }, { side: side === "long" ? "bid" : "ask", price: limitPrice, qty: orderQty, index, flags }),
+    });
+    if (ok) setAmount("");
+  };
+
+  const action = ((): Action => {
+    const blocked = (reason: string): Action => ({ label: sideWord, variant: side, reason });
+    if (!publicKey) return { label: "Connect wallet to trade", variant: "primary", onClick: openConnect, reason: null };
+    if (!status || !mark) return blocked(state.isError ? "Market data unavailable" : "Loading market data");
+    if (accounts.isError) return blocked("Trading account lookup failed");
+    if (!keys || !snap) return blocked("Reading your trading account");
+    if (needsAccount) {
+      const rent = creation.data?.rentLamports;
+      const label = "Create trading account";
+      if (rent === undefined) return { label, variant: "primary", reason: creation.isError ? "The account cost could not be read" : "Reading the account cost" };
+      const need = rent + FEE_RESERVE_LAMPORTS;
+      if (snap.lamports < need) return { label, variant: "primary", reason: `Your wallet needs ${sol(need, "ceil")} SOL for rent and fees. Use the test faucet in the account panel.` };
+      return { label, variant: "primary", onClick: createAccount, reason: null, note: `One transaction. Your wallet pays ${sol(rent, "ceil")} SOL of rent for the two accounts.` };
+    }
+    if (needsDeposit) return { label: "Deposit test USDC", variant: "primary", onClick: () => openFunds("deposit"), reason: null, note: "Your trading account is empty. Deposit collateral to trade." };
+
+    if (kind === "market" && status.openBlocked && !reducing) return blocked(status.openBlocked);
+    if (kind === "limit" && !status.ordersAllowed) return blocked(status.openBlocked ?? "Orders are not accepted now");
+    if (kind === "limit" && freeOrderSlot(snap.orders) === null) return blocked("All 8 order slots are in use. Cancel an order first.");
+    if (kind === "limit" && !limitParsed) return blocked("Enter a limit price");
+    if (limitParsed && !limitParsed.ok) return blocked(limitParsed.reason);
+    if (kind === "limit" && !limitPrice) return blocked("Enter a limit price above zero");
+    if (!amountParsed) return blocked("Enter an amount");
+    if (!amountParsed.ok) return blocked(amountParsed.reason);
+    if (!qty) return blocked("Enter an amount above zero");
+    if (kind === "limit") return { label: `Place ${side} order`, variant: side, onClick: () => void submitLimit(), reason: null };
+
+    if (previewQty !== qty || preview.isFetching) return blocked("Checking the order book");
+    if (preview.isError) return blocked("The order could not be checked. Try again.");
+    const p = preview.data;
+    if (!p) return blocked("Checking the order book");
+    if (p.failure) return blocked(describeTxFailure(p.failure));
+    if (p.filledQty === 0n) return blocked("No resting order can fill this now. Resting orders appear in the book.");
+    return { label: `${sideWord} ${units(p.filledQty, "floor")} units`, variant: side, onClick: () => void submitMarket(), reason: null };
+  })();
+
+  const inputError = amountParsed && !amountParsed.ok ? amountParsed.reason : null;
+  const derived =
+    qty !== null && sizePrice
+      ? unit === "usdc"
+        ? `${units(qty, "floor")} units at ${kind === "limit" ? "your limit" : "the mark"}`
+        : `${usdc((qty * sizePrice) / E6)} USDC at ${kind === "limit" ? "your limit" : "the mark"}`
+      : " ";
+  const ready = !!portfolio && !needsAccount && !needsDeposit;
+
+  return (
+    <div className={bare ? s.bare : s.ticket}>
+      <Segmented<Kind>
+        variant="text"
+        label="Order type"
+        value={kind}
+        onChange={switchKind}
+        className={s.kinds}
+        options={[
+          { value: "market", label: "Market" },
+          { value: "limit", label: "Limit" },
+        ]}
+      />
+
+      <Segmented<TicketSide>
+        label="Side"
+        value={side}
+        onChange={onSideChange}
+        block
+        options={[
+          { value: "long", label: "Long", tone: "long" },
+          { value: "short", label: "Short", tone: "short" },
+        ]}
+      />
+
+      {kind === "limit" && (
+        <AmountInput
+          id={ids.limit}
+          label="Limit price"
+          value={limit}
+          onChange={setLimit}
+          invalid={limitParsed !== null && !limitParsed.ok}
+          suffix={<span className={s.suffix}>€m</span>}
+        />
+      )}
+
+      <div className={s.amount}>
+        <AmountInput
+          id={ids.amount}
+          label="Amount"
+          size="lg"
+          value={amount}
+          onChange={setAmount}
+          invalid={inputError !== null}
+          describedBy={`${ids.derived} ${ids.reason}`}
+          aside={position && <PositionAside side={position.side} qty={position.qty} />}
+          suffix={
+            <Segmented<Unit>
+              size="sm"
+              label="Amount unit"
+              value={unit}
+              onChange={changeUnit}
+              options={[
+                { value: "usdc", label: "USDC" },
+                { value: "units", label: "Units" },
+              ]}
+            />
+          }
+        />
+        <p id={ids.derived} className={s.hint}>
+          {derived}
+        </p>
+      </div>
+
+      <div className={s.chips} role="group" aria-label={reducing ? "Share of your position" : "Share of the amount you can open"}>
+        {([25n, 50n, 75n, 100n] as const).map((p) => (
+          <button key={String(p)} type="button" className={s.chip} disabled={!ready || maxQty === null || maxQty === 0n} onClick={() => setShare(p)}>
+            {p === 100n ? "Max" : `${p}%`}
+          </button>
+        ))}
+      </div>
+
+      {kind === "market" && preview.data && !preview.data.failure && preview.data.filledQty > 0n && previewQty === qty && (
+        <PreviewRows p={preview.data} requested={qty ?? 0n} />
+      )}
+      {kind === "limit" && ready && qty && limitPrice && mk && status && (
+        <LimitNotes
+          qty={qty}
+          limitPrice={limitPrice}
+          side={side}
+          band={mk.band}
+          preOpening={status.phase === "PRE_OPENING"}
+          tradeFeeBps={mk.params.tradeFeeBps}
+          bestOpposite={bestOpposite(book.data?.orders, side, publicKey?.toBase58())}
+        />
+      )}
+
+      <Button variant={action.variant} size="lg" block disabled={action.reason !== null || busy} loading={busy} onClick={action.onClick} aria-describedby={ids.reason}>
+        {action.label}
+      </Button>
+      <p id={ids.reason} className={s.reason} aria-live="polite">
+        {notice ?? action.reason ?? action.note ?? " "}
+      </p>
+      <p className={s.footnote}>
+        1x only: you put up the full value of the position. <TextButton onClick={showDisclosure}>Risk disclosure</TextButton>
+      </p>
+    </div>
+  );
+}
+
+function PositionAside({ side, qty }: { side: "long" | "short"; qty: bigint }) {
+  return (
+    <>
+      Position: {side} <Num>{units(qty, "floor")}</Num> units
+    </>
+  );
+}
+
+/** Best price on the other side among other traders' orders: a limit beyond it crosses resting orders. */
+function bestOpposite(orders: { side: "bid" | "ask"; price: string; owner: string }[] | undefined, side: TicketSide, owner: string | undefined): bigint | null {
+  const want = side === "long" ? "ask" : "bid";
+  let best: bigint | null = null;
+  for (const o of orders ?? []) {
+    if (o.side !== want || o.owner === owner) continue;
+    const p = BigInt(o.price);
+    if (best === null || (want === "ask" ? p < best : p > best)) best = p;
+  }
+  return best;
+}
+
+function LimitNotes(props: { qty: bigint; limitPrice: bigint; side: TicketSide; band: { low: bigint; high: bigint }; preOpening: boolean; tradeFeeBps: bigint; bestOpposite: bigint | null }) {
+  const { qty, limitPrice, side, band, preOpening, tradeFeeBps, bestOpposite: best } = props;
+  const value = (qty * limitPrice) / E6;
+  const fee = (value * tradeFeeBps + 9_999n) / 10_000n;
+  const outside = limitPrice < band.low || limitPrice > band.high;
+  const crosses = best !== null && (side === "long" ? limitPrice >= best : limitPrice <= best);
+  return (
+    <div className={s.preview}>
+      <dl className={s.rows}>
+        <Row label="Order value">
+          <Num>{usdc(value)}</Num> USDC
+        </Row>
+        <Row
+          label={
+            <Term definition={`When the order fills, a new position needs 100% of its value as initial margin plus the ${percentBps(Number(tradeFeeBps))} trade fee. Orders do not reserve collateral.`}>
+              Margin when it fills
+            </Term>
+          }
+        >
+          <Num>{usdc(value + fee)}</Num> USDC
+        </Row>
+      </dl>
+      {preOpening && <p className={s.hint}>Auction order: it fills at the opening price when that is better than your limit.</p>}
+      {outside && <p className={s.hint}>This price is outside the trade band. The order rests until the mark comes within reach.</p>}
+      {crosses && <p className={s.hint}>This price crosses resting orders. Orders do not fill each other by themselves: use Market to take them.</p>}
+    </div>
+  );
+}

@@ -109,7 +109,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
         params: {
           imBps: Number(mk.imBps), mmBps: Number(mk.mmBps), minMm: mk.minMm.toString(), tradeFeeBps: Number(mk.tradeFeeBps),
           liqFeeBps: Number(mk.liqFeeBps), maxMoveBps: Number(mk.maxMoveBps), impactFeeBps: Number(mk.maxInsDrawBps),
-          maxStalenessSlots: Number(mk.maxStaleness), exitWindowSlots: Number(mk.exitWindow),
+          maxStalenessSlots: Number(mk.maxStaleness), exitWindowSlots: Number(mk.exitWindow), premiumDecaySlots: mk.funding?.decaySlots ?? 0,
         },
       },
       oiCapUsdc: GUARDIAN.oiCapUsd.toString(),

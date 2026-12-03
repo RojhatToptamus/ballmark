@@ -1,0 +1,73 @@
+// Official transfers (fixing claims), newest first, from GET /fixings.
+import { Link } from "react-router";
+import { describeFailure } from "../lib/failure";
+import { absolute, eurMillions, fullTime } from "../lib/format";
+import { useFixings } from "../network/queries";
+import { useNow } from "../hooks/useNow";
+import { Num } from "../ui/Num";
+import { Empty, Failure, Skeleton } from "../ui/states";
+import t from "../market/table.module.css";
+import { ClaimStatusText } from "./claims";
+import s from "./pages.module.css";
+
+export function TransfersPage() {
+  const fixings = useFixings();
+  const now = useNow(60_000);
+  const claims = fixings.data ? [...fixings.data].sort((a, b) => b.proposedAt.localeCompare(a.proposedAt)) : null;
+  return (
+    <div className={s.page}>
+      <header className={s.head}>
+        <h1 className={s.title}>Official transfers</h1>
+        <p className={s.lead}>
+          When a club officially discloses a fixed transfer fee, the mark moves to that fee and every open position
+          gains or loses the difference. Anyone can propose a transfer with the official document. A proposal has no
+          effect until an administrator reviews and approves it.
+        </p>
+      </header>
+      {claims ? (
+        claims.length === 0 ? (
+          <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision taken on them.</Empty>
+        ) : (
+          <div className={`${t.scroll} ${s.list}`}>
+            <table className={t.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Proposed</th>
+                  <th scope="col">Player</th>
+                  <th scope="col" className={t.num}>Fee</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {claims.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <time dateTime={c.proposedAt} title={fullTime(Date.parse(c.proposedAt))}>
+                        {absolute(Date.parse(c.proposedAt), now)}
+                      </time>
+                    </td>
+                    <td>
+                      <Link to={`/transfers/${encodeURIComponent(c.id)}`}>{c.player}</Link>
+                    </td>
+                    <td className={t.num}>
+                      <Num>{eurMillions(BigInt(c.feeEur))}</Num>
+                    </td>
+                    <td>{c.source}</td>
+                    <td>
+                      <ClaimStatusText status={c.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : fixings.isError ? (
+        <Failure title="Transfers unavailable">{describeFailure(fixings.error)}</Failure>
+      ) : (
+        <Skeleton width="100%" height={120} />
+      )}
+    </div>
+  );
+}

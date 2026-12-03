@@ -1,0 +1,115 @@
+/* Design tokens (DESIGN.md). Colors are OKLCH inside the sRGB gamut. Lightness values differ from the first
+   draft where WCAG 2.2 AA required it: --text-3, --long, --long-solid, --short-solid and --line-strong. */
+
+:root {
+  color-scheme: light;
+
+  --bg: oklch(0.985 0.004 155);
+  --surface: oklch(0.997 0.002 155);
+  --surface-2: oklch(0.958 0.007 155);
+  --line: oklch(0.905 0.008 155);
+  /* 3:1 against --bg, --surface and --surface-2: the edge of inputs and selected segments. */
+  --line-strong: oklch(0.635 0.010 155);
+  --text: oklch(0.215 0.020 160);
+  --text-2: oklch(0.455 0.016 160);
+  --text-3: oklch(0.535 0.012 160);
+  --brand: oklch(0.470 0.110 156);
+  --brand-strong: oklch(0.300 0.060 160);
+  --on-brand-strong: oklch(0.975 0.010 150);
+  --brand-tint: oklch(0.950 0.035 152);
+  --long: oklch(0.520 0.137 152);
+  --long-solid: oklch(0.540 0.142 152);
+  --long-tint: oklch(0.950 0.040 152);
+  --short: oklch(0.550 0.190 27);
+  --short-solid: oklch(0.575 0.190 27);
+  --short-tint: oklch(0.955 0.022 25);
+  /* Text on --long-solid and --short-solid. */
+  --on-solid: oklch(0.985 0.004 155);
+  --caution: oklch(0.640 0.139 70);
+  --caution-tint: oklch(0.965 0.037 85);
+
+  /* Floating layers only (popovers, dialogs, sheets); dark mode uses lighter surfaces instead. */
+  --shadow-float: 0 12px 32px oklch(0.215 0.020 160 / 0.12), 0 1px 3px oklch(0.215 0.020 160 / 0.08);
+  --scrim: oklch(0.215 0.020 160 / 0.36);
+  /* Fill of a selected segment: raised above the --surface-2 track. */
+  --control-selected: var(--surface);
+
+  /* Tabular figures are set per component on numbers (prices, tables, stats, inputs), never on running text:
+     the font's tabular feature also widens periods, commas and colons. */
+  --font: "Schibsted Grotesk Variable", "Schibsted Grotesk Fallback", system-ui, sans-serif;
+  --fs-caption: 0.75rem;   /* 12 / 16 */
+  --fs-dense: 0.8125rem;   /* 13 / 20 */
+  --fs-ui: 0.875rem;       /* 14 / 20 */
+  --fs-body: 1rem;         /* 16 / 24 */
+  --fs-section: 1.25rem;   /* 20 / 26 */
+  --fs-title: 1.75rem;     /* 28 / 32 */
+  --fs-price: 2.5rem;      /* 40 / 44 */
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+
+  --r-sm: 6px;   /* small controls, chips */
+  --r-md: 8px;   /* buttons, inputs */
+  --r-lg: 12px;  /* ticket, popovers */
+  --r-xl: 16px;  /* dialogs, sheets */
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-press: 120ms;
+  --dur-pop: 180ms;
+  --dur-layer: 240ms;
+
+  --header-h: 56px;
+  --status-h: 32px;
+  --content-max: 1440px;
+  --gutter: 24px;
+
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-overlay: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: oklch(0.165 0.012 160);
+  --surface: oklch(0.198 0.013 160);
+  --surface-2: oklch(0.238 0.014 160);
+  --line: oklch(0.285 0.014 160);
+  --line-strong: oklch(0.520 0.016 160);
+  --text: oklch(0.950 0.008 155);
+  --text-2: oklch(0.740 0.012 155);
+  --text-3: oklch(0.620 0.012 155);
+  --brand: oklch(0.800 0.130 152);
+  --brand-strong: oklch(0.820 0.130 152);
+  --on-brand-strong: oklch(0.200 0.030 160);
+  --brand-tint: oklch(0.280 0.040 155);
+  --long: oklch(0.760 0.150 152);
+  --long-solid: oklch(0.700 0.150 152);
+  --long-tint: oklch(0.270 0.050 152);
+  --short: oklch(0.720 0.160 25);
+  --short-solid: oklch(0.650 0.180 27);
+  --short-tint: oklch(0.280 0.050 25);
+  --on-solid: oklch(0.165 0.012 160);
+  --caution: oklch(0.800 0.130 80);
+  --caution-tint: oklch(0.280 0.045 75);
+
+  --shadow-float: none;
+  --scrim: oklch(0.100 0.010 160 / 0.60);
+  --control-selected: oklch(0.300 0.015 160);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --gutter: 16px;
+  }
+}

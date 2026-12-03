@@ -76,6 +76,9 @@ export interface MarketParams {
   impactFeeBps: number;
   maxStalenessSlots: number;
   exitWindowSlots: number;
+  /** Decay window of the premium average (the market's funding config). The guardian's follower moves the mark by at
+   *  most premium × min(slots since the last update, window) / window per update, so at most the band per window. */
+  premiumDecaySlots: number;
 }
 
 /** Test facility only: free test USDC (and SOL where enabled) for a wallet. */
@@ -139,9 +142,31 @@ export interface BookSnapshot { slot: number; markPrice: U64; band: PriceBand; o
 /** Ballmark accounts of one wallet; null when not created yet. Clients read balances from chain themselves. */
 export interface TradingAccounts { owner: Base58; portfolio: Base58 | null; book: Base58 | null; usdcAccount: Base58 }
 
+// ---------------------------------------------------------------- GET /portfolio/:address
+
+/** One portfolio as the guardian reads it from chain. The web app reads its own portfolio directly; this endpoint
+ *  is the cross-check of acceptance criterion 1 in FRONTEND_PLAN.md. */
+export interface PortfolioSummary {
+  address: Base58;
+  owner: Base58;
+  capital: U64;
+  lockedMm: U64;
+  /** capital + lockedMm */
+  equity: U64;
+  initialMargin: U64;
+  maintenanceMargin: U64;
+  /** min(capital, equity − initialMargin), never negative. */
+  withdrawable: U64;
+  side: "flat" | Side;
+  /** Position size after ADL: rawBasis × adlIndex / 1e9. */
+  qty: U64;
+  pendingProfit: I64;
+  lastRefreshSlot: number;
+}
+
 // ---------------------------------------------------------------- GET /history/mark?since=<slot>&limit=<n>
 
-export type OracleUpdateKind = "opening" | "follow" | "heartbeat" | "carry" | "reset" | "unknown";
+export type OracleUpdateKind = "opening" | "follow" | "heartbeat" | "carry" | "unknown";
 
 /** One confirmed oracle update of the mark. */
 export interface MarkPoint { slot: number; blockTime: number | null; price: U64; kind: OracleUpdateKind; signature: Base58 }
@@ -160,9 +185,7 @@ export interface Trade {
   signature: Base58;
   slot: number;
   blockTime: number | null;
-  /** "book": a taker filled a resting order. "auction": the opening auction matched both sides at one price. */
-  venue: "book" | "auction";
-  /** Side of the taker (for auction fills: of `taker`, the buyer). */
+  /** Side of the taker, who filled the maker's resting order. */
   takerSide: "buy" | "sell";
   qty: U64;
   price: U64;
@@ -186,7 +209,7 @@ export type Activity = ActivityBase & (
   /** `index` null = all orders cancelled. */
   | { type: "order_cancelled"; index: number | null }
   /** `side` is this wallet's side of the fill. */
-  | { type: "trade"; role: "taker" | "maker" | "auction"; side: "buy" | "sell"; qty: U64; price: U64; markPrice: U64; fees: { trade: U64; impact: U64 } | null }
+  | { type: "trade"; role: "taker" | "maker"; side: "buy" | "sell"; qty: U64; price: U64; markPrice: U64; fees: { trade: U64; impact: U64 } | null }
   | { type: "liquidation"; qty: U64; fee: U64; shortfall: U64; markPrice: U64 }
   /** Auto-deleveraging changed this wallet's position without a transaction of its own. */
   | { type: "adl"; side: Side; qtyBefore: U64; qtyAfter: U64; markPrice: U64 }

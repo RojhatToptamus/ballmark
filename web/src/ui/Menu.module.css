@@ -1,0 +1,89 @@
+.content {
+  z-index: var(--z-dialog);
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: pop var(--dur-pop) var(--ease);
+}
+
+.content[data-state="closed"] {
+  animation: fade-out 120ms var(--ease) forwards;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 40px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-md);
+  color: var(--text);
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.item[data-highlighted] {
+  background: var(--surface-2);
+}
+
+.item[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.indicator {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--brand);
+}
+
+.separator {
+  height: 1px;
+  margin: var(--sp-1) calc(-1 * var(--sp-1));
+  background: var(--line);
+}
+
+.label {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content {
+    animation-name: fade-in;
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .item {
+    min-height: 44px;
+  }
+}

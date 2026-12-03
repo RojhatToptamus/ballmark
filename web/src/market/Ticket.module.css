@@ -1,0 +1,115 @@
+.ticket,
+.bare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  container-type: inline-size;
+}
+
+/* The ticket is one of the few blocks with a surface of its own. */
+.ticket {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.kinds {
+  align-self: flex-start;
+}
+
+.amount {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.suffix {
+  padding-right: var(--sp-2);
+  color: var(--text-2);
+}
+
+.hint {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+.chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-2);
+}
+
+.chip {
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+}
+
+.chip:disabled {
+  opacity: 0.45;
+}
+
+@media (hover: hover) {
+  .chip:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.row dt {
+  color: var(--text-2);
+}
+
+.row dd {
+  margin: 0;
+  text-align: right;
+}
+
+.reason {
+  margin-top: calc(-1 * var(--sp-2));
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+  text-align: center;
+}
+
+.footnote {
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .chip {
+    height: 44px;
+  }
+}

@@ -1,0 +1,70 @@
+// Market state as the user should read it: a label, a tone, a one-line explanation, and whether new positions
+// can be opened right now (with the reason when they cannot). Derived only from GET /state and the market's
+// on-chain parameters.
+import type { MarketParams, MarketPhase, MarketState } from "@ballmark/sdk/api-types";
+import { integer, percentBps } from "./format";
+
+export type Tone = "positive" | "neutral" | "caution" | "negative";
+
+export interface MarketStatus {
+  phase: MarketPhase;
+  label: string;
+  tone: Tone;
+  /** One plain sentence for every state except a normal open market. */
+  note: string | null;
+  /** True when the last oracle update is older than the market's staleness limit. */
+  stale: boolean;
+  /** Null when new positions can be opened; otherwise the reason shown next to the disabled action. */
+  openBlocked: string | null;
+  /** Resting limit orders are personal and can be placed in every phase except a closed market. */
+  ordersAllowed: boolean;
+}
+
+export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
+  const stale = s.oracleAgeSlots > p.maxStalenessSlots;
+  const base = { phase: s.phase, stale, ordersAllowed: true };
+  switch (s.phase) {
+    case "PRE_OPENING":
+      return {
+        ...base, label: "Pre-opening auction", tone: "neutral",
+        note: "Orders can rest in the book. Trading starts when the operator opens the market at the auction price.",
+        openBlocked: "Opens after the auction",
+      };
+    case "OPEN":
+      return stale
+        ? {
+            ...base, label: "Paused", tone: "caution",
+            note: `The oracle has not updated for ${integer(s.oracleAgeSlots)} slots. New positions and liquidations are rejected until it resumes; closing and withdrawing still work.`,
+            openBlocked: "Paused: oracle stale",
+          }
+        : { ...base, label: "Open", tone: "positive", note: null, openBlocked: null };
+    case "FIXING_UNDER_REVIEW":
+      return {
+        ...base, label: "Transfer under review", tone: "caution",
+        note: "An official transfer is under review. New positions are off; closing and withdrawing free collateral still work.",
+        openBlocked: "New positions are off during a transfer fixing",
+      };
+    case "FIXING_APPROVED":
+    case "FIXING_CARRYING":
+      return {
+        ...base, label: "Transfer fixing", tone: "caution",
+        note: `An approved transfer is moving the mark to the official fee, at most ${percentBps(p.maxMoveBps)} per update. New positions are off.`,
+        openBlocked: "New positions are off during a transfer fixing",
+      };
+    case "DEFICIT":
+      return {
+        ...base, label: "Deficit", tone: "negative",
+        note: "A loss exceeded the losing side's collateral. New positions are rejected; the market will be wound down and winners paid pro rata.",
+        openBlocked: "New positions are off in deficit mode",
+      };
+    case "WIND_DOWN":
+      return {
+        ...base, label: "Wind-down", tone: "negative",
+        note: "The market is winding down. Remaining positions are closed at the mark after the exit window, then the market reopens.",
+        openBlocked: "New positions are off during the wind-down",
+      };
+    case "RESOLVED":
+    case "TOMBSTONED":
+      return { ...base, label: "Closed", tone: "neutral", note: "This market is closed.", openBlocked: "The market is closed", ordersAllowed: false };
+  }
+}

@@ -1,0 +1,41 @@
+import type { MarketParams, MarketState } from "@ballmark/sdk/api-types";
+import { describe, expect, it } from "vitest";
+import { marketStatus } from "./market";
+
+const params: MarketParams = {
+  imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000,
+  maxStalenessSlots: 9_000, exitWindowSlots: 750, premiumDecaySlots: 4_800,
+};
+const state = (over: Partial<MarketState>): MarketState => ({
+  slot: 20_000, phase: "OPEN", markPrice: "5000000", band: { low: "4850000", high: "5150000" }, premiumE6: "0",
+  lastOracleSlot: 19_900, oracleAgeSlots: 100, oiLong: "0", oiShort: "0", maxOi: "5000000000", adlLong: "1000000000",
+  adlShort: "1000000000", deficitMode: false, activeClaimId: null, ...over,
+});
+
+describe("marketStatus", () => {
+  it("an open market with a fresh oracle allows new positions", () => {
+    const s = marketStatus(state({}), params);
+    expect(s).toMatchObject({ label: "Open", tone: "positive", note: null, stale: false, openBlocked: null, ordersAllowed: true });
+  });
+  it("a stale oracle pauses new positions", () => {
+    const s = marketStatus(state({ oracleAgeSlots: 9_001 }), params);
+    expect(s).toMatchObject({ label: "Paused", tone: "caution", stale: true, openBlocked: "Paused: oracle stale" });
+    expect(s.note).toContain("9,001 slots");
+  });
+  it("the staleness limit itself is not stale", () => {
+    expect(marketStatus(state({ oracleAgeSlots: 9_000 }), params).stale).toBe(false);
+  });
+  it("pre-opening accepts orders but not trades", () => {
+    expect(marketStatus(state({ phase: "PRE_OPENING" }), params)).toMatchObject({ openBlocked: "Opens after the auction", ordersAllowed: true });
+  });
+  it("every fixing phase turns new positions off", () => {
+    for (const phase of ["FIXING_UNDER_REVIEW", "FIXING_APPROVED", "FIXING_CARRYING"] as const)
+      expect(marketStatus(state({ phase }), params).openBlocked).toBe("New positions are off during a transfer fixing");
+  });
+  it("names the step size of a carry from the market parameters", () => {
+    expect(marketStatus(state({ phase: "FIXING_CARRYING" }), params).note).toContain("at most 3% per update");
+  });
+  it("a closed market accepts nothing", () => {
+    expect(marketStatus(state({ phase: "RESOLVED" }), params)).toMatchObject({ ordersAllowed: false, openBlocked: "The market is closed" });
+  });
+});

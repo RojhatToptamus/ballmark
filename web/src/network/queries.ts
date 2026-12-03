@@ -1,0 +1,97 @@
+// Live data. Guardian API reads poll at the network's interval; chain reads go straight to the RPC endpoint.
+import { findTradingAccounts, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
+import type { Activity, BookSnapshot, Health, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
+import type { PublicKey } from "@solana/web3.js";
+import { useQuery } from "@tanstack/react-query";
+import { api, type ApiFailure } from "../lib/api";
+import { useNetwork } from "./NetworkProvider";
+
+export function useMarketState() {
+  const { pollMs } = useNetwork();
+  return useQuery<MarketState, ApiFailure>({ queryKey: ["state"], queryFn: ({ signal }) => api.state(signal), refetchInterval: pollMs });
+}
+
+export function useBook() {
+  const { pollMs } = useNetwork();
+  return useQuery<BookSnapshot, ApiFailure>({ queryKey: ["book"], queryFn: ({ signal }) => api.book(signal), refetchInterval: pollMs });
+}
+
+export function useHealth() {
+  const { pollMs } = useNetwork();
+  return useQuery<Health, ApiFailure>({ queryKey: ["health"], queryFn: ({ signal }) => api.health(signal), refetchInterval: Math.max(pollMs, 5_000) });
+}
+
+/** The wallet's portfolio and order book at the SDK's derived addresses, read from chain in one RPC call. */
+export function useTradingAccounts(owner: PublicKey | null) {
+  const { connection, chain, pollMs } = useNetwork();
+  return useQuery<TradingAccountKeys>({
+    queryKey: ["tradingAccounts", connection?.rpcEndpoint, chain?.dex.toBase58(), owner?.toBase58()],
+    queryFn: () => findTradingAccounts(connection!, chain!, owner!),
+    enabled: connection !== null && chain !== null && owner !== null,
+    refetchInterval: pollMs * 5,
+  });
+}
+
+/** Confirmed oracle updates, oldest first. */
+export function useMarkHistory() {
+  const { pollMs } = useNetwork();
+  return useQuery<MarkHistory, ApiFailure>({ queryKey: ["history", "mark"], queryFn: ({ signal }) => api.markHistory(5_000, signal), refetchInterval: pollMs * 2 });
+}
+
+export function useTrades() {
+  const { pollMs } = useNetwork();
+  return useQuery<Page<Trade>, ApiFailure>({ queryKey: ["history", "trades"], queryFn: ({ signal }) => api.trades(50, signal), refetchInterval: pollMs });
+}
+
+export function useActivity(owner: PublicKey | null) {
+  const { pollMs } = useNetwork();
+  const key = owner?.toBase58() ?? null;
+  return useQuery<Page<Activity>, ApiFailure>({
+    queryKey: ["activity", key],
+    queryFn: ({ signal }) => api.activity(key!, 50, signal),
+    enabled: key !== null,
+    refetchInterval: pollMs * 2,
+  });
+}
+
+/** Unix time of a slot as reported by the cluster. Null when the node no longer has that block. */
+export function useBlockTime(slot: number | undefined) {
+  const { connection } = useNetwork();
+  return useQuery({
+    queryKey: ["blockTime", connection?.rpcEndpoint, slot],
+    queryFn: async () => {
+      try {
+        return await connection!.getBlockTime(slot!);
+      } catch (e) {
+        // A node keeps only recent blocks (a local validator about 4 minutes); older ones have no time here.
+        if (e instanceof Error && /not available|skipped|cleaned up/i.test(e.message)) return null;
+        throw e;
+      }
+    },
+    enabled: connection !== null && slot !== undefined,
+    staleTime: Infinity,
+  });
+}
+
+export function useFixings() {
+  return useQuery<TransferClaimView[], ApiFailure>({ queryKey: ["fixings"], queryFn: ({ signal }) => api.fixings(signal), refetchInterval: 10_000 });
+}
+
+export function useFixing(id: string) {
+  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: 10_000 });
+}
+
+/**
+ * Everything the app shows about one wallet, from one getMultipleAccountsInfo call: market, portfolio and position,
+ * own orders, test USDC and SOL in the wallet. All values share one slot.
+ */
+export function useUserSnapshot(owner: PublicKey | null) {
+  const { connection, chain, pollMs } = useNetwork();
+  const accounts = useTradingAccounts(owner).data;
+  return useQuery<UserSnapshot>({
+    queryKey: ["snapshot", connection?.rpcEndpoint, chain?.market.toBase58(), owner?.toBase58(), accounts?.portfolio?.toBase58() ?? null, accounts?.book?.toBase58() ?? null],
+    queryFn: () => readUserSnapshot(connection!, chain!, owner!, accounts!),
+    enabled: connection !== null && chain !== null && owner !== null && accounts !== undefined,
+    refetchInterval: pollMs,
+  });
+}

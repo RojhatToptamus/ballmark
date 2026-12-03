@@ -1,0 +1,181 @@
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.name {
+  font-size: var(--fs-section);
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+.meta {
+  color: var(--text-2);
+}
+
+.priceRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 calc(-1 * var(--sp-1));
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-price);
+  line-height: 44px;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+  height: 28px;
+  border: 0;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-weight: 500;
+  cursor: help;
+}
+
+.change[data-direction="up"] {
+  color: var(--long);
+}
+
+.change[data-direction="down"] {
+  color: var(--short);
+}
+
+.price[data-direction="up"] {
+  animation: flash-up 400ms var(--ease);
+}
+
+.price[data-direction="down"] {
+  animation: flash-down 400ms var(--ease);
+}
+
+@keyframes flash-up {
+  from {
+    background: var(--long-tint);
+  }
+}
+
+@keyframes flash-down {
+  from {
+    background: var(--short-tint);
+  }
+}
+
+.priceLabel {
+  color: var(--text-2);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--sp-8);
+  row-gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat dt {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+.stat dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
+}
+
+.note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  max-width: 80ch;
+  margin-top: var(--sp-4);
+  color: var(--text);
+}
+
+.note::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transform: translateY(-2px);
+}
+
+.note[data-tone="caution"]::before {
+  background: var(--caution);
+}
+
+.note[data-tone="negative"]::before {
+  background: var(--short);
+}
+
+.delayed {
+  margin-top: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+@media (max-width: 767px) {
+  .price {
+    font-size: var(--fs-title);
+    line-height: 32px;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--sp-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .price[data-direction] {
+    animation: none;
+  }
+}
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .change {
+    height: 44px;
+  }
+}

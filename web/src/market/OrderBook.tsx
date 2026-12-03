@@ -1,0 +1,146 @@
+// Order book from GET /book: asks above, bids below, depth bars from the right, the mark and spread between.
+// Levels outside the trade band are dimmed behind a labelled boundary. The wallet's own orders carry a dot.
+import { useWallet } from "@solana/wallet-adapter-react";
+import { useId, useMemo, useState } from "react";
+import { aggregate, type Level } from "../lib/book";
+import { describeFailure } from "../lib/failure";
+import { fixed, percentE6, price, units, usdc } from "../lib/format";
+import { useMarketState, useBook } from "../network/queries";
+import { Num } from "../ui/Num";
+import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { ChevronDown } from "../ui/icons";
+import { InfoTip } from "../ui/Tip";
+import s from "./OrderBook.module.css";
+
+type Precision = "2" | "3" | "4";
+const STEP: Record<Precision, bigint> = { "2": 10_000n, "3": 1_000n, "4": 100n };
+const E6 = 1_000_000n;
+
+export function OrderBook() {
+  const book = useBook();
+  const phase = useMarketState().data?.phase;
+  const owner = useWallet().publicKey?.toBase58() ?? null;
+  const [precision, setPrecision] = useState<Precision>("3");
+  const precisionId = useId();
+  const decimals = Number(precision);
+  const data = book.data;
+  const levels = useMemo(() => (data ? aggregate(data.orders, STEP[precision], data.band, owner) : null), [data, precision, owner]);
+
+  return (
+    <div className={s.root}>
+      <div className={s.top}>
+        <h2 className={s.title}>Order book</h2>
+        <InfoTip label="About the order book">
+          Orders are personal: each trader keeps up to 8 orders in their own book, and a taker fills one book at a
+          time. An order does not reserve collateral, so a fill can fail when the maker no longer has the margin.
+        </InfoTip>
+        <label htmlFor={precisionId} className="visually-hidden">
+          Price precision
+        </label>
+        <span className={s.precision}>
+          <select id={precisionId} className={s.select} value={precision} onChange={(e) => setPrecision(e.target.value as Precision)}>
+            <option value="2">0.01</option>
+            <option value="3">0.001</option>
+            <option value="4">0.0001</option>
+          </select>
+          <ChevronDown className={s.chevron} />
+        </span>
+      </div>
+
+      {data && book.isError && <Delayed>Not updated: {describeFailure(book.error)}</Delayed>}
+      {data && levels ? (
+        data.orders.length === 0 ? (
+          <div className={s.area}>
+            <Empty title="No resting orders" fill>
+              {phase === "PRE_OPENING"
+                ? "Auction orders appear here. The market opens at the price that matches the most quantity."
+                : "Orders that traders rest in their books appear here."}
+            </Empty>
+          </div>
+        ) : (
+          <div className={s.table} role="table" aria-label="Order book" aria-describedby="book-mid">
+            <div className={s.head} role="row">
+              <span role="columnheader">Price (€m)</span>
+              <span role="columnheader">Units</span>
+              <span role="columnheader">Total (USDC)</span>
+            </div>
+            <Side levels={levels.asks} side="ask" decimals={decimals} band={data.band.high} max={maxCumulative(levels.asks, levels.bids)} />
+            <Mid id="book-mid" mark={BigInt(data.markPrice)} bestAsk={levels.bestAsk} bestBid={levels.bestBid} decimals={decimals} />
+            <Side levels={levels.bids} side="bid" decimals={decimals} band={data.band.low} max={maxCumulative(levels.asks, levels.bids)} />
+          </div>
+        )
+      ) : book.isError ? (
+        <div className={s.area}>
+          <Failure title="Order book unavailable" fill>
+            {describeFailure(book.error)}
+          </Failure>
+        </div>
+      ) : (
+        <div className={`${s.area} ${s.loading}`} aria-busy="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <Skeleton key={i} width="100%" height={14} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const maxCumulative = (a: Level[], b: Level[]) => [...a, ...b].reduce((m, l) => (l.cumulative > m ? l.cumulative : m), 0n);
+
+function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "ask" | "bid"; decimals: number; band: string; max: bigint }) {
+  let total = 0n;
+  const rows = levels.map((l) => ({ level: l, total: (total += l.notional) }));
+  const boundary = levels.findIndex((l) => !l.inBand);
+  return (
+    <div className={`${s.side} ${s[side]}`} role="rowgroup" aria-label={side === "ask" ? "Asks, lowest first" : "Bids, highest first"}>
+      {rows.map(({ level: l, total: t }, i) => (
+        <div key={l.price.toString()} className={s.rowWrap}>
+          {i === boundary && (
+            <div className={s.boundary} role="row">
+              <span role="cell">
+                Trade band limit <Num>{price(BigInt(band), 4)}</Num>
+              </span>
+            </div>
+          )}
+          <div className={s.row} role="row" data-out={!l.inBand || undefined}>
+            <span className={s.depth} style={{ width: `${max ? Number((l.cumulative * 1000n) / max) / 10 : 0}%` }} aria-hidden="true" />
+            <span role="cell" className={s.price}>
+              {l.own && <span className={s.own} title="Includes your order" />}
+              <Num>{fixed(l.price, decimals)}</Num>
+              {l.own && <span className="visually-hidden">, includes your order</span>}
+            </span>
+            <span role="cell">
+              <Num>{units(l.qty)}</Num>
+            </span>
+            <span role="cell">
+              <Num>{usdc(t)}</Num>
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigint; bestAsk: bigint | null; bestBid: bigint | null; decimals: number }) {
+  const spread = bestAsk !== null && bestBid !== null ? bestAsk - bestBid : null;
+  return (
+    <div className={s.mid} role="row" id={id}>
+      <span role="cell" className={s.mark}>
+        <Num>{price(mark)}</Num> <span className={s.midLabel}>Mark</span>
+      </span>
+      <span role="cell" className={s.spread}>
+        {spread === null ? null : spread < 0n ? (
+          <>
+            Crossed by <Num>{fixed(-spread, decimals)}</Num>
+          </>
+        ) : (
+          <>
+            Spread <Num>{fixed(spread, decimals)}</Num> (<Num>{percentE6((spread * E6) / mark)}</Num>)
+          </>
+        )}
+      </span>
+    </div>
+  );
+}

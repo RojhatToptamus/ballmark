@@ -1,0 +1,30 @@
+import { useWallet } from "@solana/wallet-adapter-react";
+import { AccountPanel } from "../market/AccountPanel";
+import { ActivityList } from "../market/ActivityList";
+import { ConnectFirst } from "../market/ConnectFirst";
+import s from "./pages.module.css";
+
+export function PortfolioPage() {
+  const { publicKey } = useWallet();
+  return (
+    <div className={s.page}>
+      <header className={s.head}>
+        <h1 className={s.title}>Portfolio</h1>
+        <p className={s.lead}>Your balances and the on-chain history of this wallet in this market.</p>
+      </header>
+      {publicKey ? (
+        <div className={s.columns}>
+          <section className={s.section} aria-labelledby="activity-title">
+            <h2 id="activity-title" className={s.sectionTitle}>
+              Activity
+            </h2>
+            <ActivityList />
+          </section>
+          <AccountPanel />
+        </div>
+      ) : (
+        <ConnectFirst what="your balances and history" />
+      )}
+    </div>
+  );
+}

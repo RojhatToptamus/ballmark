@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+// Blocked actions and failure states. Outages of the market service are simulated by intercepting its requests in
+// the browser; the chain and the guardian keep running.
+
+test("a wallet without SOL is told to get test funds before it creates an account", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  const ticket = page.getByRole("complementary", { name: "Trade" });
+  await expect(ticket.getByRole("button", { name: "Create trading account" })).toBeDisabled();
+  await expect(ticket.getByText(/^Your wallet needs [\d.]+ SOL for rent and fees\. Use the test faucet/)).toBeVisible();
+});
+
+test("when the market service stops answering, the last values stay and say they are delayed", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Trade band limit").first().or(page.getByText("No resting orders"))).toBeVisible();
+  await page.route("**/api/**", (route) => route.abort());
+  await expect(page.getByText(/^Not updated: The market service cannot be reached/)).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(/Market data delayed|Market service unavailable/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("an answer that does not match the contract is not shown", async ({ page }) => {
+  await page.route("**/api/state", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ phase: "OPEN" }) }));
+  await page.goto("/");
+  await expect(page.getByText("Market state unavailable")).toBeVisible();
+  await expect(page.getByText(/sent data this app cannot read/).first()).toBeVisible();
+  await expect(page.getByText("Implied transfer value")).toHaveCount(0);
+});
+
+test("without its configuration the market page says it is unavailable", async ({ page }) => {
+  await page.route("**/api/config", (route) => route.fulfill({ status: 503, body: "" }));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Market unavailable" })).toBeVisible();
+  await expect(page.getByText(/The market service cannot be reached right now/)).toBeVisible();
+});

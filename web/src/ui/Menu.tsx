@@ -1,0 +1,39 @@
+// Dropdown menu (Radix): keyboard navigation, Esc closes, focus returns to the trigger.
+import * as M from "@radix-ui/react-dropdown-menu";
+import type { ComponentProps, ReactNode } from "react";
+import { Check } from "./icons";
+import s from "./Menu.module.css";
+
+export const Menu = M.Root;
+export const MenuTrigger = M.Trigger;
+
+export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" }) {
+  return (
+    <M.Portal>
+      <M.Content align={align} sideOffset={6} collisionPadding={12} className={s.content}>
+        {children}
+      </M.Content>
+    </M.Portal>
+  );
+}
+
+export function MenuItem({ className, ...p }: ComponentProps<typeof M.Item>) {
+  return <M.Item className={[s.item, className].filter(Boolean).join(" ")} {...p} />;
+}
+
+export const MenuRadioGroup = M.RadioGroup;
+
+export function MenuRadioItem({ children, ...p }: ComponentProps<typeof M.RadioItem>) {
+  return (
+    <M.RadioItem className={s.item} {...p}>
+      {children}
+      <M.ItemIndicator className={s.indicator}>
+        <Check />
+      </M.ItemIndicator>
+    </M.RadioItem>
+  );
+}
+
+export const MenuSeparator = () => <M.Separator className={s.separator} />;
+
+export const MenuLabel = ({ children }: { children: ReactNode }) => <M.Label className={s.label}>{children}</M.Label>;

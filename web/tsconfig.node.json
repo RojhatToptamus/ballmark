@@ -1,0 +1,15 @@
+{
+  // Code that runs in Node: the Vite and Vitest configuration and the Playwright browser tests.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": { "@ballmark/sdk/*": ["../src/sdk/*"] }
+  },
+  "include": ["vite.config.ts", "playwright.config.ts", "e2e"]
+}

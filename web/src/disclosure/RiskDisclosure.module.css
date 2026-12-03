@@ -1,0 +1,40 @@
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 68ch;
+  font-size: var(--fs-ui);
+  line-height: 22px;
+}
+
+.text h3 {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+
+.text p,
+.text li {
+  color: var(--text-2);
+}
+
+.text ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-left: var(--sp-4);
+  list-style: disc;
+}
+
+.actions {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-6));
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: var(--sp-6) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6));
+  padding: var(--sp-4) var(--sp-6) var(--sp-6);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
