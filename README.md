@@ -190,6 +190,7 @@ the guardian and the tests use the same builders, so every instruction has one i
 | Accounts | `findTradingAccounts`, `derivedAccounts`, `createTradingAccountIxs`. A wallet's portfolio and order book live at addresses derived from the wallet, so the wallet is the only signer and finds them again on any device |
 | Reads | `readUserSnapshot` (market, portfolio, orders, test USDC and SOL from one call), `marketView`, `portfolioView`, `freeOrderSlot` |
 | Builders | `depositIxs`, `withdrawIxs`, `placeOrderIxs`, `cancelOrderIxs`, `fillIxs` |
+| Limits | The planner models LIMIT orders only. Stop-loss, take-profit, trailing and TWAP orders, and one-cancels-other links, placed by other clients are not in `GET /book` and are not planned, so the shown depth can differ from what fills; the simulation in `previewTake` shows what the chain does |
 | Configuration | `verifyChainConfig(conn, cfg)`: one RPC call that checks the data from `GET /config` against the chain (programs executable, Dex and market owned by the core, market of this Dex and id, mint, decimals and vault of the Dex). Run it once after loading the configuration |
 | Trading | `planTake` (with `slippageBps`, default 10: a fill at the mark may follow the mark by that much against the taker; the plan and the preview report `worstAcceptablePrice`), `planClose` (pass the position with its `rawBasis` and the `MarketView`: after ADL each fill is capped at the core's remaining close cap, so a close never opens the other side), `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
 | Transactions | `simulate`, `sendAndConfirm` (confirmation by polling, no websocket), `TxFailure` with `describeFailure` |
@@ -221,7 +222,10 @@ are in a USDC-like token (the prototype mints its own test token).
 - **Internal oracle.** The core keeps an average of how far opening trades executed from the mark
   (`premiumEwma`, capped at ±3%). The guardian moves the mark by
   `mark × premium × min(dt, D) / D` with `D = 4,800` slots, and the core consumes the same share of the
-  premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee.
+  premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee. The guardian
+  measures `dt` at the start of its tick, but the core consumes the premium for the `dt` at execution, one or a few
+  slots later. So each update moves the mark by slightly less than the share of premium it consumes (about
+  `extra slots / D` of the premium, below 0.1% of it per update with 4 extra slots). This is the implemented behavior.
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
   stored with its hash. Nothing happens until an admin takes it under review (new positions disabled) and then
   approves it. The guardian then moves the mark toward the fee by at most 3% per oracle update while the keeper
@@ -338,6 +342,8 @@ Operational limits of this prototype:
   ADL reductions only for liquidations that this guardian sent and that executed as their simulation before sending
   showed (same raw close, fee and shortfall). For any other liquidation `qty` is the raw basis closed, before the ADL
   index, and the event's sentence says that the size in units is not known.
+- The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
+  per transaction is a follow-up.
 - State is kept in files and SQLite on one host. The admin token is shared, the API has no TLS, and the market's
   oracle key is stored in plain JSON.
 
