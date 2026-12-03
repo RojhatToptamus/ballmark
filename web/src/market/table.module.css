@@ -84,6 +84,15 @@
   white-space: normal;
 }
 
+/* A section heading with an action for the whole table on the same row. */
+.headRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
 /* Actions above a table, for the whole table. */
 .toolbar {
   display: flex;
@@ -146,5 +155,62 @@
 
   .stack tbody tr:hover td {
     background: none;
+  }
+
+  /* Prose: the label above, the text left-aligned below it. */
+  .stack.table td.prose {
+    text-align: left;
+  }
+  .stack td.prose::before {
+    display: block;
+    float: none;
+    margin: 0 0 2px;
+  }
+
+  /* Market events as two-line items: the event and its time, then the sentence; the transaction last. */
+  .events tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--sp-3);
+  }
+  .events.stack.table td:nth-child(1) {
+    grid-area: 1 / 2;
+    color: var(--text-2);
+  }
+  .events.stack.table td:nth-child(2) {
+    grid-area: 1 / 1;
+    text-align: left;
+    font-weight: 500;
+  }
+  .events.stack.table td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .events.stack.table td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .events td:nth-child(-n + 3)::before {
+    content: none;
+  }
+}
+
+/* A list that reads like a published fee table: an ink rule under the header. */
+.broadsheet th {
+  border-bottom: 1px solid var(--text);
+}
+
+/* A row whose link covers the whole row. */
+.linkRow {
+  position: relative;
+}
+
+.linkRow a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+@media (hover: hover) {
+  .linkRow:hover a {
+    text-decoration: underline;
   }
 }

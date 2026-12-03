@@ -89,6 +89,13 @@ export function duration(seconds: number): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** How often something may happen: "once an hour", "once a day", otherwise "once every 30 min". */
+export function oncePer(seconds: number): string {
+  if (seconds === 3_600) return "once an hour";
+  if (seconds === 86_400) return "once a day";
+  return `once every ${duration(seconds)}`;
+}
+
 /** Relative time for the last hour ("12 s ago"), a clock time today, a date before that. */
 export function ago(atMs: number, nowMs: number): string {
   const s = Math.max(0, Math.floor((nowMs - atMs) / 1000));

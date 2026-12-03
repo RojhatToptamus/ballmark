@@ -22,12 +22,30 @@
   color: var(--text-2);
 }
 
+/* The price and the stats share one row on wide screens and wrap below each other on narrow ones. */
+.priceLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-6);
+  margin-top: var(--sp-2);
+}
+
+/* The price, with its label and change on a small line below it. */
 .priceRow {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.priceLine2 {
+  display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   column-gap: var(--sp-3);
-  margin-top: var(--sp-3);
+  font-size: var(--fs-dense);
+  line-height: 20px;
 }
 
 .price {
@@ -43,46 +61,19 @@
   font-weight: 600;
 }
 
+/* The change sits after the label, so the label does not move when it appears. */
 .change {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  align-self: center;
-  height: 28px;
-  border: 0;
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-sm);
-  background: transparent;
-  font-weight: 500;
-  cursor: help;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
 }
 
-.change[data-direction="up"] {
+.change[data-direction="up"] > span:first-child {
   color: var(--long);
 }
 
-.change[data-direction="down"] {
+.change[data-direction="down"] > span:first-child {
   color: var(--short);
-}
-
-.price[data-direction="up"] {
-  animation: flash-up 400ms var(--ease);
-}
-
-.price[data-direction="down"] {
-  animation: flash-down 400ms var(--ease);
-}
-
-@keyframes flash-up {
-  from {
-    background: var(--long-tint);
-  }
-}
-
-@keyframes flash-down {
-  from {
-    background: var(--short-tint);
-  }
 }
 
 .priceLabel {
@@ -92,9 +83,9 @@
 .stats {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--sp-8);
+  column-gap: var(--sp-6);
   row-gap: var(--sp-3);
-  margin-top: var(--sp-4);
+  margin: 0;
 }
 
 .stat {
@@ -162,21 +153,10 @@
   }
   .stats {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: var(--sp-4);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .price[data-direction] {
-    animation: none;
-  }
-}
-
-/* Touch: every target is at least 44 px (DESIGN.md). */
-@media (pointer: coarse) {
-  .change {
-    height: 44px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--sp-3);
+    width: 100%;
+    font-size: var(--fs-dense);
   }
 }
 

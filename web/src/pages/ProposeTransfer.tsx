@@ -7,12 +7,12 @@ import { useNavigate } from "react-router";
 import { parseAmount } from "../lib/amount";
 import { api } from "../lib/api";
 import { describeRefusal } from "../lib/failure";
-import { changePercentE6, eurMillions, price } from "../lib/format";
+import { changePercentE6 } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import { Segmented } from "../ui/Segmented";
 import s from "./ProposeTransfer.module.css";
 
@@ -96,7 +96,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       open={open}
       onOpenChange={onOpenChange}
       title="Propose a transfer"
-      description="A proposal has no effect on the market until an administrator reviews and approves it. The guardian stores the official document with its SHA-256 so that anyone can check it."
+      description="A proposal has no effect on the market until an administrator reviews and approves it. The guardian, the operator's service, stores the official document with its SHA-256 so that anyone can check it."
       initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>
@@ -125,7 +125,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
             {show(problems.fee) ??
               (feeEur !== null ? (
                 <>
-                  Target mark <Num>{price(feeEur)}</Num> ({eurMillions(feeEur)})
+                  Target mark <Eur value={feeEur} />
                   {mark && (
                     <>
                       , <Num>{changePercentE6(((feeEur - BigInt(mark)) * 1_000_000n) / BigInt(mark))}</Num> from the current mark

@@ -7,14 +7,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, ApiFailure } from "../lib/api";
 import { describeFailure } from "../lib/failure";
-import { duration, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
+import { duration, oncePer, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
-import { useTradingAccounts, useUserSnapshot } from "../network/queries";
+import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { Term } from "../ui/Tip";
+import { netDeposits } from "../lib/pnl";
+import { NotDerived, Pnl } from "./derived";
 import { useFunds } from "./Funds";
 import s from "./AccountPanel.module.css";
 
@@ -24,6 +26,7 @@ export function AccountPanel() {
   const accounts = useTradingAccounts(publicKey);
   const snapshot = useUserSnapshot(publicKey);
   const openFunds = useFunds();
+  const net = netDeposits(useWalletHistory(publicKey).data);
 
   if (!publicKey) {
     return (
@@ -70,56 +73,68 @@ export function AccountPanel() {
           {describeFailure(failure)}
         </Failure>
       ) : (
-        <dl className={s.rows}>
-          {pf && (
-            <>
-              <Row label={<Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>} value={<Num>{usdc(pf.equity)}</Num>} unit="USDC" />
-              {pf.position && pf.position.pendingProfit !== 0n && (
+        <>
+          <h3 className={s.subhead}>Trading account</h3>
+          <dl className={s.rows}>
+            {pf && (
+              <>
+                <Row label={<Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>} value={<Num>{usdc(pf.equity)}</Num>} unit="USDC" />
                 <Row
-                  label={<Term definition="Profit credited to your position that moves into your equity once the losing side has settled.">Pending profit</Term>}
-                  value={<Num>{withSign(pf.position.pendingProfit, usdc(pf.position.pendingProfit))}</Num>}
-                  unit="USDC"
+                  label={<Term definition="Equity minus deposits plus withdrawals, from this wallet's indexed history. Shown only when that history reaches back to the account creation. Pending profit counts once it settles into equity.">P&L since deposit (derived)</Term>}
+                  value={net.ok ? <Pnl value={pf.equity - net.value} /> : <NotDerived reason={net.reason} />}
+                  unit={net.ok ? "USDC" : undefined}
                 />
-              )}
-              <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={<Num>{usdc(pf.initialMargin)}</Num>} unit="USDC" />
-              {pf.position && mm && (
-                <>
+                {pf.position && pf.position.pendingProfit !== 0n && (
+                  <Row
+                    label={<Term definition="Profit credited to your position that moves into your equity once the losing side has settled.">Pending profit</Term>}
+                    value={<Num>{withSign(pf.position.pendingProfit, usdc(pf.position.pendingProfit))}</Num>}
+                    unit="USDC"
+                  />
+                )}
+                <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={<Num>{usdc(pf.initialMargin)}</Num>} unit="USDC" />
+                {pf.position && mm && (
                   <Row
                     label={<Term definition={`${mm} of your position's value at the mark. Below it, another trader can take your position over; below half of it, it can be liquidated.`}>Maintenance margin</Term>}
                     value={<Num>{usdc(pf.maintenanceMargin)}</Num>}
                     unit="USDC"
                   />
+                )}
+                {/* Shown only when it differs from the maintenance margin it normally equals. */}
+                {pf.position && pf.lockedMm !== pf.maintenanceMargin && (
                   <Row
                     label={<Term definition="The part of your equity the program has set aside as maintenance margin. It counts in your equity but cannot be withdrawn.">Locked margin</Term>}
                     value={<Num>{usdc(pf.lockedMm)}</Num>}
                     unit="USDC"
                   />
-                </>
-              )}
-              <Row label={<Term definition="Collateral above the initial margin, as of the last settlement. If the mark moved since, slightly less may be available.">Withdrawable</Term>} value={<Num>{usdc(pf.withdrawable, "floor")}</Num>} unit="USDC" />
-            </>
-          )}
-          <Row label={<Term definition="Test USDC in your wallet, not yet deposited. It is a test token with no value.">Wallet test USDC</Term>} value={snap ? <Num>{usdc(snap.usdc, "floor")}</Num> : loading} unit="USDC" />
-          <Row label={<Term definition="Pays network fees and the rent of your trading accounts.">Wallet SOL</Term>} value={snap ? <Num>{sol(snap.lamports)}</Num> : loading} unit="SOL" />
-          <Row
-            label={<Term definition="Holds your collateral and your position in this market. It belongs to your wallet; only you can trade or withdraw from it.">Trading account</Term>}
-            value={
-              accounts.isPending ? (
-                loading
-              ) : address ? (
-                link ? (
-                  <a href={link} target="_blank" rel="noopener noreferrer">
-                    {shortAddress(address)}
-                  </a>
+                )}
+                <Row label={<Term definition="Collateral above the initial margin, as of the last settlement. If the mark moved since, slightly less may be available.">Withdrawable</Term>} value={<Num>{usdc(pf.withdrawable, "floor")}</Num>} unit="USDC" />
+              </>
+            )}
+            <Row
+              label="Address"
+              value={
+                accounts.isPending ? (
+                  loading
+                ) : address ? (
+                  link ? (
+                    <a href={link} target="_blank" rel="noopener noreferrer">
+                      {shortAddress(address)}
+                    </a>
+                  ) : (
+                    shortAddress(address)
+                  )
                 ) : (
-                  shortAddress(address)
+                  <span className={s.muted}>Not created</span>
                 )
-              ) : (
-                <span className={s.muted}>Not created</span>
-              )
-            }
-          />
-        </dl>
+              }
+            />
+          </dl>
+          <h3 className={s.subhead}>Wallet</h3>
+          <dl className={s.rows}>
+            <Row label="Test USDC" value={snap ? <Num>{usdc(snap.usdc, "floor")}</Num> : loading} unit="USDC" />
+            <Row label="SOL" value={snap ? <Num>{sol(snap.lamports)}</Num> : loading} unit="SOL" />
+          </dl>
+        </>
       )}
       <TestFaucet owner={publicKey} />
     </section>
@@ -175,8 +190,7 @@ function TestFaucet({ owner }: { owner: PublicKey }) {
         <p className={s.faucetText}>
           <span className={s.faucetTitle}>Test faucet</span>
           <span className={s.note}>
-            {local ? grantText(BigInt(info.usdc), BigInt(info.solLamports)) : grantText(BigInt(info.usdc), 0n)} per request, once every{" "}
-            {duration(info.cooldownSeconds)}.{" "}
+            {local ? grantText(BigInt(info.usdc), BigInt(info.solLamports)) : grantText(BigInt(info.usdc), 0n)} per request, {oncePer(info.cooldownSeconds)}.{" "}
             {!local && BigInt(info.solLamports) > 0n && `A wallet with almost no SOL also gets ${sol(BigInt(info.solLamports))} SOL for fees, once. `}
             Test funds have no value.
           </span>

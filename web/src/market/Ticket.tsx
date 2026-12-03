@@ -11,8 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useRiskAcknowledgement, useShowDisclosure } from "../disclosure/RiskDisclosure";
 import { useDebounced } from "../hooks/useDebounced";
-import { parseAmount } from "../lib/amount";
-import { inputValue, percentBps, price, sol, units, usdc } from "../lib/format";
+import { parseAmount, readAs } from "../lib/amount";
+import { eurMillions, inputValue, percentBps, sol, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useBook, useLiveMarketState, useTradingAccounts, useUserSnapshot } from "../network/queries";
@@ -45,6 +45,8 @@ interface TicketProps {
   onSideChange: (side: TicketSide) => void;
   /** Inside the mobile sheet: no surface of its own. */
   bare?: boolean;
+  /** Called when a transaction starts, so a sheet around the ticket can close and the toast is announced. */
+  onSubmit?: () => void;
 }
 
 interface Action {
@@ -56,7 +58,7 @@ interface Action {
   note?: string;
 }
 
-export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
+export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketProps) {
   const { connection, chain, config } = useNetwork();
   const { query: state, data: st } = useLiveMarketState();
   const book = useBook();
@@ -109,7 +111,9 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const canPreview = kind === "market" && qty !== null && qty > 0n && !!keys?.portfolio && !!keys.book && !!status && (!status.openBlocked || reducing);
   const previewQty = useDebounced(canPreview ? qty : null, 400);
   const request = (q: bigint): TakeRequest => ({ side: takerSide, qty: q, excludeOwner: publicKey! });
-  const previewKey = ["preview", publicKey?.toBase58(), takerSide, previewQty?.toString() ?? null, ordersKey, mark?.toString() ?? null];
+  // The preview depends on the book, the mark and the account: a deposit, a withdrawal or a fill changes it.
+  const accountKey = snap?.portfolio ? `${snap.portfolio.capital}:${snap.portfolio.lockedMm}:${position?.side ?? "flat"}:${position?.qty ?? 0n}` : null;
+  const previewKey = ["preview", publicKey?.toBase58(), takerSide, previewQty?.toString() ?? null, ordersKey, mark?.toString() ?? null, accountKey];
   const preview = useQuery<TradePreview>({
     queryKey: previewKey,
     queryFn: () => previewTake(connection!, chain!, publicKey!, { portfolio: keys!.portfolio! }, request(previewQty!), orders),
@@ -136,8 +140,12 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     const p = kind === "limit" ? limitPrice : mark;
     if (!p) return null;
     const free = portfolio.equity > portfolio.initialMargin ? portfolio.equity - portfolio.initialMargin : 0n;
+    // Per unit: initial margin and trade fee at the price, the worst spread in the band, and the price-impact fee.
+    // That fee is impactBps × OI × mark × growth of |premium|, and the premium grows by at most the spread's share of
+    // the mark times qty/OI, so per unit it is at most impactFeeBps of the spread.
     const slippage = kind === "market" ? (takerSide === "buy" ? mk.band.high - mark : mark - mk.band.low) : 0n;
-    let q = (free * E6) / ((p * (mk.params.imBps + mk.params.tradeFeeBps)) / 10_000n + slippage);
+    const impact = (slippage * mk.params.impactFeeBps) / 10_000n;
+    let q = (free * E6) / ((p * (mk.params.imBps + mk.params.tradeFeeBps)) / 10_000n + slippage + impact);
     if (kind === "market" && publicKey) {
       const depth = planTake(orders, { side: takerSide, qty: 10n ** 18n, excludeOwner: publicKey }, { markPrice: mark, band: mk.band }).filledQty;
       if (depth < q) q = depth;
@@ -148,6 +156,12 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const setShare = (percent: bigint) => {
     if (maxQty === null || !sizePrice) return;
     const q = (maxQty * percent) / 100n;
+    // Closing all of a position uses its exact close quantity in units, so no dust stays open.
+    if (reducing && percent === 100n) {
+      setUnit("units");
+      setAmount(inputValue(q));
+      return;
+    }
     setAmount(unit === "units" ? inputValue(q) : inputValue((q * sizePrice) / E6, 2));
   };
   const changeUnit = (next: Unit) => {
@@ -165,6 +179,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const createAccount = async () => {
     if (!connection || !chain || !publicKey || busy) return;
     setBusy(true);
+    onSubmit?.();
     try {
       await run({
         title: "Create trading account",
@@ -195,6 +210,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
         return;
       }
       const plan = fresh.plan, portfolioKey = keys.portfolio;
+      onSubmit?.();
       const ok = await run({ title: `${sideWord} ${units(fresh.filledQty, "floor")} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
       if (ok) setAmount("");
     } catch (e) {
@@ -210,9 +226,10 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     const accounts = keys, bookKey = keys.book, orderQty = qty, flags = status.phase === "PRE_OPENING" ? ORDER_FLAG.PRICE_IMPROVE : 0;
     let slot: Slot | null = null;
     setBusy(true);
+    onSubmit?.();
     try {
       const ok = await run({
-        title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
+        title: `Place ${side} order: ${units(orderQty, "floor")} units at ${eurMillions(limitPrice)}`,
         // The slot comes from a fresh read of the book, just before signing (see orderSlots.ts).
         build: async () => {
           const fresh = await readUserSnapshot(connection, chain, publicKey, accounts);
@@ -227,6 +244,14 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
       setBusy(false);
     }
   };
+
+  // A take on the other side of the position closes it first; past its size it opens the other side.
+  const takeLabel = (q: bigint) =>
+    !reducing || !position
+      ? `${sideWord} ${units(q, "floor")} units`
+      : q <= position.closeQty
+        ? `Close ${units(q, "floor")} units of your ${position.side}`
+        : `Close your ${position.side} and go ${side} ${units(q - position.closeQty, "floor")} units`;
 
   const action = ((): Action => {
     const blocked = (reason: string): Action => ({ label: sideWord, variant: side, reason });
@@ -261,16 +286,21 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     if (!p) return blocked("Checking the order book");
     if (p.failure) return blocked(describeTxFailure(p.failure));
     if (p.filledQty === 0n) return blocked("No resting order can fill this now. Resting orders appear in the book.");
-    return { label: `${sideWord} ${units(p.filledQty, "floor")} units`, variant: side, onClick: () => void submitMarket(), reason: null };
+    return { label: takeLabel(p.filledQty), variant: side, onClick: () => void submitMarket(), reason: null };
   })();
 
   const inputError = amountParsed && !amountParsed.ok ? amountParsed.reason : null;
-  const derived =
+  const conversion =
     qty !== null && sizePrice
       ? unit === "usdc"
         ? `${units(qty, "floor")} units at ${kind === "limit" ? "your limit" : "the mark"}`
         : `${usdc((qty * sizePrice) / E6)} USDC at ${kind === "limit" ? "your limit" : "the mark"}`
-      : " ";
+      : null;
+  const flip =
+    reducing && position && qty !== null && qty > position.closeQty
+      ? `This closes your ${position.side} of ${units(position.closeQty, "floor")} units and opens a ${side} of ${units(qty - position.closeQty, "floor")} units`
+      : null;
+  const derived = [readAs(amountParsed), conversion, flip].filter(Boolean).join(". ") || " ";
   const ready = !!portfolio && !needsAccount && !needsDeposit;
 
   return (
@@ -305,6 +335,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
           value={limit}
           onChange={setLimit}
           invalid={limitParsed !== null && !limitParsed.ok}
+          aside={readAs(limitParsed)}
           suffix={<span className={s.suffix}>€m</span>}
         />
       )}
@@ -318,7 +349,17 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
           onChange={setAmount}
           invalid={inputError !== null}
           describedBy={`${ids.derived} ${ids.reason}`}
-          aside={position && <PositionAside side={position.side} qty={position.qty} />}
+          aside={
+            reducing && position ? (
+              <>
+                Closes up to <Num>{units(position.closeQty, "floor")}</Num> units
+              </>
+            ) : maxQty !== null && sizePrice ? (
+              <span title="What Max fills, rounded down">
+                Up to <Num>{unit === "usdc" ? usdc((maxQty * sizePrice) / E6, "floor") : units(maxQty, "floor")}</Num> {unit === "usdc" ? "USDC" : "units"}
+              </span>
+            ) : null
+          }
           suffix={
             <Segmented<Unit>
               size="sm"
@@ -355,6 +396,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
           side={side}
           band={mk.band}
           preOpening={status.phase === "PRE_OPENING"}
+          reduces={reducing && position !== null && qty <= position.closeQty}
           tradeFeeBps={mk.params.tradeFeeBps}
           bestOpposite={bestOpposite(book.data?.orders, side, publicKey?.toBase58())}
         />
@@ -373,14 +415,6 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   );
 }
 
-function PositionAside({ side, qty }: { side: "long" | "short"; qty: bigint }) {
-  return (
-    <>
-      Position: {side} <Num>{units(qty, "floor")}</Num> units
-    </>
-  );
-}
-
 /** Best price on the other side among other traders' orders: a limit beyond it crosses resting orders. */
 function bestOpposite(orders: { side: "bid" | "ask"; price: string; owner: string }[] | undefined, side: TicketSide, owner: string | undefined): bigint | null {
   const want = side === "long" ? "ask" : "bid";
@@ -393,8 +427,8 @@ function bestOpposite(orders: { side: "bid" | "ask"; price: string; owner: strin
   return best;
 }
 
-function LimitNotes(props: { qty: bigint; limitPrice: bigint; side: TicketSide; band: { low: bigint; high: bigint }; preOpening: boolean; tradeFeeBps: bigint; bestOpposite: bigint | null }) {
-  const { qty, limitPrice, side, band, preOpening, tradeFeeBps, bestOpposite: best } = props;
+function LimitNotes(props: { qty: bigint; limitPrice: bigint; side: TicketSide; band: { low: bigint; high: bigint }; preOpening: boolean; reduces: boolean; tradeFeeBps: bigint; bestOpposite: bigint | null }) {
+  const { qty, limitPrice, side, band, preOpening, reduces, tradeFeeBps, bestOpposite: best } = props;
   const value = (qty * limitPrice) / E6;
   const fee = (value * tradeFeeBps + 9_999n) / 10_000n;
   const outside = limitPrice < band.low || limitPrice > band.high;
@@ -405,15 +439,21 @@ function LimitNotes(props: { qty: bigint; limitPrice: bigint; side: TicketSide; 
         <Row label="Order value">
           <Num>{usdc(value)}</Num> USDC
         </Row>
-        <Row
-          label={
-            <Term definition={`When the order fills, a new position needs 100% of its value as initial margin plus the ${percentBps(Number(tradeFeeBps))} trade fee. Orders do not reserve collateral.`}>
-              Margin when it fills
-            </Term>
-          }
-        >
-          <Num>{usdc(value + fee)}</Num> USDC
-        </Row>
+        {reduces ? (
+          <Row label={<Term definition="A fill on the other side of your position reduces it. Reducing needs no margin and pays no trade fee.">Margin when it fills</Term>}>
+            None, it reduces your position
+          </Row>
+        ) : (
+          <Row
+            label={
+              <Term definition={`When the order fills, a new position needs 100% of its value as initial margin plus the ${percentBps(Number(tradeFeeBps))} trade fee. Orders do not reserve collateral.`}>
+                Margin when it fills
+              </Term>
+            }
+          >
+            <Num>{usdc(value + fee)}</Num> USDC
+          </Row>
+        )}
       </dl>
       {preOpening && <p className={s.hint}>Your order rests in your book. It fills at the opening price if that price is at least as good as your limit.</p>}
       {!preOpening && outside && <p className={s.hint}>This price is outside the trade band. The order rests until the mark comes within reach.</p>}

@@ -93,25 +93,45 @@ export class TestWalletAdapter extends BaseSignerWalletAdapter<"Test wallet"> {
     return tx;
   }
 
-  /** Deletes the stored key; the next connect creates a new one. Funds held by the old key stay with it. */
-  forgetKey(): void {
-    if (this.keypair) throw new Error("Disconnect the test wallet before deleting its key.");
+  /**
+   * Replaces the key with a new one and stays connected with it. The old key is deleted from this browser; funds held
+   * by it stay with it. The wallet provider takes the new address from the "connect" event.
+   */
+  renewKey(): void {
     try {
       localStorage.removeItem(this.storageKey);
     } catch {
       // Storage unavailable: nothing was stored.
     }
+    this.keypair = this.create();
+    this.emit("connect", this.keypair.publicKey);
   }
 
+  /** Set when a stored key could not be read: it was kept under `${storageKey}.unreadable`, not overwritten. */
+  keptUnreadable = false;
+
   private load(): Keypair | null {
+    let raw: string | null;
     try {
-      const raw = localStorage.getItem(this.storageKey);
-      if (!raw) return null;
-      const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
-      return bytes.length === 64 ? Keypair.fromSecretKey(bytes) : null;
+      raw = localStorage.getItem(this.storageKey);
     } catch {
       return null;
     }
+    if (!raw) return null;
+    try {
+      const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+      if (bytes.length === 64) return Keypair.fromSecretKey(bytes);
+    } catch {
+      // Not base64: handled below.
+    }
+    // An unreadable key may still hold funds for someone who can repair it: keep it aside instead of overwriting it.
+    try {
+      if (localStorage.getItem(`${this.storageKey}.unreadable`) === null) localStorage.setItem(`${this.storageKey}.unreadable`, raw);
+      this.keptUnreadable = true;
+    } catch {
+      // Storage unavailable.
+    }
+    return null;
   }
 
   private create(): Keypair {

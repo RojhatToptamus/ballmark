@@ -55,4 +55,11 @@ describe("aggregate", () => {
     // Before the opening the auction shows the limits.
     expect(aggregate(live, 1_000n, band, null, null).bestAsk).toBe(4_950_000n);
   });
+  it("puts levels outside the band after the tradable ones and leaves them out of the best prices", () => {
+    // After a large move: a plain ask far below the band cannot be taken.
+    const live = [order("ask", "4000000", "20000000"), order("ask", "5010000", "1000000"), order("bid", "4990000", "1000000")];
+    const b = aggregate(live, 100n, band, null, 5_000_000n);
+    expect(b.asks.map((l) => [l.price, l.inBand])).toEqual([[5_010_000n, true], [4_000_000n, false]]);
+    expect([b.bestBid, b.bestAsk]).toEqual([4_990_000n, 5_010_000n]);
+  });
 });

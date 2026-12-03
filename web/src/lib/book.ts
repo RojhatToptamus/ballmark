@@ -52,7 +52,11 @@ function levels(orders: BookOrder[], side: "bid" | "ask", step: bigint, band: Pr
     level.inBand &&= raw >= low && raw <= high;
     map.set(price, level);
   }
-  const sorted = [...map.values()].sort((a, b) => (side === "ask" ? (a.price < b.price ? -1 : 1) : a.price > b.price ? -1 : 1));
+  // Levels that can trade now come first, from the middle out; levels outside the band follow, whichever side of
+  // the band they are on (an old ask below the band cannot be taken either).
+  const sorted = [...map.values()].sort((a, b) =>
+    a.inBand !== b.inBand ? (a.inBand ? -1 : 1) : side === "ask" ? (a.price < b.price ? -1 : 1) : a.price > b.price ? -1 : 1,
+  );
   let running = 0n;
   for (const l of sorted) l.cumulative = running += l.qty;
   return sorted;
@@ -62,7 +66,10 @@ function levels(orders: BookOrder[], side: "bid" | "ask", step: bigint, band: Pr
 export function aggregate(orders: BookOrder[], step: bigint, band: PriceBand, owner: string | null, mark: bigint | null): Book {
   const asks = levels(orders, "ask", step, band, owner, mark);
   const bids = levels(orders, "bid", step, band, owner, mark);
-  const prices = (side: "bid" | "ask") => orders.filter((o) => o.side === side).map((o) => displayPrice(o, mark));
+  // Best prices and the spread count only orders inside the band: the others cannot be taken now.
+  const low = BigInt(band.low), high = BigInt(band.high);
+  const prices = (side: "bid" | "ask") =>
+    orders.filter((o) => o.side === side).map((o) => displayPrice(o, mark)).filter((p) => mark === null || (p >= low && p <= high));
   const bestAsk = prices("ask").reduce<bigint | null>((m, p) => (m === null || p < m ? p : m), null);
   const bestBid = prices("bid").reduce<bigint | null>((m, p) => (m === null || p > m ? p : m), null);
   return { asks, bids, bestAsk, bestBid };

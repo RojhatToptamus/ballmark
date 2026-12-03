@@ -5,11 +5,11 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
-import { ago, DASH, fullTime, price, shortAddress, units, usdc } from "../lib/format";
+import { ago, DASH, fullTime, shortAddress, units, usdc } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useActivity } from "../network/queries";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { InfoTip } from "../ui/Tip";
 import { ConnectFirst } from "./ConnectFirst";
@@ -57,13 +57,13 @@ function activityDetail(a: Activity): ReactNode {
     case "withdraw":
       return <><Num>{usdc(BigInt(a.amount))}</Num> USDC</>;
     case "order_placed":
-      return <>{a.side === "bid" ? "Buy" : "Sell"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Num>{price(BigInt(a.price), 4)}</Num></>;
+      return <>{a.side === "bid" ? "Buy" : "Sell"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Eur value={BigInt(a.price)} /></>;
     case "order_cancelled":
       return a.index === null ? "All orders" : `Slot ${a.index + 1} of 8`;
     case "trade":
       return (
         <>
-          {a.side === "buy" ? "Bought" : "Sold"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Num>{price(BigInt(a.price), 4)}</Num>
+          {a.side === "buy" ? "Bought" : "Sold"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Eur value={BigInt(a.price)} />
           {a.role === "maker" ? " (your order)" : ""}
           <span className={t.sub}>
             <Fees fees={a.fees} />
@@ -71,11 +71,11 @@ function activityDetail(a: Activity): ReactNode {
         </>
       );
     case "liquidation":
-      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Num>{price(BigInt(a.markPrice), 4)}</Num>, fee <Num>{usdc(BigInt(a.fee))}</Num> USDC</>;
+      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Eur value={BigInt(a.markPrice)} />, fee <Num>{usdc(BigInt(a.fee))}</Num> USDC</>;
     case "adl":
       return <>{a.side === "long" ? "Long" : "Short"} reduced from <Num>{units(BigInt(a.qtyBefore), "floor")}</Num> to <Num>{units(BigInt(a.qtyAfter), "floor")}</Num> units</>;
     case "force_close":
-      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Num>{price(BigInt(a.markPrice), 4)}</Num></>;
+      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Eur value={BigInt(a.markPrice)} /></>;
   }
 }
 
@@ -132,7 +132,9 @@ export function ActivityList() {
                     )}
                   </td>
                   <td role="cell" data-label="Event">{activityLabel[a.type]}</td>
-                  <td role="cell" data-label="Details">{activityDetail(a)}</td>
+                  <td role="cell" data-label="Details" className={t.prose}>
+                    {activityDetail(a)}
+                  </td>
                   <td role="cell" data-label="Transaction" className={t.num}>
                     {a.signature ? (
                       link ? (

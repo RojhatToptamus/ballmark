@@ -34,6 +34,11 @@ WEB_PORT=5174
 A build that is served without the dev server's proxy calls the guardian directly. If you need that, set
 `VITE_API_URL` to the guardian's public address when you build. The guardian answers cross-origin requests.
 
+A production build refuses a `VITE_API_URL` that is not https, except for localhost. For a build that serves a
+public network, you can also pin the programs it accepts: set `VITE_PROGRAM_PERCOLATOR` and
+`VITE_PROGRAM_LIMIT_MATCHER` to the deployed program IDs. The app then refuses a configuration that names other
+programs and signs nothing.
+
 ## Run the app
 
 From the repository root:

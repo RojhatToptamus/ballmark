@@ -47,6 +47,14 @@
   user-select: all;
 }
 
+.warn {
+  max-width: 280px;
+  padding: 0 var(--sp-3) var(--sp-2);
+  color: var(--caution-strong);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;

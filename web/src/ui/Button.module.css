@@ -93,8 +93,11 @@
   transform: translateY(0.5px);
 }
 
-.button:disabled {
-  opacity: 0.45;
+/* Disabled: neutral in every variant, so a disabled Long or Short does not read as an available side. */
+.button:disabled:not(.loading) {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--text-3);
 }
 
 .loading:disabled {

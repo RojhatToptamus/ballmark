@@ -1,19 +1,17 @@
 // Price and market state, top left: player, state badge, the mark as an implied transfer value, and the
-// numbers that explain it. Every value comes from GET /state and the market's on-chain parameters.
+// numbers that explain it. Every value comes from GET /state, indexed history and the market's on-chain parameters.
+import { ORDER_FLAG } from "@ballmark/sdk";
 import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
-import { useEffect, useRef, useState } from "react";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
-import { ago, changePercentE6, DASH, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
+import { ago, changePercentE6, DASH, eurMillions, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { ORDER_FLAG } from "@ballmark/sdk";
-import { useAuction, useBlockTime, useBook, useLiveMarketState } from "../network/queries";
+import { useAuction, useBlockTime, useBook, useLiveMarketState, useMarkHistory } from "../network/queries";
 import { StateBadge } from "../ui/Badge";
-import { ArrowDown, ArrowUp } from "../ui/icons";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import { Failure, Skeleton } from "../ui/states";
-import { Term, Tip } from "../ui/Tip";
+import { Term } from "../ui/Tip";
 import { FixingBanner } from "./FixingBanner";
 import s from "./MarketHeader.module.css";
 
@@ -28,15 +26,15 @@ export function MarketHeader() {
     <div className={s.header}>
       <div className={s.identity}>
         <h1 className={s.name}>{c ? c.market.player.name : <Skeleton width={200} height={24} />}</h1>
+        {meta && <span className={s.meta}>{meta}</span>}
         {status && <StateBadge tone={status.tone}>{status.label}</StateBadge>}
       </div>
-      {meta && <p className={s.meta}>{meta}</p>}
 
       {st && c ? (
-        <>
-          {st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} oracleSlot={st.lastOracleSlot} />}
+        <div className={s.priceLine}>
+          {st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} />}
           <Stats state={st} config={c} />
-        </>
+        </div>
       ) : state.isError ? (
         <Failure title="Market state unavailable" compact>
           {describeFailure(state.error)}
@@ -71,54 +69,49 @@ export function MarketHeader() {
   );
 }
 
-interface MarkChange {
-  /** The mark this page saw before the latest change, and the oracle slot it was set in. */
-  from: bigint;
-  fromSlot: number;
-}
-
 /**
- * The latest change of the mark that this page observed. Null until the page has seen two different marks: a
- * reference it did not see is unknown, so no direction is shown.
+ * The change of the mark against a reference every viewer shares, read from indexed history: the point 24 hours
+ * ago when the history covers a day, otherwise the first indexed point, named by its local time. Null without at
+ * least one earlier point.
  */
-function useMarkChange(mark: bigint, oracleSlot: number): MarkChange | null {
-  const last = useRef<{ mark: bigint; slot: number } | null>(null);
-  const [change, setChange] = useState<MarkChange | null>(null);
-  useEffect(() => {
-    const prev = last.current;
-    if (prev && prev.mark !== mark) setChange({ from: prev.mark, fromSlot: prev.slot });
-    last.current = { mark, slot: oracleSlot };
-  }, [mark, oracleSlot]);
-  return change;
+function useMarkChange(mark: bigint): { ratio: bigint; label: string; reference: bigint } | null {
+  const points = useMarkHistory().data?.points;
+  const now = useNow(60_000);
+  if (!points?.length) return null;
+  const dayAgo = Math.floor(now / 1000) - 86_400;
+  const first = points.find((p) => p.blockTime !== null);
+  if (!first || first.blockTime === null) return null;
+  let ref = first, label: string;
+  if (first.blockTime <= dayAgo) {
+    ref = points.filter((p) => p.blockTime !== null && p.blockTime <= dayAgo).at(-1)!;
+    label = "24h";
+  } else {
+    const sameDay = new Date(first.blockTime * 1000).toDateString() === new Date(now).toDateString();
+    label = `since ${new Intl.DateTimeFormat("en-GB", sameDay ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(first.blockTime * 1000)}`;
+  }
+  const reference = BigInt(ref.price);
+  return reference > 0n ? { ratio: ((mark - reference) * 1_000_000n) / reference, label, reference } : null;
 }
 
-/** The mark as "€5.00m". A change flashes the side tint for 400 ms; the arrow and percentage name their reference. */
-function Headline({ mark, oracleSlot }: { mark: bigint; oracleSlot: number }) {
-  const change = useMarkChange(mark, oracleSlot);
-  const delta = change ? mark - change.from : 0n;
-  const direction = delta > 0n ? "up" : delta < 0n ? "down" : null;
-  const ratio = change && change.from > 0n ? (delta * 1_000_000n) / change.from : null;
-  // A move smaller than one millionth of the mark still has a direction; say how small it is.
-  const pct = ratio === null ? null : ratio === 0n ? `${delta > 0n ? "+" : MINUS}<0.0001%` : changePercentE6(ratio);
-  const reference = change ? `${direction === "up" ? "Up" : "Down"} from ${price(change.from)}, the mark this page showed before the last change (set at slot ${integer(change.fromSlot)}).` : "";
-
+function Headline({ mark }: { mark: bigint }) {
+  const change = useMarkChange(mark);
+  const direction = change ? (change.ratio > 0n ? "up" : change.ratio < 0n ? "down" : null) : null;
   return (
     <div className={s.priceRow}>
-      <span className={s.price} data-direction={direction ?? undefined} key={change ? `${change.fromSlot}:${mark}` : "initial"} title={price(mark)}>
+      <span className={s.price} title={`${price(mark)} (€m)`}>
         <Num>{eurMillions(mark)}</Num>
       </span>
-      {direction && pct && (
-        <Tip content={reference}>
-          <button type="button" className={s.change} data-direction={direction} aria-label={`${pct}. ${reference}`}>
-            {direction === "up" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
-            <Num>{pct}</Num>
-          </button>
-        </Tip>
-      )}
-      <span className={s.priceLabel}>
-        <Term definition={`The mark as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`}>
-          Implied transfer value
-        </Term>
+      <span className={s.priceLine2}>
+        <span className={s.priceLabel}>
+          <Term definition={`The mark as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`}>
+            Implied transfer value
+          </Term>
+        </span>
+        {change && (
+          <span className={s.change} data-direction={direction ?? undefined} title={`Against ${price(change.reference)} (€m), from the indexed oracle updates.`}>
+            <Num>{changePercentE6(change.ratio)}</Num> {change.label}
+          </span>
+        )}
       </span>
     </div>
   );
@@ -148,7 +141,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
               <Term definition={`Trades in this app execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
             </dt>
             <dd>
-              <Num>{`${price(BigInt(st.band.low), 4)}\u2013${price(BigInt(st.band.high), 4)}`}</Num>
+              <Eur value={BigInt(st.band.low)} />–<Eur value={BigInt(st.band.high)} />
             </dd>
           </div>
         </>
@@ -163,7 +156,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
       </div>
       <div className={s.stat}>
         <dt>
-          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The guardian turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
+          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The guardian, the operator's service that runs the oracle, turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
             Cap
           </Term>
         </dt>
@@ -223,10 +216,12 @@ function OpeningHeadline() {
       <span className={s.price} title={indicative ? price(BigInt(indicative)) : undefined}>
         <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>
       </span>
-      <span className={s.priceLabel}>
-        <Term definition="The price at which the opening auction matches the most quantity now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
-          Indicative opening price
-        </Term>
+      <span className={s.priceLine2}>
+        <span className={s.priceLabel}>
+          <Term definition="The price at which the opening auction matches the most quantity now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
+            Indicative opening price
+          </Term>
+        </span>
       </span>
     </div>
   );
@@ -264,7 +259,7 @@ function OpeningNote({ mark }: { mark: string }) {
   if (qty === 0n) return null;
   return (
     <p className={s.auction}>
-      The market opened at <Num>{price(m, 4)}</Num>. Auction orders do not fill by themselves: resting orders for{" "}
+      The market opened at <Eur value={m} />. Auction orders do not fill by themselves: resting orders for{" "}
       <Num>{units(qty, "floor")}</Num> units fill at this price now, and a market order takes them.
     </p>
   );

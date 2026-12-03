@@ -1,17 +1,24 @@
+/* The list reaches 8 px past its column on both sides, so the tabs' focus rings are not clipped; the rule under
+   it stays within the column. */
 .list {
   display: flex;
   gap: var(--sp-5);
-  border-bottom: 1px solid var(--line);
+  margin: 0 calc(-1 * var(--sp-2));
+  padding: 0 var(--sp-2);
+  background: linear-gradient(var(--line), var(--line)) var(--sp-2) 100% / calc(100% - 2 * var(--sp-2)) 1px no-repeat;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
+/* The padding gives the focus ring room around the label; the negative margin keeps the labels aligned. */
 .tab {
   position: relative;
   flex: none;
   height: 40px;
+  margin: 0 calc(-1 * var(--sp-2));
   border: 0;
-  padding: 0;
+  border-radius: 6px;
+  padding: 0 var(--sp-2);
   background: transparent;
   color: var(--text-2);
   font-weight: 500;
@@ -22,9 +29,9 @@
 .tab::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
+  left: var(--sp-2);
+  right: var(--sp-2);
+  bottom: 0;
   height: 2px;
   background: var(--text);
   transform: scaleX(0);

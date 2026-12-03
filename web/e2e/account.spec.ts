@@ -19,7 +19,7 @@ test("a new wallet's balances match the guardian's reading of its portfolio", as
   await expect(accountValue(page, "Equity")).toHaveText(`${usdc(BigInt(pf.equity))} USDC`);
   await expect(accountValue(page, "Initial margin")).toHaveText(`${usdc(BigInt(pf.initialMargin))} USDC`);
   await expect(accountValue(page, "Withdrawable")).toHaveText(`${usdc(BigInt(pf.withdrawable), "floor")} USDC`);
-  await expect(accountValue(page, "Trading account")).toHaveText(shortAddress(accounts.portfolio!));
+  await expect(accountValue(page, "Address")).toHaveText(shortAddress(accounts.portfolio!));
 });
 
 test("after a reload and in a second browser, the same wallet shows the same state", async ({ browser, request }) => {
@@ -31,7 +31,7 @@ test("after a reload and in a second browser, the same wallet shows the same sta
   await onboard(page, "500");
   await limitOrder(page, "Long", low + (mark - low) / 2n, "5", true);
 
-  const rows = ["Equity", "Initial margin", "Withdrawable", "Wallet test USDC", "Wallet SOL", "Trading account"];
+  const rows = ["Equity", "Initial margin", "Withdrawable", "Test USDC", "SOL", "Address"];
   const read = async (p: typeof page) => {
     await p.getByRole("tab", { name: /^Orders/ }).click();
     await expect(ordersTable(p).locator("tbody tr")).toHaveCount(1, { timeout: 30_000 });

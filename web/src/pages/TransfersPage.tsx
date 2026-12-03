@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { describeFailure } from "../lib/failure";
-import { absolute, eurMillions, fullTime } from "../lib/format";
+import { ago, fixed, fullTime } from "../lib/format";
 import { useFixings } from "../network/queries";
 import { useNow } from "../hooks/useNow";
 import { Button } from "../ui/Button";
@@ -39,10 +39,10 @@ export function TransfersPage() {
           <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision taken on them.</Empty>
         ) : (
           <div className={`${t.scroll} ${s.list}`}>
-            <table role="table" className={`${t.table} ${t.stack}`}>
+            <table role="table" className={`${t.table} ${t.stack} ${t.broadsheet}`}>
               <thead role="rowgroup">
                 <tr role="row">
-                  <th role="columnheader" scope="col">Proposed</th>
+                  <th role="columnheader" scope="col">Date</th>
                   <th role="columnheader" scope="col">Player</th>
                   <th role="columnheader" scope="col" className={t.num}>Fee</th>
                   <th role="columnheader" scope="col">Source</th>
@@ -50,25 +50,29 @@ export function TransfersPage() {
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {claims.map((c) => (
-                  <tr role="row" key={c.id}>
-                    <td role="cell" data-label="Proposed">
-                      <time dateTime={c.proposedAt} title={fullTime(Date.parse(c.proposedAt))}>
-                        {absolute(Date.parse(c.proposedAt), now)}
-                      </time>
-                    </td>
-                    <td role="cell" data-label="Player">
-                      <Link to={`/transfers/${encodeURIComponent(c.id)}`}>{c.player}</Link>
-                    </td>
-                    <td role="cell" data-label="Fee" className={t.num}>
-                      <Num>{eurMillions(BigInt(c.feeEur))}</Num>
-                    </td>
-                    <td role="cell" data-label="Source">{c.source}</td>
-                    <td role="cell" data-label="Status">
-                      <ClaimStatusText status={c.status} />
-                    </td>
-                  </tr>
-                ))}
+                {claims.map((c) => {
+                  const at = Date.parse(c.proposedAt);
+                  return (
+                    <tr role="row" key={c.id} className={t.linkRow}>
+                      <td role="cell" data-label="Date">
+                        <time dateTime={c.proposedAt} title={ago(at, now)}>
+                          {fullTime(at)}
+                        </time>
+                      </td>
+                      <td role="cell" data-label="Player">
+                        {/* The link covers the whole row. */}
+                        <Link to={`/transfers/${encodeURIComponent(c.id)}`}>{c.player}</Link>
+                      </td>
+                      <td role="cell" data-label="Fee" className={t.num}>
+                        <Num>{`€${fixed(BigInt(c.feeEur) * 1_000_000n, 0)}`}</Num>
+                      </td>
+                      <td role="cell" data-label="Source">{c.source}</td>
+                      <td role="cell" data-label="Status">
+                        <ClaimStatusText status={c.status} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

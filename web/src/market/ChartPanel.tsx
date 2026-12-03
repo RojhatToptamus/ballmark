@@ -121,7 +121,8 @@ export function ChartPanel() {
           </Empty>
         )}
       </div>
-      {history.data && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
+      {history.data && history.isError && <Delayed>Not updated: {describeFailure(history.error)}</Delayed>}
+      {history.data && !history.isError && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
     </div>
   );
 }

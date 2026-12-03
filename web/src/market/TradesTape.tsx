@@ -4,7 +4,7 @@ import { describeFailure } from "../lib/failure";
 import { ago, fullTime, price, units } from "../lib/format";
 import { useTrades } from "../network/queries";
 import { Num } from "../ui/Num";
-import { Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { usePrecision } from "./precision";
 import t from "./table.module.css";
 
@@ -16,6 +16,7 @@ export function TradesTape() {
   if (trades.data.items.length === 0) return <Empty title="No trades yet">Fills appear here as soon as a taker trades against a resting order.</Empty>;
   return (
     <div className={t.scroll}>
+      {trades.isError && <Delayed>Not updated: {describeFailure(trades.error)}</Delayed>}
       <table className={t.table}>
         <thead>
           <tr>

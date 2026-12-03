@@ -5,10 +5,16 @@ import type {
   FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarkHistory, MarkPoint, OracleUpdateKind,
   Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
-import { array, base58, bool, DecodeError, type Decoder, i64, int, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
+import { array, base58, bool, DecodeError, type Decoder, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
 /** Base URL of the guardian API. The dev server forwards /api to the guardian (see vite.config.ts). */
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
+
+/** A production build talks to a market service on another host only over https. */
+export const apiAddressProblem: string | null =
+  import.meta.env.PROD && /^http:\/\//i.test(BASE) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(BASE)
+    ? "This build is set to reach the market service without https, so it does not connect."
+    : null;
 
 export type ApiFailureKind = "unreachable" | "http" | "invalid";
 
@@ -30,12 +36,18 @@ export class ApiFailure extends Error {
 
 interface RequestInit { signal?: AbortSignal; body?: unknown; adminToken?: string }
 
+/** Reads must answer within 10 s. Writes get 60 s: a proposal makes the guardian download the document. */
+const READ_TIMEOUT_MS = 10_000;
+const WRITE_TIMEOUT_MS = 60_000;
+
 async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = {}): Promise<T> {
   let res: Response;
+  // A guardian that does not answer within the limit counts as unreachable; the caller's own abort is passed on.
+  const limit = AbortSignal.timeout(init.body === undefined ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   try {
     res = await fetch(BASE + path, {
       method: init.body === undefined ? "GET" : "POST",
-      signal: init.signal,
+      signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
       headers: {
         accept: "application/json",
         ...(init.body === undefined ? {} : { "content-type": "application/json" }),
@@ -84,7 +96,7 @@ const health = object<Health>({
   ok: bool,
   cluster,
   slot: int,
-  guardian: object<Health["guardian"]>({ lastTickAt: nullable(str), lastTickSlot: nullable(int), lastError: nullable(str) }),
+  guardian: object<Health["guardian"]>({ lastTickAt: nullable(isoDate), lastTickSlot: nullable(int), lastError: nullable(str) }),
   indexer: object<Health["indexer"]>({ lastSlot: nullable(int), lagSlots: nullable(int), lastError: nullable(str) }),
 });
 
@@ -128,10 +140,10 @@ const faucetResult = object<FaucetResult>({
 
 type Claim = TransferClaimView;
 const claim = object<Claim>({
-  id: str, player: str, feeEur: u64, source: str, proposer: str, proposedAt: str,
-  document: object<Claim["document"]>({ url: nullable(str), sha256: str, bytes: int, contentType: str, fetchedAt: str }),
+  id: str, player: str, feeEur: u64, source: str, proposer: str, proposedAt: isoDate,
+  document: object<Claim["document"]>({ url: nullable(str), sha256: str, bytes: int, contentType: str, fetchedAt: isoDate }),
   status: claimStatus,
-  history: array(object<Claim["history"][number]>({ at: str, status: claimStatus, by: str, note: optional(str) })),
+  history: array(object<Claim["history"][number]>({ at: isoDate, status: claimStatus, by: str, note: optional(str) })),
   execution: nullable(object<NonNullable<Claim["execution"]>>({ fromMark: nullable(u64), startedSlot: nullable(int), finishedSlot: nullable(int), steps: nullable(int) })),
 });
 
@@ -169,7 +181,7 @@ const activity = tagged<Activity>({
 });
 
 type EventVariant<K extends MarketEvent["type"]> = Extract<MarketEvent, { type: K }>;
-const eventBase = { id: str, at: str, slot: int, signature: nullable(base58), message: str };
+const eventBase = { id: str, at: isoDate, slot: int, signature: nullable(base58), message: str };
 const marketEvent = tagged<MarketEvent>({
   market_opened: object<EventVariant<"market_opened">>({ ...eventBase, type: literal({ market_opened: true }), price: u64, matchedQty: u64 }),
   oi_cap_changed: object<EventVariant<"oi_cap_changed">>({ ...eventBase, type: literal({ oi_cap_changed: true }), maxOi: u64 }),
@@ -195,7 +207,9 @@ export const api = {
   config: (signal?: AbortSignal) => request("/config", config, { signal }),
   state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
   book: (signal?: AbortSignal) => request("/book", book, { signal }),
-  markHistory: (limit: number, signal?: AbortSignal) => request(`/history/mark?limit=${limit}`, markHistory, { signal }),
+  /** The latest `limit` points, or with `since` the first `limit` points after that slot; oldest first. */
+  markHistory: (q: { limit: number; since?: number }, signal?: AbortSignal) =>
+    request(`/history/mark?limit=${q.limit}${q.since === undefined ? "" : `&since=${q.since}`}`, markHistory, { signal }),
   trades: (limit: number, before?: string, signal?: AbortSignal) => request(`/history/trades?${pageQuery(limit, before)}`, page(trade), { signal }),
   activity: (owner: string, limit: number, before?: string, signal?: AbortSignal) =>
     request(`/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`, page(activity), { signal }),

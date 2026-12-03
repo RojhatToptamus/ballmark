@@ -1,11 +1,13 @@
-import { Link, NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { DisclosureLink } from "../disclosure/RiskDisclosure";
+import { apiAddressProblem } from "../lib/api";
 import { integer } from "../lib/format";
 import { networkLabel } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useHealth, useMarketState } from "../network/queries";
 import { ClusterBadge } from "../ui/Badge";
 import { Num } from "../ui/Num";
+import { RegionBoundary } from "../ui/RegionBoundary";
 import { Tip } from "../ui/Tip";
 import { Wordmark } from "../ui/Wordmark";
 import { WalletButton } from "../wallet/WalletButton";
@@ -16,7 +18,8 @@ import s from "./AppShell.module.css";
 const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink);
 
 export function AppShell() {
-  const { network, config, rpcError } = useNetwork();
+  const { network, config, rpcError, mismatch } = useNetwork();
+  const { pathname } = useLocation();
   return (
     <div className={s.shell}>
       <a href="#content" className={s.skip}>
@@ -48,12 +51,19 @@ export function AppShell() {
       <main id="content" className={s.main} tabIndex={-1}>
         {network?.kind === "mainnet" ? (
           <MainnetRefusal />
+        ) : apiAddressProblem || mismatch ? (
+          <div className={s.refusal}>
+            <h1>This deployment is refused</h1>
+            <p>{apiAddressProblem ?? mismatch}</p>
+          </div>
         ) : config.data && network === null ? (
           // The pages and signing wait until the RPC endpoint's genesis hash identifies the network. Without the
           // configuration there is no endpoint and nothing can be signed; the pages show their own unavailable state.
           <NetworkCheck failed={rpcError !== null} />
         ) : (
-          <Outlet />
+          <RegionBoundary key={pathname} name="This page">
+            <Outlet />
+          </RegionBoundary>
         )}
       </main>
       <StatusBar />

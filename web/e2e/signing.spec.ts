@@ -32,15 +32,17 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
 
   const create = ticketOf(page).getByRole("button", { name: "Create trading account" });
   await create.click();
-  const prompt = page.getByRole("dialog", { name: "Approve this transaction?" });
+  // The prompt leads with the action it decoded from the transaction.
+  const prompt = page.getByRole("dialog", { name: "Create your trading account" });
   await expect(prompt).toBeVisible({ timeout: 30_000 });
+  await expect(prompt).toContainText(/Rent[\d.]+ SOL from this wallet/);
   await expect(prompt).toContainText("Fee payerThis wallet");
   await expect(prompt).toContainText(/Network fee[\d.]+ SOL/);
   await expect(prompt).toContainText("Ballmark core");
   await expect(prompt.getByRole("button", { name: "Decline" })).toBeFocused();
   await prompt.getByRole("button", { name: "Decline" }).click();
   await expect(toastOf(page, "Create trading account")).toContainText("The wallet did not sign the transaction. Nothing was sent.");
-  await expect(page.locator("dt", { hasText: "Trading account" }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
+  await expect(page.locator("dt", { hasText: /^Address$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
 
   // The choice is kept in this browser.
   await page.reload();
@@ -50,7 +52,7 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
 
   await expect(create).toBeEnabled({ timeout: 30_000 });
   await create.click();
-  await prompt.getByRole("button", { name: "Approve" }).click({ timeout: 30_000 });
+  await prompt.getByRole("button", { name: "Sign account creation" }).click({ timeout: 30_000 });
   await expect(toastOf(page, "Create trading account")).toContainText("Confirmed", { timeout: 60_000 });
 });
 
@@ -81,6 +83,6 @@ for (const [method, message] of [
     await refuse(page, config.rpcUrl, method);
     await ticketOf(page).getByRole("button", { name: "Create trading account" }).click();
     await expect(toastOf(page, "Create trading account")).toContainText(message, { timeout: 30_000 });
-    await expect(page.locator("dt", { hasText: "Trading account" }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
+    await expect(page.locator("dt", { hasText: /^Address$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
   });
 }

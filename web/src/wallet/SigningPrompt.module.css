@@ -57,3 +57,19 @@
   gap: var(--sp-3);
   margin-top: var(--sp-6);
 }
+
+.details {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-dense);
+}
+
+.details summary {
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.id {
+  margin-left: var(--sp-1);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+}

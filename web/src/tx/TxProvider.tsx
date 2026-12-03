@@ -21,7 +21,8 @@ export interface TxJob {
 }
 
 type Step = "preparing" | TxStatus | "failed";
-interface Toast { id: number; title: string; step: Step; index: number; count: number; signatures: string[]; error: string | null }
+/** `failed` is the signature of a transaction that was signed but did not confirm; it may have run on chain. */
+interface Toast { id: number; title: string; step: Step; index: number; count: number; signatures: string[]; failed: string | null; error: string | null }
 
 const STEP_TEXT: Record<Step, string> = {
   preparing: "Preparing", simulating: "Checking", signing: "Waiting for signature", sending: "Sending", confirming: "Confirming",
@@ -38,7 +39,7 @@ function failureText(e: unknown): string {
 }
 
 export function TxProvider({ children }: { children: ReactNode }) {
-  const { connection, network, config } = useNetwork();
+  const { connection, network, config, mismatch } = useNetwork();
   const { publicKey, signTransaction, wallet } = useWallet();
   const queryClient = useQueryClient();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -49,12 +50,15 @@ export function TxProvider({ children }: { children: ReactNode }) {
 
   const run = useCallback<Run>(async (job) => {
     const id = nextId.current++, count = job.count ?? 1;
-    setToasts((all) => [...all, { id, title: job.title, step: "preparing", index: 0, count, signatures: [], error: null }]);
+    setToasts((all) => [...all, { id, title: job.title, step: "preparing", index: 0, count, signatures: [], failed: null, error: null }]);
     const signatures: string[] = [];
+    // The signature of the transaction in flight, known once the wallet signed it.
+    let signed: string | null = null;
     try {
       // Ballmark is a test-network prototype: nothing is signed until the RPC endpoint's genesis hash identifies a
       // test network. A failed or pending check fails closed.
       if (network?.kind !== "test") throw new Error("The network is not identified as a test network, so nothing is signed.");
+      if (mismatch) throw new Error(mismatch);
       if (!connection || !publicKey) throw new Error("Connect a wallet first.");
       if (!signTransaction) throw new Error("This wallet cannot sign transactions.");
       if (wallet && !wallet.adapter.supportedTransactionVersions?.has(0)) throw new Error("This wallet cannot sign version 0 transactions, which Ballmark uses.");
@@ -64,20 +68,24 @@ export function TxProvider({ children }: { children: ReactNode }) {
         const ixs = await job.build(i);
         // An empty transaction would still be signed and pay the network fee.
         if (ixs.length === 0) throw new Error("There is nothing to send.");
-        const { signature } = await sendAndConfirm(connection, signer, ixs, { onStatus: (step) => update(id, { step }) });
+        signed = null;
+        const { signature } = await sendAndConfirm(connection, signer, ixs, { onStatus: (step) => update(id, { step }), onSignature: (sig) => (signed = sig) });
         signatures.push(signature);
         update(id, { signatures: [...signatures] });
-        await Promise.all(["snapshot", "tradingAccounts", "book", "state"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+        // Re-read what changed. The next transaction does not wait for it: it is built from its own fresh reads.
+        for (const k of ["snapshot", "tradingAccounts", "book", "state", "preview", "closePreview", "activity"]) void queryClient.invalidateQueries({ queryKey: [k] });
       }
       update(id, { step: "confirmed" });
       setTimeout(() => dismiss(id), 8_000);
       return true;
     } catch (e) {
       const partial = signatures.length ? ` ${signatures.length} of ${count} transactions were confirmed before this one.` : "";
-      update(id, { step: "failed", error: failureText(e) + partial });
+      // Link the failed transaction only when it may have reached the chain: a refusal or a failed simulation sent nothing.
+      const reached = e instanceof TxFailure && (e.kind === "program" || e.kind === "timeout" || e.kind === "expired" || (e.kind === "rpc" && !!e.signature));
+      update(id, { step: "failed", error: failureText(e) + partial, failed: reached ? ((e as TxFailure).signature ?? signed) : null });
       return false;
     }
-  }, [connection, network, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
+  }, [connection, network, mismatch, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
 
   return (
     <TxContext.Provider value={run}>
@@ -97,16 +105,21 @@ export function TxProvider({ children }: { children: ReactNode }) {
               {t.count > 1 && t.step !== "confirmed" && t.step !== "failed" && `, transaction ${t.index + 1} of ${t.count}`}
             </p>
             {t.error && <p className={s.error}>{t.error}</p>}
-            {t.signatures.length > 0 && (
+            {(t.signatures.length > 0 || t.failed) && (
               <p className={s.links}>
                 {t.signatures.map((sig, i) => {
                   const link = explorerUrl("tx", sig, network, config.data?.rpcUrl);
                   return link ? (
                     <a key={sig} href={link} target="_blank" rel="noopener noreferrer">
-                      {t.signatures.length > 1 ? `Transaction ${i + 1}` : "View transaction"}
+                      {t.signatures.length > 1 || t.failed ? `Transaction ${i + 1}` : "View transaction"}
                     </a>
                   ) : null;
                 })}
+                {t.failed && explorerUrl("tx", t.failed, network, config.data?.rpcUrl) && (
+                  <a href={explorerUrl("tx", t.failed, network, config.data?.rpcUrl)!} target="_blank" rel="noopener noreferrer">
+                    The transaction that failed
+                  </a>
+                )}
               </p>
             )}
           </div>

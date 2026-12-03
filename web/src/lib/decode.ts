@@ -15,6 +15,8 @@ const fail = (path: string, expected: string): never => {
 };
 
 export const str: Decoder<string> = (v, p) => (typeof v === "string" ? v : fail(p, "a string"));
+/** An ISO 8601 date-time string that the browser can parse; an invalid date would otherwise break formatting. */
+export const isoDate: Decoder<string> = (v, p) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v)) ? v : fail(p, "an ISO 8601 date"));
 export const bool: Decoder<boolean> = (v, p) => (typeof v === "boolean" ? v : fail(p, "a boolean"));
 export const int: Decoder<number> = (v, p) => (typeof v === "number" && Number.isSafeInteger(v) ? v : fail(p, "an integer"));
 
