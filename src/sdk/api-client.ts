@@ -1,0 +1,84 @@
+// Typed client for the guardian HTTP API (wire format: api-types.ts).
+import type {
+  Activity, AuctionState, BookSnapshot, DecisionInput, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, Page,
+  ProposalInput, PublicConfig, Trade, TradingAccounts, TransferClaimView,
+} from "./api-types.ts";
+
+/** A non-2xx answer. `retryAfterSeconds` is set on a faucet cooldown (HTTP 429). */
+export class ApiRequestError extends Error {
+  constructor(readonly status: number, message: string, readonly retryAfterSeconds: number | null) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+export interface PageQuery { limit?: number; before?: string }
+
+export interface ApiClient {
+  health(): Promise<Health>;
+  config(): Promise<PublicConfig>;
+  state(): Promise<MarketState>;
+  book(): Promise<BookSnapshot>;
+  accounts(owner: string): Promise<TradingAccounts>;
+  markHistory(q?: { since?: number; limit?: number }): Promise<MarkHistory>;
+  trades(q?: PageQuery): Promise<Page<Trade>>;
+  activity(owner: string, q?: PageQuery): Promise<Page<Activity>>;
+  events(q?: PageQuery): Promise<Page<MarketEvent>>;
+  auction(): Promise<AuctionState>;
+  fixings(): Promise<TransferClaimView[]>;
+  fixing(id: string): Promise<TransferClaimView>;
+  /** The stored document and the SHA-256 the server recorded at proposal time. */
+  fixingDocument(id: string): Promise<{ bytes: ArrayBuffer; contentType: string; sha256: string }>;
+  propose(input: ProposalInput): Promise<TransferClaimView>;
+  decide(id: string, decision: "review" | "approve" | "reject", adminToken: string, input?: DecisionInput): Promise<TransferClaimView>;
+  open(adminToken: string): Promise<MarketState>;
+  /** Test facility: free test USDC (and SOL where enabled). */
+  faucet(owner: string): Promise<FaucetResult>;
+}
+
+const query = (q: Record<string, string | number | undefined> = {}) => {
+  const p = Object.entries(q).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
+  return p.length ? `?${p.join("&")}` : "";
+};
+
+export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a)): ApiClient {
+  const base = baseUrl.replace(/\/+$/, "");
+  async function call(method: "GET" | "POST", path: string, body?: unknown, adminToken?: string): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers["content-type"] = "application/json";
+    if (adminToken !== undefined) headers["x-admin-token"] = adminToken;
+    const res = await fetchImpl(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (res.ok) return res;
+    let message = `HTTP ${res.status}`, retry: number | null = null;
+    try {
+      const e = await res.json() as { error?: string; retryAfterSeconds?: number };
+      if (e.error) message = e.error;
+      if (typeof e.retryAfterSeconds === "number") retry = e.retryAfterSeconds;
+    } catch { /* not a JSON error body */ }
+    throw new ApiRequestError(res.status, message, retry);
+  }
+  const json = async <T>(method: "GET" | "POST", path: string, body?: unknown, adminToken?: string) => (await call(method, path, body, adminToken)).json() as Promise<T>;
+  const id = (s: string) => encodeURIComponent(s);
+  return {
+    health: () => json("GET", "/health"),
+    config: () => json("GET", "/config"),
+    state: () => json("GET", "/state"),
+    book: () => json("GET", "/book"),
+    accounts: (owner) => json("GET", `/accounts/${id(owner)}`),
+    markHistory: (q) => json("GET", `/history/mark${query(q)}`),
+    trades: (q) => json("GET", `/history/trades${query(q as Record<string, string | number | undefined>)}`),
+    activity: (owner, q) => json("GET", `/accounts/${id(owner)}/activity${query(q as Record<string, string | number | undefined>)}`),
+    events: (q) => json("GET", `/events${query(q as Record<string, string | number | undefined>)}`),
+    auction: () => json("GET", "/auction"),
+    fixings: () => json("GET", "/fixings"),
+    fixing: (fid) => json("GET", `/fixings/${id(fid)}`),
+    async fixingDocument(fid) {
+      const res = await call("GET", `/fixings/${id(fid)}/document`);
+      return { bytes: await res.arrayBuffer(), contentType: res.headers.get("content-type") ?? "application/octet-stream", sha256: res.headers.get("x-sha256") ?? "" };
+    },
+    propose: (input) => json("POST", "/fixings", input),
+    decide: (fid, decision, adminToken, input = {}) => json("POST", `/fixings/${id(fid)}/${decision}`, input, adminToken),
+    open: (adminToken) => json("POST", "/admin/open", {}, adminToken),
+    faucet: (owner) => json("POST", "/faucet", { owner }),
+  };
+}
