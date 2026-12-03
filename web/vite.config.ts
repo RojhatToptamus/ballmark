@@ -7,8 +7,11 @@ import { defineConfig, loadEnv } from "vite";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ mode }) => {
-  // GUARDIAN_URL: where the dev server forwards /api (the guardian HTTP API). Set it in web/.env.local.
-  const guardian = loadEnv(mode, here, "").GUARDIAN_URL || "http://127.0.0.1:8787";
+  // GUARDIAN_URL: where the dev server forwards /api (the guardian HTTP API). WEB_PORT: the dev and preview server
+  // port. Set them in web/.env.local or the environment.
+  const env = { ...loadEnv(mode, here, ""), ...process.env };
+  const guardian = env.GUARDIAN_URL || "http://127.0.0.1:8787";
+  const port = Number(env.WEB_PORT || 5173);
   const proxy = { "/api": { target: guardian, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/api/, "") } };
   return {
     plugins: [react()],
@@ -16,8 +19,8 @@ export default defineConfig(({ mode }) => {
       alias: [{ find: /^@ballmark\/sdk(?=\/|$)/, replacement: path.resolve(here, "../src/sdk") }],
       dedupe: ["@solana/web3.js", "buffer"],
     },
-    server: { port: 5173, strictPort: true, fs: { allow: [path.resolve(here, "..")] }, proxy },
-    preview: { port: 5173, strictPort: true, proxy },
+    server: { port, strictPort: true, fs: { allow: [path.resolve(here, "..")] }, proxy },
+    preview: { port, strictPort: true, proxy },
     build: {
       rolldownOptions: {
         output: {

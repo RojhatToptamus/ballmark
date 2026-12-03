@@ -1,7 +1,7 @@
 // The risk disclosure, one click away from every trading surface. It lists the known issues of the prototype
 // as open problems; none of them is described as solved.
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { percentBps } from "../lib/format";
+import { integer, percentBps } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -93,6 +93,8 @@ export function DisclosureLink({ children = "Risk disclosure" }: { children?: Re
 function RiskText() {
   const params = useNetwork().config.data?.market.params;
   const band = params ? percentBps(params.maxMoveBps) : null;
+  // Solana's target slot time is 400 ms, so the window in minutes is approximate.
+  const decay = params ? `${integer(params.premiumDecaySlots)} slots (about ${Math.round((params.premiumDecaySlots * 0.4) / 60)} minutes)` : "the premium window";
   return (
     <div className={s.text}>
       <section>
@@ -143,7 +145,7 @@ function RiskText() {
       <section>
         <h3>Slow price discovery and early information</h3>
         <p>
-          The mark moves at most {band ?? "the trade band"} per 4,800 slots (about 32 minutes), and only while someone
+          The mark moves at most {band ?? "the trade band"} per {decay}, and only while someone
           keeps trading at the edge of the trade band. The trader who pushes it pays a price-impact fee, so the mark
           will not follow news in time. Wash trading is made expensive, not prevented. Whoever reads a transfer filing
           first can trade against resting orders at the old mark until the administrator starts the review.
