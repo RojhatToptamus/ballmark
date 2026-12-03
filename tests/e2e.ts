@@ -5,19 +5,25 @@
 //   pnpm localnet        (terminal 1)
 //   pnpm test:e2e        (terminal 2)   → results/e2e-<cluster>.md
 //
-// Covers: market creation, opening auction, deposits, long/short through the order book, internal oracle,
-// withdrawal with an open position, official transfer fixing (5 → 10) with liquidation and ADL, the market
-// continuing at the new price, closing, withdrawal, conservation of money.
+// Covers: market creation, the public API and the test faucet, opening auction, deposits, long/short through the
+// order book, internal oracle, withdrawal with an open position, official transfer fixing (5 → 10) with liquidation
+// and ADL, the market continuing at the new price, closing, withdrawal, conservation of money.
+//
+// The API listens on GUARDIAN_HOST:GUARDIAN_PORT and the fixture document server on GUARDIAN_PORT + 1.
 import fs from "fs";
 import http from "http";
 import path from "path";
+import { Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Chain, loadAdminKeypair, TxError } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client, User } from "../src/client.ts";
-import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, GUARDIAN, ROOT, RPC, IS_LOCAL } from "../src/config.ts";
+import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, FAUCET, GUARDIAN, ROOT, RPC, IS_LOCAL } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
 import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
+import type { BookSnapshot, FaucetCooldown, FaucetResult, Health, MarketState, PublicConfig, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
 import { Report, usd, Q, near, sleep, until } from "./harness.ts";
@@ -36,7 +42,7 @@ out("Every step is a real transaction; balances are read from on-chain accounts.
 
 // ------------------------------------------------------------------ 1. deployment and market creation
 out("## 1. Deployment and market creation");
-const d = await bootstrap(chain, { player: "Demo Player", placeholderPrice: 1_000_000n, say: () => {} });
+const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null }, placeholderPrice: 1_000_000n, say: () => {} });
 const c = new Client(chain, d);
 out(`- core \`${d.percolator.toBase58()}\`, LimitMatcher \`${d.limitMatcher.toBase58()}\``);
 out(`- market \`${d.market.toBase58()}\` (CreateMarket \`${d.signatures.createMarket}\`)`);
@@ -46,18 +52,40 @@ check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, 
 const ADMIN_TOKEN = "e2e-admin-token";
 const oracle = new AdminApprovalOracle(DATA);
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
-const api = startApi(g, GUARDIAN.apiPort, ADMIN_TOKEN);
+const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA) });
 g.start();
-const API = `http://127.0.0.1:${GUARDIAN.apiPort}`;
+const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
+const DOCS = `http://127.0.0.1:${GUARDIAN.apiPort + 1}`;
 const call = async (method: string, p: string, body?: unknown, adminAuth = false) => {
   const res = await fetch(API + p, { method, headers: { "content-type": "application/json", ...(adminAuth ? { "x-admin-token": ADMIN_TOKEN } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: await res.json() as any };
 };
 // the fixture document is served over HTTP so that the oracle really downloads it
-const docServer = http.createServer((_q, res) => { res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }); res.end(fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt"))); }).listen(8788, "127.0.0.1");
+const docServer = http.createServer((_q, res) => { res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }); res.end(fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt"))); }).listen(GUARDIAN.apiPort + 1, "127.0.0.1");
 
-// ------------------------------------------------------------------ 2. users and deposits
-out("\n## 2. Users and collateral deposits");
+// ------------------------------------------------------------------ 2. public API and test faucet
+out("\n## 2. Public API and test faucet");
+await until("guardian loop healthy", async () => ((await call("GET", "/health")).body as Health).ok);
+const cfgRes = await call("GET", "/config"), pub = cfgRes.body as PublicConfig;
+const cfgText = JSON.stringify(pub), secret = d.oracle.secretKey;
+check(pub.market.address === d.market.toBase58() && pub.programs.percolator === d.percolator.toBase58() && pub.mint === d.mint.toBase58() && pub.vault === d.vault.toBase58()
+  && pub.market.oracleAuthority === d.oracle.publicKey.toBase58() && pub.market.player.name === "Demo Player" && pub.market.params.imBps === 10_000 && pub.market.params.impactFeeBps === 10_000
+  && !cfgText.includes(Buffer.from(secret).toString("base64")) && !cfgText.includes([...secret].join(",")),
+  `GET /config publishes the deployment's public keys and risk parameters (1x, impact fee ${pub.market.params.impactFeeBps} bps) and not the oracle secret key`);
+let st = (await call("GET", "/state")).body as MarketState;
+check(st.phase === "PRE_OPENING" && st.maxOi === "1", `GET /state: phase ${st.phase}, maxOi ${st.maxOi}`);
+const visitor = Keypair.generate().publicKey;
+const grant = await call("POST", "/faucet", { owner: visitor.toBase58() });
+const visitorUsdc = await chain.tokenBalance(getAssociatedTokenAddressSync(d.mint, visitor)), visitorSol = BigInt(await chain.conn.getBalance(visitor, "confirmed"));
+check(grant.status === 200 && (grant.body as FaucetResult).usdc === FAUCET.usdc.toString() && visitorUsdc === FAUCET.usdc && visitorSol === FAUCET.solLamports,
+  `POST /faucet (test facility) gave a new wallet ${usd(visitorUsdc)} test USDC in its token account and ${Number(visitorSol) / LAMPORTS_PER_SOL} SOL`);
+const again = await call("POST", "/faucet", { owner: visitor.toBase58() });
+check(again.status === 429 && (again.body as FaucetCooldown).retryAfterSeconds > 0, `a second request inside the cooldown is refused (HTTP ${again.status}, retry after ${(again.body as FaucetCooldown).retryAfterSeconds} s)`);
+const none = (await call("GET", `/accounts/${visitor.toBase58()}`)).body as TradingAccounts;
+check(none.portfolio === null && none.book === null && none.usdcAccount === getAssociatedTokenAddressSync(d.mint, visitor).toBase58(), "GET /accounts: a new wallet has no trading accounts yet");
+
+// ------------------------------------------------------------------ 3. users and deposits
+out("\n## 3. Users and collateral deposits");
 const WALLET = Q(5000);
 const mkUser = async (name: string, deposit: number) => { const u = await c.createUser(name, WALLET); await c.deposit(u, Q(deposit)); return u; };
 const alice = await mkUser("alice", 2000), bob = await mkUser("bob", 3000), carol = await mkUser("carol", 505), maker = await mkUser("maker", 3000), dave = await mkUser("dave", 1000), erin = await mkUser("erin", 1000);
@@ -83,10 +111,12 @@ async function snapshot(): Promise<{ mark: bigint; totals: Map<string, bigint> }
   }
 }
 check((await c.view(alice.portfolio)).equity === Q(2000) && (await chain.tokenBalance(alice.token)) === Q(3000), "alice: 2,000 of her 5,000 test USDC are in the portfolio, 3,000 in the wallet");
+const aliceAccounts = (await call("GET", `/accounts/${alice.kp.publicKey.toBase58()}`)).body as TradingAccounts;
+check(aliceAccounts.portfolio === alice.portfolio.toBase58() && aliceAccounts.book === alice.book.toBase58(), "GET /accounts finds alice's portfolio and book");
 const codeOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof TxError) return e.code ?? -1; throw e; } };
 
-// ------------------------------------------------------------------ 3. opening auction
-out("\n## 3. Opening auction");
+// ------------------------------------------------------------------ 4. opening auction
+out("\n## 4. Opening auction");
 check((await chain.simulate(await c.bilateralIxs(alice, bob, 0, Q(1)), [alice.kp, bob.kp])) === 114, "before the opening the core rejects opening a position (114 oiLimitExceeded)");
 await c.placeOrder(alice, { slot: 0, isBuy: true, limitPrice: Q(5.1), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
 await c.placeOrder(bob, { slot: 0, isBuy: false, limitPrice: Q(4.9), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
@@ -94,9 +124,11 @@ check((await call("POST", "/admin/open")).status === 401, "an opening request wi
 const opening = await call("POST", "/admin/open", {}, true);
 mk = await c.market();
 check(opening.status === 200 && mk.markPrice === Q(5) && mk.maxOi === Q(5000), `auction: bid 5.10 and ask 4.90 → mark ${usd(mk.markPrice)}; open-interest cap ${usd(mk.maxOi)} units (25,000 USDC / mark)`);
+st = opening.body as MarketState;
+check(st.phase === "OPEN" && st.band.low === "4850000" && st.band.high === "5150000", `the opening answers with the market state: phase ${st.phase}, trade band ${usd(BigInt(st.band.low))} – ${usd(BigInt(st.band.high))}`);
 
-// ------------------------------------------------------------------ 4. long / short through the order book
-out("\n## 4. Long and short through the order book");
+// ------------------------------------------------------------------ 5. long / short through the order book
+out("\n## 5. Long and short through the order book");
 await c.take(alice, bob, { takerIsLong: true, maxQty: Q(200) });
 await c.cancelAll(alice);
 await c.placeOrder(carol, { slot: 0, isBuy: false, limitPrice: Q(5), qty: Q(100) });
@@ -106,12 +138,14 @@ check(va.side === "long" && va.qty === Q(300) && vb.side === "short" && vb.qty =
 check(va.equity === Q(2000 - 3) && vb.equity === Q(3000 - 2) && vc.equity === Q(505 - 1), `opening fee 0.2%: alice ${usd(va.equity)}, bob ${usd(vb.equity)}, carol ${usd(vc.equity)}`);
 check(va.initialMargin === Q(1500), `alice's initial margin is the full notional: ${usd(va.initialMargin)} (1x)`);
 
-// ------------------------------------------------------------------ 5. order book + internal oracle
-out("\n## 5. Order book and internal oracle");
+// ------------------------------------------------------------------ 6. order book + internal oracle
+out("\n## 6. Order book and internal oracle");
 await c.placeOrder(maker, { slot: 0, isBuy: false, limitPrice: Q(5.15), qty: Q(100) });
 await c.placeOrder(maker, { slot: 1, isBuy: true, limitPrice: Q(4.85), qty: Q(100) });
-const book = (await call("GET", "/book")).body as any[];
-check(book.length === 2 && book.some((o) => o.isBuy && o.limitPrice === "4850000") && book.some((o) => !o.isBuy && o.limitPrice === "5150000"), `aggregated book (service view): ${book.map((o) => `${o.isBuy ? "bid" : "ask"} ${usd(BigInt(o.qty))} @ ${usd(BigInt(o.limitPrice))}`).join(", ")}`);
+const book = (await call("GET", "/book")).body as BookSnapshot;
+check(book.orders.length === 2 && book.orders[0].side === "ask" && book.orders[0].price === "5150000" && book.orders[1].side === "bid" && book.orders[1].price === "4850000"
+  && book.orders.every((o) => o.owner === maker.kp.publicKey.toBase58() && o.portfolio === maker.portfolio.toBase58()),
+  `aggregated book (service view, highest price first): ${book.orders.map((o) => `${o.side} ${usd(BigInt(o.qty))} @ ${usd(BigInt(o.price))}`).join(", ")}`);
 await c.take(dave, maker, { takerIsLong: true, maxQty: Q(40), limitPrice: Q(5.15) });
 mk = await c.market();
 const prem0 = mk.premiumE6;
@@ -126,24 +160,25 @@ check(mark1 > Q(5) && mk.premiumE6 < prem0, `the guardian's follower rule moved 
 check(near(s1.totals.get("alice")! - aliceBefore, (Q(300) * (mark1 - Q(5))) / E6, 5n), `alice's on-chain profit = 300 × (${usd(mark1)} − 5) = ${usd((Q(300) * (mark1 - Q(5))) / E6)} · actual: ${usd(s1.totals.get("alice")! - aliceBefore)}`);
 await table("After trading");
 
-// ------------------------------------------------------------------ 6. withdrawal with an open position
-out("\n## 6. Withdrawal with an open position");
+// ------------------------------------------------------------------ 7. withdrawal with an open position
+out("\n## 7. Withdrawal with an open position");
 va = await c.view(alice.portfolio);
 check((await chain.simulate(await c.withdrawIxs(alice, va.withdrawable + Q(5)), [alice.kp])) === 107, `alice cannot withdraw more than the withdrawable amount (${usd(va.withdrawable)}) (107 insufficientMargin)`);
 const w0 = await chain.tokenBalance(alice.token);
 await c.withdraw(alice, Q(100));
 check((await chain.tokenBalance(alice.token)) === w0 + Q(100), "alice withdrew 100 USDC to her wallet");
 
-// ------------------------------------------------------------------ 7. official transfer fixing
-out("\n## 7. Official transfer fixing: fee EUR 10,000,000 (mark 5 → 10)");
+// ------------------------------------------------------------------ 8. official transfer fixing
+out("\n## 8. Official transfer fixing: fee EUR 10,000,000 (mark 5 → 10)");
 const F = 10_000_000n;
-const proposal = await call("POST", "/fixings", { player: "Demo Player", feeEur: F.toString(), source: "TEST (fictional disclosure)", proposer: "erin", documentUrl: "http://127.0.0.1:8788/sample-disclosure.txt" });
-const id = proposal.body.id as string;
-check(proposal.status === 201 && proposal.body.status === "PROPOSED" && proposal.body.document.bytes > 0, `proposal stored (${id}); document downloaded: ${proposal.body.document.bytes} bytes, SHA-256 ${String(proposal.body.document.sha256).slice(0, 16)}…`);
+const proposal = await call("POST", "/fixings", { player: "Demo Player", feeEur: F.toString(), source: "TEST (fictional disclosure)", proposer: "erin", documentUrl: `${DOCS}/sample-disclosure.txt` });
+const claimRes = proposal.body as TransferClaimView, id = claimRes.id;
+check(proposal.status === 201 && claimRes.status === "PROPOSED" && claimRes.document.bytes > 0 && !("file" in claimRes.document) && claimRes.execution === null,
+  `proposal stored (${id}); document downloaded: ${claimRes.document.bytes} bytes, SHA-256 ${claimRes.document.sha256.slice(0, 16)}…; the stored file path is not published`);
 await sleep(6_000);
 mk = await c.market();
 check(mk.maxOi !== 1n && mk.markPrice < Q(5.01) && oracle.get(id)!.status === "PROPOSED", "a proposal alone changes nothing: after 6 s the mark and the cap are unchanged, status PROPOSED");
-check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 400, "approval that skips the review step is rejected (HTTP 400)");
+check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 409, "approval that skips the review step is rejected (HTTP 409)");
 check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a non-admin cannot start the review (HTTP 401)");
 await call("POST", `/fixings/${id}/review`, { note: "checking the document" }, true);
 await until("guardian disables new positions", async () => (await c.market()).maxOi === 1n);
@@ -191,15 +226,15 @@ let cons = await c.conservation();
 check(cons.ok && !L.deficitMode(await chain.data(d.market)), `vault balanced: ${usd(cons.vault)} = capital ${usd(cons.capital)} + pool ${usd(cons.residual)} + protocol ${usd(cons.surplus)}; no deficit`);
 await table("After the fixing");
 
-// ------------------------------------------------------------------ 8. the market continues at F
-out("\n## 8. The market continues at the new price");
+// ------------------------------------------------------------------ 9. the market continues at F
+out("\n## 9. The market continues at the new price");
 await c.cancelAll(maker);
 await c.placeOrder(maker, { slot: 0, isBuy: false, limitPrice: Q(10), qty: Q(20) });
 const cont = await codeOf(c.take(erin, maker, { takerIsLong: true, maxQty: Q(5), limitPrice: Q(10) }));
 check(cont === null, `erin bought 5 more units at 10.00: ${cont === null ? "accepted" : `rejected (${cont} ${L.leanErrorName(cont)})`}`);
 
-// ------------------------------------------------------------------ 9. close and withdraw
-out("\n## 9. Closing and withdrawal");
+// ------------------------------------------------------------------ 10. close and withdraw
+out("\n## 10. Closing and withdrawal");
 const closeLo = (await c.market()).markPrice;
 await c.bilateral(alice, bob, 1, Q(200));
 const closeHi = (await c.market()).markPrice;

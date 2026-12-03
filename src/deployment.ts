@@ -6,9 +6,13 @@ import { createMint, createAccount } from "@solana/spl-token";
 import { Chain } from "./chain.ts";
 import * as L from "./percolator/index.ts";
 import { CLUSTER, DATA, DEPLOYMENT, ELF_DIR, IS_LOCAL, marketParams, PROGRAMS_FILE, RPC } from "./config.ts";
+import type { PlayerInfo } from "./sdk/api-types.ts";
+import type { ChainConfig } from "./sdk/config.ts";
 
 export interface Deployment {
-  rpc: string; createdAt: string; player: string;
+  rpc: string; createdAt: string;
+  /** Facts the operator entered at market creation. Never a valuation. */
+  player: PlayerInfo;
   percolator: PublicKey; limitMatcher: PublicKey;
   dex: PublicKey; mint: PublicKey; vault: PublicKey; feeVault: PublicKey; keeperToken: PublicKey;
   market: PublicKey; marketId: bigint;
@@ -17,6 +21,12 @@ export interface Deployment {
   signatures: Record<string, string>;
 }
 const PK_FIELDS = ["percolator", "limitMatcher", "dex", "mint", "vault", "feeVault", "keeperToken", "market"] as const;
+
+/** The deployment's public addresses in the form the SDK uses. */
+export const chainConfigOf = (d: Deployment): ChainConfig => ({
+  cluster: CLUSTER, percolator: d.percolator, limitMatcher: d.limitMatcher, dex: d.dex, mint: d.mint,
+  mintDecimals: L.COLLATERAL_DECIMALS, vault: d.vault, market: d.market, marketId: d.marketId,
+});
 
 export function saveDeployment(d: Deployment, file = DEPLOYMENT) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -28,7 +38,9 @@ export function loadDeployment(file = DEPLOYMENT): Deployment {
   if (!fs.existsSync(file)) throw new Error(`no deployment at ${file}; run "pnpm bootstrap" first`);
   const o = JSON.parse(fs.readFileSync(file, "utf8"));
   for (const k of PK_FIELDS) o[k] = new PublicKey(o[k]);
-  return { ...o, marketId: BigInt(o.marketId), oracle: Keypair.fromSecretKey(Uint8Array.from(o.oracle)) };
+  // records written before player metadata existed store only the name
+  const player: PlayerInfo = typeof o.player === "string" ? { name: o.player, club: null, position: null } : o.player;
+  return { ...o, player, marketId: BigInt(o.marketId), oracle: Keypair.fromSecretKey(Uint8Array.from(o.oracle)) };
 }
 
 export interface Programs { percolator: PublicKey; limitMatcher: PublicKey; signatures: Record<string, string> }
@@ -56,19 +68,20 @@ export async function deployPrograms(chain: Chain, say: (s: string) => void = co
 }
 
 /** Deploy the programs if needed, then create a fresh Dex, a test-USDC mint and one closed market (maxOi = 1). */
-export async function bootstrap(chain: Chain, opts: { player: string; placeholderPrice: bigint; say?: (s: string) => void }): Promise<Deployment> {
+export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeholderPrice: bigint; say?: (s: string) => void }): Promise<Deployment> {
   const say = opts.say ?? console.log, admin = chain.payer;
+  if (!opts.player.name.trim()) throw new Error("the player name is required");
   if (IS_LOCAL && (await chain.conn.getBalance(admin.publicKey)) < 20 * LAMPORTS_PER_SOL)
     await chain.conn.confirmTransaction(await chain.conn.requestAirdrop(admin.publicKey, 100 * LAMPORTS_PER_SOL), "confirmed");
   const programs = await deployPrograms(chain, say);
   const signatures: Record<string, string> = { ...programs.signatures };
   const P = programs.percolator;
-  const mint = await createMint(chain.conn, admin, admin.publicKey, null, 6);
+  const mint = await createMint(chain.conn, admin, admin.publicKey, null, L.COLLATERAL_DECIMALS);
   const feeVault = await createAccount(chain.conn, admin, mint, admin.publicKey, Keypair.generate());
   const keeperToken = await createAccount(chain.conn, admin, mint, admin.publicKey, Keypair.generate());
   const dex = await chain.newAccount(P, L.DEX_SIZE, "create Dex account");
   const [vault] = L.deriveDexVault(P, dex);
-  signatures.initDex = await chain.send("InitDex", [L.initDex(P, { dex, admin: admin.publicKey, mint, feeVault, decimals: 6, createFee: 0n })]);
+  signatures.initDex = await chain.send("InitDex", [L.initDex(P, { dex, admin: admin.publicKey, mint, feeVault, decimals: L.COLLATERAL_DECIMALS, createFee: 0n })]);
   const market = await chain.newAccount(P, L.MARKET_SIZE, "create Market account");
   const oracle = Keypair.generate();
   signatures.createMarket = await chain.send("CreateMarket", [L.createMarket(P, { dex, market, mint, oracleAuth: oracle.publicKey, creator: admin.publicKey, creatorToken: feeVault, feeVault, params: marketParams(opts.placeholderPrice) })]);

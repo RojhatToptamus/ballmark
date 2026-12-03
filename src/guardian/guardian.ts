@@ -15,8 +15,11 @@ import { Client } from "../client.ts";
 import { Deployment } from "../deployment.ts";
 import * as L from "../percolator/index.ts";
 import { CLUSTER, E6, GUARDIAN } from "../config.ts";
+import type { MarketPhase, MarketState } from "../sdk/api-types.ts";
+import { priceBand } from "../sdk/math.ts";
 import { TransferOracle } from "./transfer-oracle.ts";
 import { clearAuction, Clearing } from "./auction.ts";
+import { RequestError } from "./request-error.ts";
 
 interface State { opened: boolean; openingPrice?: string; deficitReset?: { startedSlot: string }; events: { at: string; slot: string; kind: string; detail: string; sig?: string }[] }
 
@@ -37,6 +40,8 @@ export function carryStep(mk: L.Market, target: bigint): bigint {
 export class Guardian {
   client: Client; state: State; private stateFile: string;
   private busy = false; private timer: NodeJS.Timeout | null = null;
+  /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
+  health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
   keeperEnabled = true;
   constructor(public chain: Chain, public d: Deployment, public admin: Keypair, public oracle: TransferOracle, dataDir: string, private say: (s: string) => void = console.log) {
@@ -50,7 +55,12 @@ export class Guardian {
     this.state.events.push({ at: new Date().toISOString(), slot, kind, detail, sig }); this.save();
     this.say(`[guardian] ${kind}: ${detail}`);
   }
-  start() { this.timer = setInterval(() => void this.tick().catch((e) => this.say(`[guardian] tick failed: ${(e as Error).message}`)), GUARDIAN.tickMs); }
+  start() {
+    this.timer = setInterval(() => void this.tick().catch((e) => {
+      this.health.lastError = `${new Date().toISOString()} ${(e as Error).message}`;
+      this.say(`[guardian] tick failed: ${(e as Error).message}`);
+    }), GUARDIAN.tickMs);
+  }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
 
   private P = () => this.d.percolator;
@@ -101,61 +111,66 @@ export class Guardian {
     if (this.busy) return; this.busy = true;
     try {
       const data = await this.chain.data(this.d.market), mk = L.parseMarket(data), slot = await this.chain.slot();
-      if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
-      if (mk.status !== L.STATUS.ACTIVE) return;
-      if (L.deficitMode(data) && this.state.opened && !this.state.deficitReset) {
-        const sig = await this.chain.send("deficit reset 1/3: StartWindDown", [L.startWindDown(this.P(), { market: this.d.market, caller: this.admin.publicKey })], [this.admin]);
-        this.state.deficitReset = { startedSlot: slot.toString() };
-        return await this.event("deficit-reset", "market is in deficit mode; wind-down started", sig);
-      }
-      const dt = slot - mk.lastOracleSlot;
-      const claim = this.oracle.active();
-      if (claim) {
-        if (mk.maxOi !== 1n) await this.event("fixing", `claim ${claim.id} is ${claim.status}: new positions disabled (maxOi = 1)`, await this.setMaxOi("fixing: SetParams maxOi = 1", 1n));
-        const F = BigInt(claim.feeEur);
-        if (claim.status === "APPROVED") {
-          this.oracle.executed(claim.id, "CARRYING", { fromMark: mk.markPrice.toString(), startedSlot: slot.toString(), steps: 0 });
-          await this.event("fixing", `carry started: mark ${mk.markPrice} → F ${F}`);
-        }
-        if (claim.status === "CARRYING" || claim.status === "APPROVED") {
-          const up = F > BigInt(claim.execution?.fromMark ?? mk.markPrice);
-          if (mk.markPrice === F) {
-            await this.keeper(up, true);
-            const sig = await this.setMaxOi("fixing: SetParams maxOi restored", this.capFor(F));
-            this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
-            return await this.event("fixing", `carry finished at ${F}; market open again`, sig);
-          }
-          if (dt < 2n) return; // the core gives the full ±3% band only two slots after the last update
-          await this.updateOracle("fixing: UpdateOracle", carryStep(mk, F));
-          const c = this.oracle.get(claim.id)!; c.execution!.steps = (c.execution!.steps ?? 0) + 1;
-          return await this.keeper(up);
-        }
-        // UNDER_REVIEW: keep following trades below
-      }
-      // follower / heartbeat
-      if (mk.premiumE6 !== 0n && dt >= GUARDIAN.crankSlots) {
-        const next = followerStep(mk, slot)!;
-        await this.updateOracle("crank: UpdateOracle (follower)", next);
-        if (next !== mk.markPrice) await this.keeper(next > mk.markPrice);
-      } else if (dt >= GUARDIAN.heartbeatSlots) await this.updateOracle("crank: UpdateOracle (heartbeat)", mk.markPrice);
-      // nominal OI cap
-      if (this.state.opened && !claim) {
-        const cur = await this.client.market(), target = this.capFor(cur.markPrice), diff = cur.maxOi > target ? cur.maxOi - target : target - cur.maxOi;
-        if (diff * 100n > target) await this.setMaxOi("SetParams maxOi (nominal cap)", target);
-      }
+      await this.step(data, mk, slot);
+      this.health.lastTickAt = new Date().toISOString(); this.health.lastTickSlot = Number(slot);
     } finally { this.busy = false; }
+  }
+
+  private async step(data: Buffer, mk: L.Market, slot: bigint) {
+    if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
+    if (mk.status !== L.STATUS.ACTIVE) return;
+    if (L.deficitMode(data) && this.state.opened && !this.state.deficitReset) {
+      const sig = await this.chain.send("deficit reset 1/3: StartWindDown", [L.startWindDown(this.P(), { market: this.d.market, caller: this.admin.publicKey })], [this.admin]);
+      this.state.deficitReset = { startedSlot: slot.toString() };
+      return await this.event("deficit-reset", "market is in deficit mode; wind-down started", sig);
+    }
+    const dt = slot - mk.lastOracleSlot;
+    const claim = this.oracle.active();
+    if (claim) {
+      if (mk.maxOi !== 1n) await this.event("fixing", `claim ${claim.id} is ${claim.status}: new positions disabled (maxOi = 1)`, await this.setMaxOi("fixing: SetParams maxOi = 1", 1n));
+      const F = BigInt(claim.feeEur);
+      if (claim.status === "APPROVED") {
+        this.oracle.executed(claim.id, "CARRYING", { fromMark: mk.markPrice.toString(), startedSlot: slot.toString(), steps: 0 });
+        await this.event("fixing", `carry started: mark ${mk.markPrice} → F ${F}`);
+      }
+      if (claim.status === "CARRYING" || claim.status === "APPROVED") {
+        const up = F > BigInt(claim.execution?.fromMark ?? mk.markPrice);
+        if (mk.markPrice === F) {
+          await this.keeper(up, true);
+          const sig = await this.setMaxOi("fixing: SetParams maxOi restored", this.capFor(F));
+          this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
+          return await this.event("fixing", `carry finished at ${F}; market open again`, sig);
+        }
+        if (dt < 2n) return; // the core gives the full ±3% band only two slots after the last update
+        await this.updateOracle("fixing: UpdateOracle", carryStep(mk, F));
+        const c = this.oracle.get(claim.id)!; c.execution!.steps = (c.execution!.steps ?? 0) + 1;
+        return await this.keeper(up);
+      }
+      // UNDER_REVIEW: keep following trades below
+    }
+    // follower / heartbeat
+    if (mk.premiumE6 !== 0n && dt >= GUARDIAN.crankSlots) {
+      const next = followerStep(mk, slot)!;
+      await this.updateOracle("crank: UpdateOracle (follower)", next);
+      if (next !== mk.markPrice) await this.keeper(next > mk.markPrice);
+    } else if (dt >= GUARDIAN.heartbeatSlots) await this.updateOracle("crank: UpdateOracle (heartbeat)", mk.markPrice);
+    // nominal OI cap
+    if (this.state.opened && !claim) {
+      const cur = await this.client.market(), target = this.capFor(cur.markPrice), diff = cur.maxOi > target ? cur.maxOi - target : target - cur.maxOi;
+      if (diff * 100n > target) await this.setMaxOi("SetParams maxOi (nominal cap)", target);
+    }
   }
 
   /** Opening: clear the resting orders at one price, snap the empty market's mark to it, open the market. */
   async open(): Promise<Clearing> {
-    if (this.state.opened) throw new Error("market is already open");
+    if (this.state.opened) throw new RequestError("market is already open", 409);
     const mk = await this.client.market();
-    if (mk.oiLong !== 0n || mk.oiShort !== 0n) throw new Error("market has open positions");
+    if (mk.oiLong !== 0n || mk.oiShort !== 0n) throw new RequestError("market has open positions", 409);
     const orders = await this.client.orderBook();
     const pfls = new Map<string, L.Portfolio>();
     for (const o of orders) if (!pfls.has(o.portfolio.toBase58())) pfls.set(o.portfolio.toBase58(), await this.client.portfolio(o.portfolio));
     const c = clearAuction(mk, orders.map((o) => ({ isBuy: o.isBuy, limitPrice: o.limitPrice, qty: o.qty, portfolio: o.portfolio.toBase58() })), pfls);
-    if (c.qty === 0n) throw new Error("no crossing orders; the market stays closed");
+    if (c.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
     while ((await this.chain.slot()) <= mk.lastOracleSlot) await this.chain.waitSlots(1);
     const s1 = await this.updateOracle("opening: UpdateOracle (auction price, empty market)", c.price);
     const s2 = await this.setMaxOi("opening: SetParams maxOi", this.capFor(c.price));
@@ -195,16 +210,30 @@ export class Guardian {
     } catch (e) { if (!(e instanceof TxError)) throw e; this.say(`[guardian] reopen not possible yet: ${e.message}`); }
   }
 
-  /** Read-only status for the API. */
-  async status() {
-    const data = await this.chain.data(this.d.market), mk = L.parseMarket(data), slot = await this.chain.slot();
+  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, opening, active claim. */
+  phase(mk: L.Market, deficit: boolean): MarketPhase {
+    if (mk.status === L.STATUS.WINDDOWN) return "WIND_DOWN";
+    if (mk.status === L.STATUS.RESOLVED) return "RESOLVED";
+    if (mk.status === L.STATUS.TOMBSTONED) return "TOMBSTONED";
+    if (deficit) return "DEFICIT";
+    if (!this.state.opened) return "PRE_OPENING";
     const claim = this.oracle.active();
+    return claim ? `FIXING_${claim.status as "UNDER_REVIEW" | "APPROVED" | "CARRYING"}` : "OPEN";
+  }
+
+  /** Market state read from chain, for GET /state. */
+  async marketState(): Promise<MarketState> {
+    const [info, slot] = await Promise.all([this.chain.conn.getAccountInfo(this.d.market, "confirmed"), this.chain.conn.getSlot("confirmed")]);
+    if (!info) throw new Error(`market account ${this.d.market.toBase58()} not found`);
+    const mk = L.parseMarket(info.data), deficit = L.deficitMode(info.data), band = priceBand(mk.markPrice, mk.maxMoveBps);
+    const age = BigInt(slot) - mk.lastOracleSlot;
     return {
-      player: this.d.player, slot: slot.toString(), market: this.d.market.toBase58(),
-      phase: mk.status !== L.STATUS.ACTIVE ? mk.statusName : !this.state.opened ? "PRE_OPENING" : claim ? `FIXING_${claim.status}` : L.deficitMode(data) ? "DEFICIT" : "OPEN",
-      markPrice: mk.markPrice.toString(), premiumE6: mk.premiumE6.toString(), lastOracleSlot: mk.lastOracleSlot.toString(),
-      oiLong: mk.oiLong.toString(), oiShort: mk.oiShort.toString(), maxOi: mk.maxOi.toString(), deficitMode: L.deficitMode(data),
-      activeClaim: claim?.id ?? null,
+      slot, phase: this.phase(mk, deficit), markPrice: mk.markPrice.toString(),
+      band: { low: band.low.toString(), high: band.high.toString() }, premiumE6: mk.premiumE6.toString(),
+      lastOracleSlot: Number(mk.lastOracleSlot), oracleAgeSlots: Number(age > 0n ? age : 0n),
+      oiLong: mk.oiLong.toString(), oiShort: mk.oiShort.toString(), maxOi: mk.maxOi.toString(),
+      adlLong: mk.adlLong.toString(), adlShort: mk.adlShort.toString(), deficitMode: deficit,
+      activeClaimId: this.oracle.active()?.id ?? null,
     };
   }
 }
