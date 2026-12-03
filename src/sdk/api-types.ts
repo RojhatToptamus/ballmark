@@ -88,6 +88,26 @@ export interface MarketParams {
 /** Test facility only: free test USDC (and SOL where enabled) for a wallet. */
 export interface FaucetInfo { enabled: boolean; usdc: U64; solLamports: U64; cooldownSeconds: number }
 
+// ---------------------------------------------------------------- GET /markets  → MarketSummary[]
+
+/** One market for the markets index. Today the list has one entry: this deployment's market. Chain fields are read
+ *  at `asOfSlot`; the other fields come from the guardian's indexed history and are null when that history is not
+ *  complete for them (never partial sums). */
+export interface MarketSummary {
+  id: U64; address: Base58; player: PlayerInfo; phase: MarketPhase;
+  markPrice: U64; oiLong: U64; maxOi: U64;
+  /** last indexed mark at or before now − 24 h; null when the index does not cover that time */
+  mark24hAgo: U64 | null;
+  /** the opening oracle update, when indexed */
+  opening: { price: U64; blockTime: number } | null;
+  /** sum of qty × price / 1e6 of indexed trades in the last 24 h; null when coverage is incomplete */
+  volume24hUsdc: U64 | null;
+  trades24h: number | null;
+  /** unix seconds from which the store has complete history */
+  indexedSince: number | null;
+  asOfSlot: number;
+}
+
 // ---------------------------------------------------------------- GET /state
 
 export type MarketPhase =

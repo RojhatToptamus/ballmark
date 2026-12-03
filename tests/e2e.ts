@@ -26,7 +26,7 @@ import { Guardian } from "../src/guardian/guardian.ts";
 import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
-import type { Activity, BookSnapshot, FaucetCooldown, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, Page, PublicConfig, Trade, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
+import type { Activity, BookSnapshot, FaucetCooldown, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page, PublicConfig, Trade, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
 import { Report, usd, Q, near, sleep, until } from "./harness.ts";
@@ -309,6 +309,12 @@ check(aliceAdl?.type === "adl" && aliceAdl.qtyBefore === qtyPre.alice.toString()
   `alice's activity: orders, trades, two withdrawals, and ADL ${usd(qtyPre.alice)} → ${usd(aliceAfterAdl)} units without a transaction of her own`);
 const visitorAct = ((await call("GET", `/accounts/${visitor.toBase58()}/activity`)).body as Page<Activity>).items;
 check(visitorAct.length === 1 && visitorAct[0].type === "faucet" && visitorAct[0].usdc === FAUCET.usdc.toString(), "the faucet grant appears in the visitor's activity");
+const [summary] = (await call("GET", "/markets")).body as MarketSummary[];
+const allTrades = ((await call("GET", "/history/trades?limit=500")).body as Page<Trade>).items;
+const volume = allTrades.reduce((s, t) => s + BigInt(t.qty) * BigInt(t.price), 0n) / 1_000_000n;
+check(summary?.address === d.market.toBase58() && summary.trades24h === allTrades.length && summary.volume24hUsdc === volume.toString()
+  && summary.opening?.price === "5000000" && summary.mark24hAgo === null && summary.indexedSince !== null && summary.indexedSince <= Math.floor(Date.parse(d.createdAt) / 1000),
+  `GET /markets: ${summary?.trades24h} trades and ${usd(BigInt(summary?.volume24hUsdc ?? "0"))} test USDC volume in 24 h, the sum of the indexed trades; opening at 5; no mark 24 h ago (the market is younger); history indexed from its creation`);
 
 g.stop(); api.close(); docServer.close();
 out(`\n## Transfer claim record\n\n\`\`\`json\n${JSON.stringify({ ...claim, document: { ...claim.document, file: path.relative(ROOT, claim.document.file) } }, null, 1)}\n\`\`\``);
