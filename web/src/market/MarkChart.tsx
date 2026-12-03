@@ -61,7 +61,7 @@ export default function MarkChart({ points, range, markers, onMarkerClick }: Pro
         time: m.time as UTCTimestamp,
         position: "aboveBar",
         shape: m.kind === "fixing" ? "arrowDown" : "circle",
-        color: tokenColor(m.kind === "fixing" ? "--caution" : "--text-2"),
+        color: tokenColor(m.kind === "fixing" ? "--caution-strong" : "--text-2"),
         text: m.text,
       })),
     );
