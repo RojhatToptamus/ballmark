@@ -5,11 +5,13 @@ import { ago, fullTime, price, units } from "../lib/format";
 import { useTrades } from "../network/queries";
 import { Num } from "../ui/Num";
 import { Empty, Failure, Skeleton } from "../ui/states";
+import { usePrecision } from "./precision";
 import t from "./table.module.css";
 
 export function TradesTape() {
   const trades = useTrades();
   const now = useNow(5_000);
+  const [precision] = usePrecision();
   if (!trades.data) return trades.isError ? <Failure title="Trades unavailable">{describeFailure(trades.error)}</Failure> : <Skeleton width="100%" height={40} />;
   if (trades.data.items.length === 0) return <Empty title="No trades yet">Fills appear here as soon as a taker trades against a resting order.</Empty>;
   return (
@@ -39,10 +41,10 @@ export function TradesTape() {
               </td>
               <td className={x.takerSide === "buy" ? t.long : t.short}>{x.takerSide === "buy" ? "Buy" : "Sell"}</td>
               <td className={t.num}>
-                <Num>{price(BigInt(x.price), 4)}</Num>
+                <Num>{price(BigInt(x.price), precision)}</Num>
               </td>
               <td className={t.num}>
-                <Num>{units(BigInt(x.qty))}</Num>
+                <Num>{units(BigInt(x.qty), "floor")}</Num>
               </td>
             </tr>
           ))}

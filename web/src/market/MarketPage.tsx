@@ -14,6 +14,7 @@ import { ChartPanel } from "./ChartPanel";
 import { MarketHeader } from "./MarketHeader";
 import { MarketTabs } from "./MarketTabs";
 import { OrderBook } from "./OrderBook";
+import { PrecisionProvider } from "./precision";
 import { Ticket, type TicketSide } from "./Ticket";
 import { TradesTape } from "./TradesTape";
 import s from "./MarketPage.module.css";
@@ -42,56 +43,58 @@ export function MarketPage() {
   };
 
   return (
-    <div className={s.page}>
-      <div className={s.head}>
-        <MarketHeader />
-      </div>
-      <div className={s.switch}>
-        <Segmented<Panel>
-          label="Market view"
-          value={panel}
-          onChange={setPanel}
-          block
-          options={[
-            { value: "chart", label: "Chart" },
-            { value: "book", label: "Book" },
-            { value: "trades", label: "Trades" },
-          ]}
-        />
-      </div>
-      <section className={s.chart} data-active={panel === "chart"} aria-label="Price chart">
-        <ChartPanel />
-      </section>
-      <section className={s.book} data-active={panel === "book"} aria-label="Order book">
-        <OrderBook />
-      </section>
-      {mobile && (
-        <section className={s.tape} data-active={panel === "trades"} aria-label="Trades">
-          <TradesTape />
+    <PrecisionProvider>
+      <div className={s.page}>
+        <div className={s.head}>
+          <MarketHeader />
+        </div>
+        <div className={s.switch}>
+          <Segmented<Panel>
+            label="Market view"
+            value={panel}
+            onChange={setPanel}
+            block
+            options={[
+              { value: "chart", label: "Chart" },
+              { value: "book", label: "Book" },
+              { value: "trades", label: "Trades" },
+            ]}
+          />
+        </div>
+        <section className={s.chart} data-active={panel === "chart"} aria-label="Price chart">
+          <ChartPanel />
         </section>
-      )}
-      <aside className={s.side} aria-label="Trade">
-        {!mobile && <Ticket side={side} onSideChange={setSide} />}
-        <AccountPanel />
-      </aside>
-      <section className={s.tabs} aria-label="Your positions, orders and history">
-        <MarketTabs showTrades={!mobile} />
-      </section>
-      {mobile && (
-        <>
-          <div className={s.tradeBar}>
-            <Button variant="long" size="lg" block onClick={() => openSheet("long")}>
-              Long
-            </Button>
-            <Button variant="short" size="lg" block onClick={() => openSheet("short")}>
-              Short
-            </Button>
-          </div>
-          <Dialog open={sheet} onOpenChange={setSheet} title="Trade">
-            <Ticket side={side} onSideChange={setSide} bare />
-          </Dialog>
-        </>
-      )}
-    </div>
+        <section className={s.book} data-active={panel === "book"} aria-label="Order book">
+          <OrderBook />
+        </section>
+        {mobile && (
+          <section className={s.tape} data-active={panel === "trades"} aria-label="Trades">
+            <TradesTape />
+          </section>
+        )}
+        <aside className={s.side} aria-label="Trade">
+          {!mobile && <Ticket side={side} onSideChange={setSide} />}
+          <AccountPanel />
+        </aside>
+        <section className={s.tabs} aria-label="Your positions, orders and history">
+          <MarketTabs showTrades={!mobile} />
+        </section>
+        {mobile && (
+          <>
+            <div className={s.tradeBar}>
+              <Button variant="long" size="lg" block onClick={() => openSheet("long")}>
+                Long
+              </Button>
+              <Button variant="short" size="lg" block onClick={() => openSheet("short")}>
+                Short
+              </Button>
+            </div>
+            <Dialog open={sheet} onOpenChange={setSheet} title="Trade">
+              <Ticket side={side} onSideChange={setSide} bare />
+            </Dialog>
+          </>
+        )}
+      </div>
+    </PrecisionProvider>
   );
 }

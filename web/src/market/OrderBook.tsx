@@ -1,28 +1,28 @@
 // Order book from GET /book: asks above, bids below, depth bars from the right, the mark and spread between.
 // Levels outside the trade band are dimmed behind a labelled boundary. The wallet's own orders carry a dot.
 import { useWallet } from "@solana/wallet-adapter-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { aggregate, type Level } from "../lib/book";
 import { describeFailure } from "../lib/failure";
 import { fixed, percentE6, price, units, usdc } from "../lib/format";
 import { useMarketState, useBook } from "../network/queries";
 import { Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { type Precision, usePrecision } from "./precision";
 import { ChevronDown } from "../ui/icons";
 import { InfoTip } from "../ui/Tip";
 import s from "./OrderBook.module.css";
 
-type Precision = "2" | "3" | "4";
-const STEP: Record<Precision, bigint> = { "2": 10_000n, "3": 1_000n, "4": 100n };
+const STEP: Record<Precision, bigint> = { 2: 10_000n, 3: 1_000n, 4: 100n };
 const E6 = 1_000_000n;
 
 export function OrderBook() {
   const book = useBook();
   const phase = useMarketState().data?.phase;
   const owner = useWallet().publicKey?.toBase58() ?? null;
-  const [precision, setPrecision] = useState<Precision>("3");
+  const [precision, setPrecision] = usePrecision();
   const precisionId = useId();
-  const decimals = Number(precision);
+  const decimals = precision;
   const data = book.data;
   const open = phase !== undefined && phase !== "PRE_OPENING";
   const levels = useMemo(
@@ -43,7 +43,7 @@ export function OrderBook() {
           Price precision
         </label>
         <span className={s.precision}>
-          <select id={precisionId} className={s.select} value={precision} onChange={(e) => setPrecision(e.target.value as Precision)}>
+          <select id={precisionId} className={s.select} value={precision} onChange={(e) => setPrecision(Number(e.target.value) as Precision)}>
             <option value="2">0.01</option>
             <option value="3">0.001</option>
             <option value="4">0.0001</option>
