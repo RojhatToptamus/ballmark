@@ -11,9 +11,10 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useActivity } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
-import { InfoTip } from "../ui/Tip";
+import { InfoTip, Term } from "../ui/Tip";
 import { ConnectFirst } from "./ConnectFirst";
 import { ListMore } from "./ListMore";
+import { RAW_BASIS } from "./rawBasis";
 import t from "./table.module.css";
 
 const activityLabel: Record<Activity["type"], string> = {
@@ -71,7 +72,21 @@ function activityDetail(a: Activity): ReactNode {
         </>
       );
     case "liquidation":
-      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Eur value={BigInt(a.markPrice)} />, fee <Num>{usdc(BigInt(a.fee))}</Num> USDC</>;
+      // qtyKind "raw": the size is the raw basis closed, before the ADL index, because the size in units is not known.
+      return (
+        <>
+          {a.qtyKind === "raw" ? (
+            <>
+              <Term definition={RAW_BASIS}>Raw basis</Term> <Num>{units(BigInt(a.qty), "floor")}</Num>
+            </>
+          ) : (
+            <>
+              <Num>{units(BigInt(a.qty), "floor")}</Num> units
+            </>
+          )}{" "}
+          at mark <Eur value={BigInt(a.markPrice)} />, fee <Num>{usdc(BigInt(a.fee))}</Num> USDC
+        </>
+      );
     case "adl":
       return <>{a.side === "long" ? "Long" : "Short"} reduced from <Num>{units(BigInt(a.qtyBefore), "floor")}</Num> to <Num>{units(BigInt(a.qtyAfter), "floor")}</Num> units</>;
     case "force_close":

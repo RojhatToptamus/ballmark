@@ -17,9 +17,13 @@ const sign = (v: bigint) => (v < 0n ? -1n : 1n);
 
 export const NOT_COVERED = "The indexed history of this wallet does not reach back to its account creation, so this is not derived.";
 
-/** The position (signed size, E6) and its size-weighted entry price after replaying the history, oldest first. */
-export function replay(oldestFirst: Activity[]): { qty: bigint; entry: bigint | null } {
-  let qty = 0n, entry: bigint | null = null;
+/**
+ * The position (signed size, E6) and its size-weighted entry price after replaying the history, oldest first.
+ * `unknownSize` is set when a liquidation is indexed only by its raw basis (qtyKind "raw"): the size it closed in
+ * units is not known, so the replayed size cannot be trusted after it.
+ */
+export function replay(oldestFirst: Activity[]): { qty: bigint; entry: bigint | null; unknownSize?: true } {
+  let qty = 0n, entry: bigint | null = null, unknownSize = false;
   const reduce = (by: bigint) => {
     qty = abs(qty) <= by ? 0n : qty - sign(qty) * by;
     if (qty === 0n) entry = null;
@@ -40,6 +44,9 @@ export function replay(oldestFirst: Activity[]): { qty: bigint; entry: bigint | 
         break;
       }
       case "liquidation":
+        if (a.qtyKind === "raw") unknownSize = true;
+        reduce(BigInt(a.qty));
+        break;
       case "force_close":
         reduce(BigInt(a.qty));
         break;
@@ -49,13 +56,16 @@ export function replay(oldestFirst: Activity[]): { qty: bigint; entry: bigint | 
         break;
     }
   }
-  return { qty, entry };
+  return unknownSize ? { qty, entry, unknownSize } : { qty, entry };
 }
+
+export const RAW_LIQUIDATION = "A liquidation of this wallet is indexed only by its raw basis, so the size it closed in units is not known and no entry price is derived.";
 
 /** Entry price of the open position, or why it is not derived. */
 export function entryPrice(history: WalletHistory | undefined, position: { side: "long" | "short"; qty: bigint }): Derived<bigint> {
   if (!history?.complete) return { ok: false, reason: NOT_COVERED };
   const r = replay([...history.items].reverse());
+  if (r.unknownSize) return { ok: false, reason: RAW_LIQUIDATION };
   const onChain = (position.side === "long" ? 1n : -1n) * position.qty;
   if (r.entry === null || sign(r.qty) !== sign(onChain) || abs(r.qty - onChain) > SIZE_TOLERANCE)
     return { ok: false, reason: "The indexed fills of this wallet do not add up to the position on chain, so no entry price is derived." };

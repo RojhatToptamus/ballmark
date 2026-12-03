@@ -11,6 +11,8 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useEvents } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Term } from "../ui/Tip";
+import { RAW_BASIS } from "./rawBasis";
 import { ListMore } from "./ListMore";
 import t from "./table.module.css";
 
@@ -29,7 +31,16 @@ function sentence(e: MarketEvent): ReactNode {
     case "liquidation":
       return (
         <>
-          A position of <Num>{qty(e.qty)}</Num> units was liquidated at the mark of <Eur value={BigInt(e.markPrice)} />. Liquidation fee <Num>{usdc(BigInt(e.fee))}</Num> USDC
+          {e.qtyKind === "raw" ? (
+            <>
+              A position with a <Term definition={RAW_BASIS}>raw basis</Term> of <Num>{qty(e.qty)}</Num>
+            </>
+          ) : (
+            <>
+              A position of <Num>{qty(e.qty)}</Num> units
+            </>
+          )}{" "}
+          was liquidated at the mark of <Eur value={BigInt(e.markPrice)} />. Liquidation fee <Num>{usdc(BigInt(e.fee))}</Num> USDC
           {e.shortfall !== "0" && <>, uncovered loss <Num>{usdc(BigInt(e.shortfall))}</Num> USDC</>}.
         </>
       );

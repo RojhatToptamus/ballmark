@@ -1,6 +1,6 @@
 import type { MarketState, PublicConfig, TransferClaimView } from "@ballmark/sdk/api-types";
 import { expect, type Page, test } from "@playwright/test";
-import { confirmed, limitOrder, onboard, ticketOf } from "./wallet";
+import { acknowledgeRisks, confirmed, limitOrder, onboard, submitTake, ticketOf } from "./wallet";
 
 // Acceptance criterion 5 with real transactions: a transfer fixing that doubles the mark liquidates a short that
 // holds only its initial margin, and auto-deleveraging reduces the long on the other side. Both users see what
@@ -23,8 +23,7 @@ async function marketShort(page: Page, amount: "Max" | string) {
   const short = ticket.getByRole("button", { name: /^Short [\d.,]+ units$/ });
   await expect(short).toBeEnabled({ timeout: 30_000 });
   const title = (await short.textContent())!;
-  await short.click();
-  await page.getByRole("button", { name: "I understand the risks" }).click();
+  await submitTake(page, ticket, short, title, () => acknowledgeRisks(page));
   await confirmed(page, title);
 }
 
