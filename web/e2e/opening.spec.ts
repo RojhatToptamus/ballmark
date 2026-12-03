@@ -1,7 +1,7 @@
 import { ORDER_FLAG } from "@ballmark/sdk";
 import type { AuctionState, BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
-import { price, units } from "../src/lib/format";
+import { eurMillions, price, units } from "../src/lib/format";
 import { limitOrder, onboard, ticketOf } from "./wallet";
 
 // Acceptance criterion 2 on a fresh market, before the opening: order entry works, taking is off with the reason
@@ -49,7 +49,7 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await buyer.goto("/admin");
   await buyer.getByRole("textbox", { name: "Admin token" }).fill(token!);
   await buyer.getByRole("button", { name: "Use token" }).click();
-  await buyer.getByRole("button", { name: `Open the market at ${price(BigInt(auction.indicativePrice!), 4)}` }).click();
+  await buyer.getByRole("button", { name: `Open the market at ${eurMillions(BigInt(auction.indicativePrice!))}` }).click();
   await buyer.getByRole("dialog", { name: "Open the market?" }).getByRole("button", { name: "Open the market" }).click();
   await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });
 

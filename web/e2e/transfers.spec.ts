@@ -41,6 +41,10 @@ test("a proposal changes nothing until reviewed, and a review turns new position
     await page.getByRole("button", { name: "Use token" }).click();
     const review = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, €7.50m` }) }).filter({ hasText: "Browser test" }).last();
     await review.getByRole("button", { name: "Start review" }).click();
+    // Starting the review is confirmed, because it turns new positions off.
+    const start = page.getByRole("dialog", { name: "Start the review?" });
+    await expect(start).toContainText("turns new positions off on-chain");
+    await start.getByRole("button", { name: "Start review" }).click();
     await expect(review.getByText("Under review")).toBeVisible({ timeout: 30_000 });
 
     await page.goto("/");
@@ -52,8 +56,8 @@ test("a proposal changes nothing until reviewed, and a review turns new position
     await review.getByRole("button", { name: "Approve" }).click();
     const confirm = page.getByRole("dialog", { name: "Approve this transfer?" });
     await expect(confirm).toContainText("Approval cannot be undone.");
-    await expect(confirm).toContainText(/Oracle updates\d+ of at most 3% each/);
-    const approve = confirm.getByRole("button", { name: /^Approve and move the mark to 7\.5000$/ });
+    await expect(confirm).toContainText(/Oracle updates\d+ steps of up to 3%/);
+    const approve = confirm.getByRole("button", { name: "Approve and move the mark to €7.50m" });
     await expect(approve).toBeDisabled();
     await confirm.getByLabel(/I compared the official document/).check();
     await expect(approve).toBeEnabled();
@@ -61,6 +65,7 @@ test("a proposal changes nothing until reviewed, and a review turns new position
 
     await review.getByLabel("Note, recorded with the decision").fill("Browser test, not a real filing.");
     await review.getByRole("button", { name: "Reject" }).click();
+    await page.getByRole("dialog", { name: "Reject this proposal?" }).getByRole("button", { name: "Reject" }).click();
     await expect(review).toHaveCount(0, { timeout: 30_000 });
     await page.goto(`/transfers/${encodeURIComponent(claimId)}`);
     await expect(page.getByText("Rejected").first()).toBeVisible();

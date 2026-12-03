@@ -3,21 +3,21 @@
 // page only hides actions, which is not a security control.
 import type { TransferClaimView } from "@ballmark/sdk/api-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { api, type Decision } from "../lib/api";
 import { describeFailure, describeRefusal } from "../lib/failure";
-import { changePercentE6, eurMillions, integer, MINUS, percentBps, price, units } from "../lib/format";
+import { changePercentE6, eurMillions, integer, MINUS, percentBps, units } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useFixings, useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import { Empty, Failure, Skeleton } from "../ui/states";
 import a from "./AdminPage.module.css";
 import { ClaimStatusText } from "./claims";
-import { documentKind, DocumentView } from "./DocumentView";
+import { DocumentView } from "./DocumentView";
 import s from "./pages.module.css";
 
 const TOKEN_KEY = "ballmark.adminToken";
@@ -67,6 +67,23 @@ export function AdminPage() {
     writeSession(TOKEN_KEY, null);
     setToken(null);
   };
+  const nameField = (
+    <div className={s.form}>
+      <label htmlFor="admin-name" className={s.label}>
+        Your name, recorded with each decision
+      </label>
+      <input
+        id="admin-name"
+        className={s.input}
+        autoComplete="name"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          writeSession(NAME_KEY, e.target.value);
+        }}
+      />
+    </div>
+  );
 
   const pending = fixings.data?.filter((c) => c.status === "PROPOSED" || c.status === "UNDER_REVIEW") ?? null;
 
@@ -85,40 +102,31 @@ export function AdminPage() {
           Admin token
         </h2>
         {token ? (
-          <div className={s.row}>
-            <span>Token set for this tab.</span>
-            <Button size="sm" onClick={forget}>
-              Forget token
-            </Button>
-          </div>
+          <>
+            <div className={s.row}>
+              <span>Token set for this tab.</span>
+              <Button size="sm" onClick={forget}>
+                Forget token
+              </Button>
+            </div>
+            {nameField}
+          </>
         ) : (
           <form className={s.form} onSubmit={save}>
-            <label htmlFor="admin-token" className={s.label}>
-              Admin token
-            </label>
-            <input id="admin-token" className={s.input} type="password" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <input aria-labelledby="token-title" className={s.input} type="password" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            {nameField}
             <div className={s.row}>
-              <Button type="submit" variant="primary" disabled={!draft.trim()}>
+              <Button type="submit" variant="primary" disabled={!draft.trim()} aria-describedby="token-reason">
                 Use token
               </Button>
+              {!draft.trim() && (
+                <span id="token-reason" className={a.hint}>
+                  Enter the admin token first.
+                </span>
+              )}
             </div>
           </form>
         )}
-        <div className={s.form}>
-          <label htmlFor="admin-name" className={s.label}>
-            Your name, recorded with each decision
-          </label>
-          <input
-            id="admin-name"
-            className={s.input}
-            autoComplete="name"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              writeSession(NAME_KEY, e.target.value);
-            }}
-          />
-        </div>
       </section>
 
       {phase === "PRE_OPENING" && <Opening token={token} />}
@@ -143,7 +151,10 @@ export function AdminPage() {
   );
 }
 
-/** One pending claim: the stored document next to the claimed fee, and the decisions its status allows. */
+/**
+ * One pending claim, in this order: title, status, the facts beside the stored document, the note, the decisions
+ * its status allows. Every decision opens a confirmation that says what it does.
+ */
 function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token: string | null; by: string }) {
   const { config } = useNetwork();
   const state = useMarketState().data;
@@ -151,12 +162,12 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
   const after = useAfterDecision();
   const id = useId();
   const [note, setNote] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<Decision | null>(null);
   const decide = useMutation<TransferClaimView, unknown, Decision>({
     mutationFn: (d) => api.decide(c.id, d, token!, { by: by || undefined, note: note.trim() || undefined }),
     onSuccess: () => {
       setNote("");
-      setConfirming(false);
+      setConfirming(null);
       after();
     },
   });
@@ -165,95 +176,123 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
   const mark = state ? BigInt(state.markPrice) : null;
   const bps = config.data?.market.params.maxMoveBps;
   const busy = decide.isPending;
+  const error = decide.isError ? describeRefusal(decide.error) : null;
+  const open = (d: Decision) => {
+    decide.reset();
+    setConfirming(d);
+  };
+  const close = (o: boolean) => {
+    if (!o && !busy) setConfirming(null);
+  };
 
   return (
-    <article className={a.review} data-inline={documentKind(c.document.contentType) !== "other" || undefined} aria-labelledby={`${id}-title`}>
-      <div className={a.document}>
-        <DocumentView claim={c} />
-      </div>
-      <div className={a.decision}>
-        <h3 id={`${id}-title`} className={a.claimTitle}>
-          <Link to={`/transfers/${encodeURIComponent(c.id)}`}>
-            {c.player}, {eurMillions(fee)}
-          </Link>
-        </h3>
-        <ClaimStatusText status={c.status} />
+    <article className={a.review} aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`} className={a.claimTitle}>
+        <Link to={`/transfers/${encodeURIComponent(c.id)}`}>
+          {c.player}, {eurMillions(fee)}
+        </Link>
+      </h3>
+      <ClaimStatusText status={c.status} />
+      <div className={a.body}>
         <dl className={s.facts}>
-          <div className={s.fact}>
-            <dt>Claimed fee</dt>
-            <dd>
-              <Num>{price(fee)}</Num> <span className={s.muted}>({eurMillions(fee)})</span>
-            </dd>
-          </div>
-          <div className={s.fact}>
-            <dt>Current mark</dt>
-            <dd>{mark !== null ? <Num>{price(mark)}</Num> : <Skeleton width={72} />}</dd>
-          </div>
-          <div className={s.fact}>
-            <dt>Move</dt>
-            <dd>{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width={56} />}</dd>
-          </div>
-          <div className={s.fact}>
-            <dt>Source</dt>
-            <dd>{c.source}</dd>
-          </div>
-          <div className={s.fact}>
-            <dt>Proposed by</dt>
-            <dd>{c.proposer}</dd>
-          </div>
-          <div className={s.fact}>
-            <dt>SHA-256</dt>
-            <dd className={s.mono}>{c.document.sha256}</dd>
-          </div>
+          <Fact label="Target mark (fee)">
+            <Eur value={fee} />
+          </Fact>
+          <Fact label="Current mark">{mark !== null ? <Eur value={mark} /> : <Skeleton width={72} />}</Fact>
+          <Fact label="Move">{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width={56} />}</Fact>
+          <Fact label="Source">{c.source}</Fact>
+          <Fact label="Proposed by">{c.proposer}</Fact>
+          <Fact label="SHA-256">
+            <span className={s.mono}>{c.document.sha256}</span>
+          </Fact>
         </dl>
-
-        <label htmlFor={`${id}-note`} className={s.label}>
-          Note, recorded with the decision
-        </label>
-        <textarea id={`${id}-note`} className={a.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-
-        {c.status === "PROPOSED" && (
-          <p className={a.hint}>
-            {others
-              ? `Another claim is ${others.status === "UNDER_REVIEW" ? "under review" : "in progress"}. One claim at a time can be under review.`
-              : "Starting the review turns new positions off on-chain until this claim is approved or rejected."}
-          </p>
-        )}
-        <div className={s.row}>
-          {c.status === "PROPOSED" && (
-            <Button variant="primary" disabled={!token || busy || !!others} loading={busy && decide.variables === "review"} onClick={() => decide.mutate("review")}>
-              Start review
-            </Button>
-          )}
-          {c.status === "UNDER_REVIEW" && (
-            <Button variant="primary" disabled={!token || busy} onClick={() => setConfirming(true)}>
-              Approve
-            </Button>
-          )}
-          <Button variant="short" disabled={!token || busy} loading={busy && decide.variables === "reject"} onClick={() => decide.mutate("reject")}>
-            Reject
-          </Button>
+        <div className={a.document}>
+          <DocumentView claim={c} />
         </div>
-        {!token && <p className={a.hint}>Enter the admin token to decide.</p>}
-        {decide.isError && !confirming && (
-          <p className={a.problem} role="alert">
-            {describeRefusal(decide.error)}
-          </p>
-        )}
       </div>
+
+      <label htmlFor={`${id}-note`} className={s.label}>
+        Note, recorded with the decision
+      </label>
+      <textarea id={`${id}-note`} className={a.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+
+      {c.status === "PROPOSED" && others && (
+        <p className={a.hint}>Another claim is {others.status === "UNDER_REVIEW" ? "under review" : "in progress"}. One claim at a time can be under review.</p>
+      )}
+      <div className={a.decisions}>
+        {c.status === "PROPOSED" && (
+          <Button variant="primary" disabled={!token || busy || !!others} onClick={() => open("review")}>
+            Start review
+          </Button>
+        )}
+        {c.status === "UNDER_REVIEW" && (
+          <Button variant="primary" disabled={!token || busy} onClick={() => open("approve")}>
+            Approve
+          </Button>
+        )}
+        <Button variant="short" disabled={!token || busy} onClick={() => open("reject")}>
+          Reject
+        </Button>
+      </div>
+      {!token && <p className={a.hint}>Enter the admin token to decide.</p>}
 
       <Dialog
-        open={confirming}
-        onOpenChange={(open) => !busy && setConfirming(open)}
+        open={confirming === "review"}
+        onOpenChange={close}
+        title="Start the review?"
+        description="Starting the review turns new positions off on-chain until this claim is approved or rejected. Closing and withdrawing free collateral still work."
+      >
+        <Confirm busy={busy} error={error} onCancel={() => close(false)} onConfirm={() => decide.mutate("review")} label="Start review" />
+      </Dialog>
+      <Dialog
+        open={confirming === "reject"}
+        onOpenChange={close}
+        title="Reject this proposal?"
+        description="A rejected proposal is final: it cannot be reviewed or approved again. If it was under review, new positions turn on again."
+      >
+        <Confirm busy={busy} error={error} onCancel={() => close(false)} onConfirm={() => decide.mutate("reject")} label="Reject" variant="short" />
+      </Dialog>
+      <Dialog
+        open={confirming === "approve"}
+        onOpenChange={close}
         title="Approve this transfer?"
         description="Approval cannot be undone. The guardian then moves the mark to the fee in steps, and every open position is re-priced in place."
       >
         {mark !== null && bps !== undefined && (
           <ApproveSummary fee={fee} mark={mark} maxMoveBps={bps} oi={state ? { long: BigInt(state.oiLong), short: BigInt(state.oiShort) } : null} />
         )}
-        <ApproveConfirm busy={busy} error={decide.isError ? describeRefusal(decide.error) : null} onCancel={() => setConfirming(false)} onApprove={() => decide.mutate("approve")} fee={fee} />
+        <ApproveConfirm busy={busy} error={error} onCancel={() => close(false)} onApprove={() => decide.mutate("approve")} fee={fee} />
       </Dialog>
     </article>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={s.fact}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function Confirm(props: { busy: boolean; error: string | null; onCancel: () => void; onConfirm: () => void; label: string; variant?: "primary" | "short" }) {
+  return (
+    <>
+      {props.error && (
+        <p className={a.problem} role="alert">
+          {props.error}
+        </p>
+      )}
+      <div className={a.actions}>
+        <Button variant="secondary" onClick={props.onCancel} disabled={props.busy}>
+          Cancel
+        </Button>
+        <Button variant={props.variant ?? "primary"} loading={props.busy} onClick={props.onConfirm}>
+          {props.label}
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -263,20 +302,29 @@ function ApproveSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigi
   return (
     <>
       <dl className={a.summary}>
-        <dt>Fee, the target mark</dt>
+        <dt>Target mark (fee)</dt>
         <dd>
-          <Num>{price(fee)}</Num> ({eurMillions(fee)})
+          <Eur value={fee} />
         </dd>
         <dt>Current mark</dt>
         <dd>
-          <Num>{price(mark)}</Num>
+          <Eur value={mark} />
         </dd>
         <dt>Move</dt>
         <dd>
-          <Num>{`${fee > mark ? "+" : fee < mark ? MINUS : ""}${price(fee > mark ? fee - mark : mark - fee)}`}</Num> (<Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num>)
+          {up ? "+" : fee < mark ? MINUS : ""}
+          <Eur value={up ? fee - mark : mark - fee} /> (<Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num>)
         </dd>
         <dt>Oracle updates</dt>
-        <dd>{steps === null ? "Too many to count" : <><Num>{integer(steps)}</Num> of at most <Num>{percentBps(maxMoveBps)}</Num> each</>}</dd>
+        <dd>
+          {steps === null ? (
+            "Too many to count"
+          ) : (
+            <>
+              <Num>{integer(steps)}</Num> {steps === 1 ? "step" : "steps"} of up to <Num>{percentBps(maxMoveBps)}</Num>
+            </>
+          )}
+        </dd>
         {oi !== null && (
           <>
             <dt>Open positions</dt>
@@ -314,7 +362,7 @@ function ApproveConfirm({ busy, error, onCancel, onApprove, fee }: { busy: boole
           Cancel
         </Button>
         <Button variant="primary" disabled={!checked} loading={busy} onClick={onApprove}>
-          Approve and move the mark to {price(fee, 4)}
+          Approve and move the mark to {eurMillions(fee)}
         </Button>
       </div>
     </>
@@ -344,26 +392,17 @@ function Opening({ token }: { token: string | null }) {
       {x ? (
         <>
           <dl className={s.facts}>
-            <div className={s.fact}>
-              <dt>Indicative price</dt>
-              <dd>{priceE6 !== null ? <><Num>{price(priceE6)}</Num> ({eurMillions(priceE6)})</> : "Bids and asks do not cross yet"}</dd>
-            </div>
-            <div className={s.fact}>
-              <dt>Matched at that price</dt>
-              <dd>
-                <Num>{units(BigInt(x.matchedQty), "floor")}</Num> units
-              </dd>
-            </div>
-            <div className={s.fact}>
-              <dt>Bids and asks</dt>
-              <dd>
-                <Num>{units(BigInt(x.bidQty), "floor")}</Num> and <Num>{units(BigInt(x.askQty), "floor")}</Num> units
-              </dd>
-            </div>
+            <Fact label="Indicative price">{priceE6 !== null ? <Eur value={priceE6} /> : "Bids and asks do not cross yet"}</Fact>
+            <Fact label="Matched at that price">
+              <Num>{units(BigInt(x.matchedQty), "floor")}</Num> units
+            </Fact>
+            <Fact label="Bids and asks">
+              <Num>{units(BigInt(x.bidQty), "floor")}</Num> and <Num>{units(BigInt(x.askQty), "floor")}</Num> units
+            </Fact>
           </dl>
           <div className={s.row}>
             <Button variant="primary" disabled={!token || priceE6 === null} onClick={() => setConfirming(true)}>
-              {priceE6 !== null ? `Open the market at ${price(priceE6, 4)}` : "Open the market"}
+              {priceE6 !== null ? `Open the market at ${eurMillions(priceE6)}` : "Open the market"}
             </Button>
           </div>
           {!token && <p className={a.hint}>Enter the admin token to open the market.</p>}
@@ -381,8 +420,7 @@ function Opening({ token }: { token: string | null }) {
       >
         {priceE6 !== null && (
           <p className={a.warning}>
-            The mark becomes <Num>{price(priceE6)}</Num> ({eurMillions(priceE6)}). If the books change first, the guardian opens at the clearing price at
-            that moment.
+            The mark becomes <Eur value={priceE6} />. If the books change first, the guardian opens at the clearing price at that moment.
           </p>
         )}
         {open.isError && (
