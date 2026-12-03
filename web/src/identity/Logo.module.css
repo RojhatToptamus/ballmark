@@ -1,0 +1,46 @@
+.mark {
+  display: block;
+  flex: none;
+  color: inherit;
+}
+
+.md { width: var(--logo-mark); height: var(--logo-mark); }
+.lg { width: var(--avatar-xl); height: var(--avatar-xl); }
+.xl { width: var(--space-16); height: var(--space-16); }
+
+.rise rect,
+.rise path,
+.fall path {
+  stroke: currentColor;
+}
+
+.fall rect {
+  fill: currentColor;
+}
+
+.color .rise rect,
+.color .rise path {
+  stroke: var(--positive);
+}
+
+.color .fall rect {
+  fill: var(--negative);
+}
+
+.color .fall path {
+  stroke: var(--negative);
+}
+
+.lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.word {
+  font-size: var(--text-logo);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-3xl);
+}

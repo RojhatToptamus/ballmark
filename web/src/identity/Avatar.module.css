@@ -1,0 +1,24 @@
+.avatar {
+  display: block;
+  flex: none;
+  border-radius: var(--radius-full);
+}
+
+.xs { width: var(--avatar-xs); height: var(--avatar-xs); }
+.sm { width: var(--avatar-sm); height: var(--avatar-sm); }
+.md { width: var(--avatar-md); height: var(--avatar-md); }
+.lg { width: var(--avatar-lg); height: var(--avatar-lg); }
+.xl { width: var(--avatar-xl); height: var(--avatar-xl); }
+
+.ring {
+  fill: none;
+  stroke: var(--avatar-ring);
+  stroke-width: 1;
+}
+
+.initials {
+  fill: var(--on-kit);
+  font-family: var(--font);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-3xl);
+}
