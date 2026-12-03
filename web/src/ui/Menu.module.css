@@ -49,7 +49,7 @@
 }
 
 .item[data-highlighted] {
-  background: var(--fill);
+  background: var(--surface-hover);
 }
 
 .item[data-disabled] {
@@ -83,4 +83,13 @@
   .item {
     min-height: var(--touch-min);
   }
+}
+
+.item:active {
+  background: var(--surface-active);
+}
+
+/* Selected: the check mark and medium weight, different from hover and focus. */
+.item[data-state="checked"] {
+  font-weight: var(--weight-medium);
 }

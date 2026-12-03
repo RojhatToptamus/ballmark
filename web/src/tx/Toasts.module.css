@@ -97,7 +97,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .close:hover {
-    background: var(--fill);
+    background: var(--surface-hover);
     color: var(--text);
   }
 }
@@ -169,4 +169,8 @@
     bottom: calc(var(--control-lg) + var(--space-8) + env(safe-area-inset-bottom));
     width: auto;
   }
+}
+
+.close:active:not(:disabled) {
+  background: var(--surface-active);
 }

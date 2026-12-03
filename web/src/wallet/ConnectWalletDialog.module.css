@@ -16,17 +16,13 @@
   background: var(--surface);
   color: var(--text);
   text-align: left;
-  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease);
 }
 
-.option:active:not(:disabled) {
-  transform: scale(var(--press-scale));
-}
 
 @media (hover: hover) and (pointer: fine) {
   .option:hover:not(:disabled) {
-    background: var(--fill-subtle);
-    border-color: var(--line-strong);
+    background: var(--surface-hover);
   }
 }
 
@@ -77,4 +73,8 @@
   color: var(--text-2);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
+}
+
+.option:active:not(:disabled) {
+  background: var(--surface-active);
 }

@@ -16,6 +16,7 @@ import { NotDerived, Pnl } from "./derived";
 import { grantText, useFaucet } from "./faucet";
 import { useFunds } from "./Funds";
 import s from "./AccountPanel.module.css";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 export function AccountPanel() {
   const { publicKey } = useWallet();
@@ -72,10 +73,10 @@ export function AccountPanel() {
       ) : (
         <>
           <dl className={s.rows}>
-            <Row label={<Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>} value={value((p) => <Num>{usdc(p.equity)}</Num>)} unit={pf ? "USDC" : undefined} />
+            <Row label={<Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>} value={value((p) => <AnimatedNumber text={usdc(p.equity)} value={p.equity} />)} unit={pf ? "USDC" : undefined} />
             <Row
               label={<Term definition="Collateral above the initial margin, rounded down, as of the last settlement. If the mark moved since, slightly less can be available.">Withdrawable</Term>}
-              value={value((p) => <Num>{usdc(p.withdrawable, "floor")}</Num>)}
+              value={value((p) => <AnimatedNumber text={usdc(p.withdrawable, "floor")} value={p.withdrawable} />)}
               unit={pf ? "USDC" : undefined}
             />
             <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={value((p) => <Num>{usdc(p.initialMargin)}</Num>)} unit={pf ? "USDC" : undefined} />

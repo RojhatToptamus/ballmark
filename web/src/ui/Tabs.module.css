@@ -71,3 +71,29 @@
 .panel:focus-visible {
   outline-offset: var(--space-1);
 }
+
+/* Hover and press: a pill behind the label, inside the bar's height, so the underline stays the selected mark. */
+.tab {
+  position: relative;
+  isolation: isolate;
+}
+
+.tab::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-2) calc(-1 * var(--space-2));
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover::before {
+    background: var(--surface-hover);
+  }
+}
+
+.tab:active::before {
+  background: var(--surface-active);
+}

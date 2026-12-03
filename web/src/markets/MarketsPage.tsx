@@ -12,8 +12,8 @@ import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useLiveMarketState, useMarkHistory } from "../network/queries";
 import { Button } from "../ui/Button";
-import { ChevronDown, SortIcon } from "../ui/icons";
-import { Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/Menu";
+import { Dropdown } from "../ui/Dropdown";
+import { SortIcon } from "../ui/icons";
 import { Num } from "../ui/Num";
 import { SearchField } from "../ui/SearchField";
 import { Segmented } from "../ui/Segmented";
@@ -27,6 +27,7 @@ import { useMarkets } from "./useMarkets";
 import { useWatchlist } from "./watchlist";
 import { WatchStar } from "./WatchStar";
 import s from "./MarketsPage.module.css";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 type Filter = "all" | "watchlist";
 
@@ -78,7 +79,7 @@ export function MarketsPage() {
             <h1 className={s.title}>Markets</h1>
             <p className={s.meta}>{all ? `${all.length} ${all.length === 1 ? "market" : "markets"} on players' transfer values` : <Skeleton width="24ch" />}</p>
           </div>
-          <SearchField className={s.search} value={query} onChange={setQuery} label="Search markets" placeholder="Search player, club or position" />
+          <SearchField className={s.search} value={query} onChange={setQuery} label="Search markets" placeholder="Search players" />
         </div>
         <div className={s.filterRow}>
           <Segmented<Filter>
@@ -167,29 +168,18 @@ function SortHeader({ label, k, sort, onSort, numeric = false }: { label: string
   );
 }
 
-/** Below 1024 px the cards have no column headers; this menu sorts them. */
+/** Below 1024 px the cards have no column headers; this dropdown sorts them. */
 function SortMenu({ sort, onChange }: { sort: { key: SortKey; dir: SortDir }; onChange: (s: { key: SortKey; dir: SortDir }) => void }) {
-  const current = SORTS.find((x) => x.key === sort.key)!;
   return (
     <div className={s.sortMenu}>
-      <Menu>
-        <MenuTrigger asChild>
-          <Button size="sm" variant="ghost" aria-label={`Sort by ${current.label}`}>
-            Sort: {current.label}
-            <ChevronDown />
-          </Button>
-        </MenuTrigger>
-        <MenuContent>
-          <MenuLabel>Sort by</MenuLabel>
-          <MenuRadioGroup value={sort.key} onValueChange={(v) => onChange({ key: v as SortKey, dir: SORTS.find((x) => x.key === v)!.dir })}>
-            {SORTS.map((x) => (
-              <MenuRadioItem key={x.key} value={x.key}>
-                {x.label}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </MenuContent>
-      </Menu>
+      <Dropdown<SortKey>
+        label="Sort by"
+        prefix="Sort:"
+        variant="ghost"
+        value={sort.key}
+        onChange={(k) => onChange({ key: k, dir: SORTS.find((x) => x.key === k)!.dir })}
+        options={SORTS.map((x) => ({ value: x.key, label: x.label, text: x.label }))}
+      />
     </div>
   );
 }
@@ -239,7 +229,7 @@ function Derived({ v, render }: { v: Covered<bigint>; render: (x: bigint) => Rea
   return <span title={v.note ? `${v.note} Derived from indexed history.` : "Derived from indexed history."}>{render(v.value)}</span>;
 }
 
-const Change = ({ value }: { value: bigint }) => <Num className={value > 0n ? s.up : value < 0n ? s.down : undefined}>{changePercentE6(value)}</Num>;
+const Change = ({ value }: { value: bigint }) => <AnimatedNumber className={value > 0n ? s.up : value < 0n ? s.down : undefined} text={changePercentE6(value)} value={value} />;
 
 /** The 24h change; when its reference is the opening (a market younger than 24 hours), it says so under the value. */
 function ChangeCell({ v }: { v: Covered<bigint> }) {
@@ -267,7 +257,7 @@ function Row({ m, now, spark, watched, onWatch }: ItemProps) {
         <Sparkline series={pre ? NOT_OPEN : spark} />
       </td>
       <td className={s.numeric} title={pre ? "No traded price before the opening" : `${price(mark)} (€m)`}>
-        {pre ? DASH : <Num className={s.strong}>{eurMillions(mark)}</Num>}
+        {pre ? DASH : <AnimatedNumber className={s.strong} text={eurMillions(mark)} value={mark} />}
       </td>
       <td className={s.numeric}>
         <ChangeCell v={change24h(m, now)} />

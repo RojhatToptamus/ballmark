@@ -1,5 +1,5 @@
-/* Buttons (DESIGN.md 9). Press feedback is a scale on the whole button; hover changes the fill only. Disabled uses
-   fixed tokens, so its contrast is known; the reason is shown next to the button by its owner. */
+/* Buttons (DESIGN.md 8.1 and 9). Hover and press change the background only, so nothing moves. Disabled uses fixed
+   tokens, so its contrast is known; the reason is shown next to the button by its owner. */
 .button {
   position: relative;
   display: inline-flex;
@@ -11,12 +11,9 @@
   font-weight: var(--weight-medium);
   white-space: nowrap;
   user-select: none;
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.button:active:not(:disabled) {
-  transform: scale(var(--press-scale));
-}
 
 .sm {
   height: var(--control-sm);
@@ -76,19 +73,22 @@
   border-color: var(--line-control);
 }
 
+/* Hover changes the background only; pressed is one step stronger; disabled has neither (DESIGN.md 8.1). */
 @media (hover: hover) and (pointer: fine) {
   .primary:hover:not(:disabled) { background: var(--ink-hover); }
   .secondary:hover:not(:disabled) { background: var(--fill-hover); }
-  .ghost:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+  .ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
   .long:hover:not(:disabled) { background: var(--positive-solid-hover); }
   .short:hover:not(:disabled) { background: var(--negative-solid-hover); }
   .danger:hover:not(:disabled) { background: var(--negative-tint); }
 }
 
-.secondary:active:not(:disabled),
-.ghost:active:not(:disabled) {
-  background: var(--fill-active);
-}
+.primary:active:not(:disabled) { background: var(--ink-active); }
+.secondary:active:not(:disabled) { background: var(--fill-active); }
+.ghost:active:not(:disabled) { background: var(--surface-active); color: var(--text); }
+.long:active:not(:disabled) { background: var(--positive-solid-active); }
+.short:active:not(:disabled) { background: var(--negative-solid-active); }
+.danger:active:not(:disabled) { background: linear-gradient(var(--surface-active) 0 0), var(--negative-tint); color: var(--negative); }
 
 .button:disabled {
   background: var(--fill);

@@ -54,16 +54,13 @@
   line-height: var(--leading-xs);
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.chip:active:not(:disabled) {
-  transform: scale(var(--press-scale));
-}
 
 @media (hover: hover) and (pointer: fine) {
   .chip:hover:not(:disabled) {
-    background: var(--fill);
+    background: var(--surface-hover);
     color: var(--text);
   }
 }
@@ -133,4 +130,8 @@
   .chip {
     height: var(--touch-min);
   }
+}
+
+.chip:active:not(:disabled) {
+  background: var(--surface-active);
 }

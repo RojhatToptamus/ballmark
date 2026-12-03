@@ -12,10 +12,10 @@ import { useAuction, useBlockTime, useBook, useLiveMarketState, useMarkHistory }
 import { Eur, Num } from "../ui/Num";
 import { Delayed, Skeleton } from "../ui/states";
 import { Tag } from "../ui/Tag";
-import { Tick } from "../ui/Tick";
 import { Term } from "../ui/Tip";
 import { FixingBanner } from "./FixingBanner";
 import s from "./MarketHeader.module.css";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 export function MarketHeader() {
   const { config } = useNetwork();
@@ -98,9 +98,7 @@ function Headline({ mark }: { mark: bigint }) {
   return (
     <>
       <p className={s.priceValue} title={`${price(mark)} (€m)`}>
-        <Tick value={mark}>
-          <Num>{eurMillions(mark)}</Num>
-        </Tick>
+        <AnimatedNumber text={eurMillions(mark)} value={mark} indicator />
       </p>
       <p className={s.priceLine}>
         <span className={s.priceLabel}>
@@ -112,7 +110,7 @@ function Headline({ mark }: { mark: bigint }) {
         <span className={s.change} data-direction={direction ?? undefined} title={change ? `Against ${price(change.reference)} (€m), from indexed oracle updates.` : undefined}>
           {change ? (
             <>
-              <Num>{changePercentE6(change.ratio)}</Num> {change.label}
+              <AnimatedNumber text={changePercentE6(change.ratio)} value={change.ratio} /> {change.label}
             </>
           ) : (
             " "

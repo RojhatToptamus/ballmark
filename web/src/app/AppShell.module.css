@@ -335,3 +335,29 @@
     gap: var(--space-1);
   }
 }
+
+/* Hover and press: a pill behind the label, inside the bar's height, so the underline stays the selected mark. */
+.navLink {
+  position: relative;
+  isolation: isolate;
+}
+
+.navLink::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-3) calc(-1 * var(--space-2));
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .navLink:hover::before {
+    background: var(--surface-hover);
+  }
+}
+
+.navLink:active::before {
+  background: var(--surface-active);
+}

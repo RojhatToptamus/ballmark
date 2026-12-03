@@ -14,7 +14,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   height: var(--control-md);
-  padding: 0 var(--space-2) 0 var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-4);
   border: var(--hairline) solid var(--line-control);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -23,21 +23,19 @@
   line-height: var(--leading-md);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease);
 }
 
-.trigger:active {
-  transform: scale(var(--press-scale));
-}
 
 @media (hover: hover) and (pointer: fine) {
   .trigger:hover {
-    background: var(--fill);
+    background: var(--surface-hover);
   }
 }
 
+.trigger:active,
 .trigger[data-state="open"] {
-  border-color: var(--line-strong);
+  background: var(--surface-active);
 }
 
 .trigger.compact {

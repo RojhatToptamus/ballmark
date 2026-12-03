@@ -119,7 +119,7 @@
   margin: 0 calc(-1 * var(--space-1));
   padding: 0 var(--space-1);
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -128,7 +128,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .sort:hover {
-    background: var(--fill);
+    background: var(--surface-hover);
     color: var(--text);
   }
 }
@@ -151,7 +151,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .row:hover td {
-    background: var(--fill-subtle);
+    background: var(--surface-hover);
   }
 }
 
@@ -283,12 +283,12 @@
   border: var(--hairline) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  transition: border-color var(--dur-1) var(--ease);
+  transition: background-color var(--dur-1) var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
-    border-color: var(--line-strong);
+    background: linear-gradient(var(--surface-hover) 0 0), var(--surface);
   }
 }
 
@@ -366,4 +366,16 @@
   .search {
     width: 100%;
   }
+}
+
+.sort:active {
+  background: var(--surface-active);
+}
+
+.row:active td {
+  background: var(--surface-active);
+}
+
+.card:active {
+  background: linear-gradient(var(--surface-active) 0 0), var(--surface);
 }

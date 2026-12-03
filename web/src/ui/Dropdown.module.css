@@ -1,0 +1,145 @@
+/* Trigger: the button sizes, radius and states; the chevron turns when the panel is open. */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.sm {
+  height: var(--control-sm);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.md {
+  height: var(--control-md);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+.secondary { background: var(--fill); }
+.ghost { background: transparent; color: var(--text-2); }
+
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover { background: var(--fill-hover); }
+  .ghost:hover { background: var(--surface-hover); color: var(--text); }
+}
+
+.secondary:active,
+.secondary[data-state="open"] { background: var(--fill-active); }
+.ghost:active,
+.ghost[data-state="open"] { background: var(--surface-active); color: var(--text); }
+
+.prefix {
+  color: var(--text-2);
+  font-weight: var(--weight-regular);
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  color: var(--icon);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.trigger[data-state="open"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Panel: the overlay surface, radius and inner padding of every menu. */
+.panel {
+  z-index: var(--z-popover);
+  min-width: var(--w-dropdown);
+  padding: var(--space-1);
+  border: var(--hairline) solid var(--line-overlay);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: dropdown-in var(--dur-3) var(--ease-out);
+}
+
+.panel[data-state="closed"] {
+  animation: dropdown-out var(--dur-2) var(--ease-out) forwards;
+}
+
+@keyframes dropdown-in {
+  from { opacity: 0; transform: scale(var(--enter-scale)); }
+}
+
+@keyframes dropdown-out {
+  to { opacity: 0; transform: scale(var(--enter-scale)); }
+}
+
+.item,
+.sheetItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  text-align: left;
+  outline: none;
+  cursor: default;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.item[data-highlighted],
+.sheetItem:hover {
+  background: var(--surface-hover);
+}
+
+.item:active,
+.sheetItem:active {
+  background: var(--surface-active);
+}
+
+.item[data-state="checked"],
+.sheetItem[aria-selected="true"] {
+  font-weight: var(--weight-medium);
+}
+
+.sheetItem:focus-visible {
+  outline: var(--rule) solid var(--accent);
+  outline-offset: calc(-1 * var(--rule));
+}
+
+.check {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+@media (pointer: coarse) {
+  .item,
+  .sheetItem {
+    min-height: var(--touch-min);
+  }
+  .sm {
+    height: var(--control-sm);
+  }
+}

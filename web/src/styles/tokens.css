@@ -36,7 +36,12 @@
   --text: var(--gray-12);
   --ink: var(--gray-12);
   --ink-hover: oklch(0.300 0.012 255);
+  --ink-active: oklch(0.380 0.012 255);
   --on-ink: var(--gray-0);
+
+  /* ---- interaction states (DESIGN.md 8.1): overlays for transparent and surface controls */
+  --surface-hover: oklch(0.200 0.012 255 / 0.045);
+  --surface-active: oklch(0.200 0.012 255 / 0.085);
 
   /* ---- semantic roles (3.3) */
   --accent: oklch(0.530 0.180 262);
@@ -45,10 +50,12 @@
   --positive: oklch(0.520 0.130 152);
   --positive-solid: oklch(0.520 0.130 152);
   --positive-solid-hover: oklch(0.480 0.125 152);
+  --positive-solid-active: oklch(0.440 0.105 152);
   --positive-tint: oklch(0.955 0.035 152);
   --negative: oklch(0.550 0.195 25);
   --negative-solid: oklch(0.550 0.195 25);
   --negative-solid-hover: oklch(0.500 0.190 25);
+  --negative-solid-active: oklch(0.455 0.165 25);
   --negative-tint: oklch(0.960 0.018 25);
   --warning: oklch(0.550 0.115 65);
   --warning-tint: oklch(0.965 0.034 85);
@@ -85,9 +92,6 @@
   --chart-fill-opacity: 0.16;
   --chart-readout-h: 52px;
   --chart-marker: 10px;
-
-  /* The focus ring of fields: an accent border plus this soft halo, the same on every input. */
-  --focus-halo: 0 0 0 3px var(--accent-tint);
 
   /* ---- depth (6.2) */
   --shadow-overlay: 0 1px 2px oklch(0.200 0.012 255 / 0.06), 0 8px 24px oklch(0.200 0.012 255 / 0.10);
@@ -171,6 +175,7 @@
   --w-dialog-sm: 440px;
   --w-dialog-md: 560px;
   --w-menu: 280px;
+  --w-dropdown: 160px;
   --w-tooltip: 280px;
   --w-drawer: 320px;
   --w-prose: 640px;
@@ -180,7 +185,7 @@
   --w-equity: 136px;
   --w-wallet: 148px;
   --w-wallet-compact: 96px;
-  --w-network: 104px;
+  --w-network: 112px;
   --w-network-compact: 80px;
   --w-address: 120px;
   --col-price: 112px;
@@ -244,7 +249,7 @@
   --dur-3: 200ms;
   --dur-4: 240ms;
   --dur-flash: 800ms;
-  --press-scale: 0.97;
+  --dur-roll: 300ms;
   --enter-scale: 0.97;
   --enter-shift: 8px;
   --exit-shift: 4px;
@@ -269,6 +274,9 @@
   --gray-12: oklch(0.960 0.004 255);
 
   --ink-hover: oklch(0.880 0.006 255);
+  --ink-active: oklch(0.810 0.006 255);
+  --surface-hover: oklch(0.960 0.004 255 / 0.06);
+  --surface-active: oklch(0.960 0.004 255 / 0.11);
   --on-ink: oklch(0.165 0.005 255);
 
   --accent: oklch(0.720 0.135 262);
@@ -277,10 +285,12 @@
   --positive: oklch(0.760 0.150 152);
   --positive-solid: oklch(0.720 0.150 152);
   --positive-solid-hover: oklch(0.770 0.150 152);
+  --positive-solid-active: oklch(0.810 0.120 152);
   --positive-tint: oklch(0.245 0.035 152);
   --negative: oklch(0.700 0.165 22);
   --negative-solid: oklch(0.680 0.175 22);
   --negative-solid-hover: oklch(0.730 0.165 22);
+  --negative-solid-active: oklch(0.770 0.120 22);
   --negative-tint: oklch(0.250 0.045 22);
   --warning: oklch(0.820 0.130 80);
   --warning-tint: oklch(0.275 0.045 75);
@@ -315,7 +325,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --press-scale: 1;
     --enter-scale: 1;
     --enter-shift: 0px;
     --exit-shift: 0px;

@@ -76,16 +76,13 @@
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-2);
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.close:active {
-  transform: scale(var(--press-scale));
-}
 
 @media (hover: hover) and (pointer: fine) {
   .close:hover {
-    background: var(--fill);
+    background: var(--surface-hover);
     color: var(--text);
   }
 }
@@ -186,4 +183,8 @@
     width: var(--touch-min);
     height: var(--touch-min);
   }
+}
+
+.close:active:not(:disabled) {
+  background: var(--surface-active);
 }

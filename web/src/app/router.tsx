@@ -19,6 +19,8 @@ export const router = createBrowserRouter([
       { path: "transfers", lazy: () => import("../pages/TransfersPage").then((m) => ({ Component: m.TransfersPage })) },
       { path: "transfers/:id", lazy: () => import("../pages/TransferPage").then((m) => ({ Component: m.TransferPage })) },
       { path: "admin", lazy: () => import("../pages/AdminPage").then((m) => ({ Component: m.AdminPage })) },
+      // Development only: the controls gallery used for state screenshots.
+      ...(import.meta.env.DEV ? [{ path: "dev/controls", lazy: () => import("../dev/ControlsGallery").then((m) => ({ Component: m.ControlsGallery })) }] : []),
       { path: "*", element: <NotFoundPage /> },
     ],
   },

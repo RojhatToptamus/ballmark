@@ -23,6 +23,7 @@ import { NetworkControl } from "./NetworkControl";
 import { PageGate } from "./PageGate";
 import { ThemeToggle } from "./ThemeToggle";
 import s from "./AppShell.module.css";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 const NAV = [
   { to: "/", label: "Markets", match: (p: string) => p === "/" || p.startsWith("/markets") },
@@ -117,7 +118,7 @@ function AccountSummary() {
   return (
     <Link to="/portfolio" className={`${s.equitySlot} ${s.equity}`} aria-label={pf ? `Equity ${usdc(pf.equity)} USDC, open portfolio` : "Open portfolio"}>
       <span className={s.equityLabel}>Equity</span>
-      <span className={s.equityValue}>{pf ? <Num>{usdc(pf.equity)}</Num> : <span className={s.equityPending}>—</span>} USDC</span>
+      <span className={s.equityValue}>{pf ? <AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> : <span className={s.equityPending}>—</span>} USDC</span>
     </Link>
   );
 }

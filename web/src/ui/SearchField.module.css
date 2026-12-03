@@ -7,22 +7,29 @@
   align-items: center;
   width: var(--w-search);
   height: var(--control-md);
-  border: var(--hairline) solid transparent;
   border-radius: var(--radius-md);
   background: var(--fill);
-  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: background-color var(--dur-1) var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .field:hover {
-    border-color: var(--line-strong);
+    background: var(--fill-hover);
   }
 }
 
 .field:focus-within {
-  border-color: var(--accent);
-  background: var(--surface);
-  box-shadow: var(--focus-halo);
+  background: var(--fill-hover);
+}
+
+/* The shared focus ring, on the field, after keyboard focus only (base.css hides it after pointer input). */
+.field:has(.input:focus-visible) {
+  outline: var(--rule) solid var(--accent);
+  outline-offset: var(--space-0-5);
+}
+
+html[data-input="pointer"] .field:has(.input:focus-visible) {
+  outline: none;
 }
 
 .icon {
@@ -36,7 +43,7 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 var(--space-2) 0 calc(var(--space-3) + var(--icon-sm) + var(--space-2));
+  padding: 0 var(--space-2) 0 calc(var(--space-3) + var(--icon-sm) + var(--space-1-5));
   border: 0;
   outline: 0;
   background: transparent;
@@ -85,18 +92,20 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--icon);
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.clear:active {
-  transform: scale(var(--press-scale));
-}
 
 @media (hover: hover) and (pointer: fine) {
   .clear:hover {
-    background: var(--fill-hover);
+    background: var(--surface-hover);
     color: var(--text);
   }
+}
+
+.clear:active {
+  background: var(--surface-active);
+  color: var(--text);
 }
 
 /* Touch screens have no keyboard shortcut and need 16 px text against zoom. */

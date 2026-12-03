@@ -33,20 +33,17 @@
   border-radius: var(--radius-md);
   background: var(--fill);
   color: var(--text);
-  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: background-color var(--dur-1) var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .input:hover {
-    border-color: var(--line-strong);
+    background: var(--fill-hover);
   }
 }
 
-.input:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--surface);
-  box-shadow: var(--focus-halo);
+.input:focus {
+  background: var(--fill-hover);
 }
 
 .input[aria-invalid="true"] {

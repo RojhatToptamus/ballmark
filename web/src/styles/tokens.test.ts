@@ -76,7 +76,8 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ["--on-solid", "--positive-solid", TEXT], ["--on-solid", "--positive-solid-hover", TEXT],
   ["--on-solid", "--negative-solid", TEXT], ["--on-solid", "--negative-solid-hover", TEXT],
   ["--warning", "--bg", TEXT], ["--warning", "--surface", TEXT], ["--text", "--warning-tint", TEXT], ["--warning", "--warning-tint", UI],
-  ["--on-ink", "--ink", TEXT], ["--on-ink", "--ink-hover", TEXT],
+  ["--on-ink", "--ink", TEXT], ["--on-ink", "--ink-hover", TEXT], ["--on-ink", "--ink-active", TEXT],
+  ["--on-solid", "--positive-solid-active", TEXT], ["--on-solid", "--negative-solid-active", TEXT],
   // Chart colors read at run time (MarkChart, Sparkline): the direction lines and the crosshair are UI parts, axis
   // labels are text.
   ["--positive", "--fill-subtle", UI], ["--negative", "--fill-subtle", UI], ["--text-2", "--bg", UI],

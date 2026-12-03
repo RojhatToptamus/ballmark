@@ -1,0 +1,85 @@
+.number {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+  transition: color var(--dur-3) var(--ease);
+}
+
+.number[data-dir="up"] { color: var(--positive); }
+.number[data-dir="down"] { color: var(--negative); }
+
+.digits {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* One character cell, one line high, clipping a two-digit reel. */
+.cell {
+  display: inline-block;
+  height: 1lh;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.char::before {
+  content: attr(data-c);
+}
+
+.reel {
+  display: flex;
+  flex-direction: column;
+}
+
+.reel::before {
+  content: attr(data-top);
+}
+
+.reel::after {
+  content: attr(data-bottom);
+}
+
+.reel[data-dir="up"] {
+  animation: roll-up var(--dur-roll) var(--ease-out) forwards;
+}
+
+.reel[data-dir="down"] {
+  transform: translateY(-50%);
+  animation: roll-down var(--dur-roll) var(--ease-out) forwards;
+}
+
+@keyframes roll-up {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+
+@keyframes roll-down {
+  from { transform: translateY(-50%); }
+  to { transform: translateY(0); }
+}
+
+/* The triangle's slot is always there, so it appears without moving anything. */
+.triangle {
+  width: var(--space-2);
+  height: var(--space-2);
+  align-self: center;
+  fill: currentColor;
+  visibility: hidden;
+}
+
+.number[data-dir] .triangle {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel[data-dir="up"],
+  .reel[data-dir="down"] {
+    animation: none;
+  }
+  .reel[data-dir="up"] {
+    transform: translateY(-50%);
+  }
+  .reel[data-dir="down"] {
+    transform: none;
+  }
+}

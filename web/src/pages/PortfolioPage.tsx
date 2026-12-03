@@ -19,6 +19,7 @@ import { Delayed, Empty, Skeleton } from "../ui/states";
 import { Term } from "../ui/Tip";
 import { useWalletUi } from "../wallet/walletUi";
 import s from "./PortfolioPage.module.css";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 export function PortfolioPage() {
   const { publicKey } = useWallet();
@@ -103,13 +104,13 @@ function Overview() {
           <dt>
             <Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>
           </dt>
-          <dd>{value(pf ? <><Num>{usdc(pf.equity)}</Num> <span className={s.unit}>USDC</span></> : none ? <span className={s.muted}>No trading account</span> : "—", "12ch")}</dd>
+          <dd>{value(pf ? <><AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> <span className={s.unit}>USDC</span></> : none ? <span className={s.muted}>No trading account</span> : "—", "12ch")}</dd>
         </div>
         <div>
           <dt>
             <Term definition="Collateral above the initial margin, rounded down, as of the last settlement.">Withdrawable</Term>
           </dt>
-          <dd>{value(pf ? <><Num>{usdc(pf.withdrawable, "floor")}</Num> <span className={s.unit}>USDC</span></> : "—")}</dd>
+          <dd>{value(pf ? <><AnimatedNumber text={usdc(pf.withdrawable, "floor")} value={pf.withdrawable} /> <span className={s.unit}>USDC</span></> : "—")}</dd>
         </div>
         <div>
           <dt>

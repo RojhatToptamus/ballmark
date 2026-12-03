@@ -2,7 +2,7 @@
 // Levels outside the trade band are dimmed behind a labelled boundary. Levels with the wallet's own orders carry a
 // marker bar and say so to screen readers. The book is as tall as the chart in every state.
 import { useWallet } from "@solana/wallet-adapter-react";
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import { aggregate, type Level } from "../lib/book";
 import { describeFailure } from "../lib/failure";
 import { fixed, percentE6, price, units, usdc } from "../lib/format";
@@ -10,10 +10,10 @@ import { useMarketState, useBook } from "../network/queries";
 import { Num } from "../ui/Num";
 import { Delayed, Empty, Failure } from "../ui/states";
 import { type Precision, usePrecision } from "./precision";
-import { ChevronDown } from "../ui/icons";
-import { Tick } from "../ui/Tick";
+import { Dropdown } from "../ui/Dropdown";
 import { InfoTip } from "../ui/Tip";
 import s from "./OrderBook.module.css";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 const STEP: Record<Precision, bigint> = { 2: 10_000n, 3: 1_000n, 4: 100n };
 const E6 = 1_000_000n;
@@ -23,7 +23,6 @@ export function OrderBook() {
   const phase = useMarketState().data?.phase;
   const owner = useWallet().publicKey?.toBase58() ?? null;
   const [precision, setPrecision] = usePrecision();
-  const precisionId = useId();
   const decimals = precision;
   const data = book.data;
   const open = phase !== undefined && phase !== "PRE_OPENING";
@@ -41,16 +40,17 @@ export function OrderBook() {
           reserve collateral, so a fill fails when the maker no longer has the margin. Orders that fill at the mark
           show the price they fill at now.
         </InfoTip>
-        <label htmlFor={precisionId} className="visually-hidden">
-          Price precision
-        </label>
         <span className={s.precision}>
-          <select id={precisionId} className={s.select} value={precision} onChange={(e) => setPrecision(Number(e.target.value) as Precision)}>
-            <option value="2">0.01</option>
-            <option value="3">0.001</option>
-            <option value="4">0.0001</option>
-          </select>
-          <ChevronDown className={s.chevron} />
+          <Dropdown<string>
+            label="Price precision"
+            value={String(precision)}
+            onChange={(v) => setPrecision(Number(v) as Precision)}
+            options={[
+              { value: "2", label: "0.01" },
+              { value: "3", label: "0.001" },
+              { value: "4", label: "0.0001" },
+            ]}
+          />
         </span>
       </div>
 
@@ -146,11 +146,9 @@ function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigin
       <span role="cell" className={s.mark}>
         {mark !== null && (
           <>
-            <Tick value={mark}>
-              <span title={`${price(mark)} (€m)`}>
-                <Num>{fixed(mark, decimals)}</Num>
-              </span>
-            </Tick>{" "}
+            <span title={`${price(mark)} (€m)`}>
+              <AnimatedNumber text={fixed(mark, decimals)} value={mark} />
+            </span>{" "}
             <span className={s.midLabel}>Mark</span>
           </>
         )}

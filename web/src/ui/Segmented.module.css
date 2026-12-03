@@ -31,7 +31,7 @@
   color: var(--text-2);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
 .track .option {
@@ -56,6 +56,13 @@
   .option:hover:not(:disabled):not([aria-checked="true"]) {
     color: var(--text);
   }
+  .track .option:hover:not(:disabled):not([aria-checked="true"]) {
+    background: var(--surface-hover);
+  }
+}
+
+.track .option:active:not(:disabled):not([aria-checked="true"]) {
+  background: var(--surface-active);
 }
 
 .track .option[aria-checked="true"] {

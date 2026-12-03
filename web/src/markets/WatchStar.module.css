@@ -1,4 +1,4 @@
-/* Off: an outline in the icon color. Hover: ink. Pressed: a short scale. On: filled ink. */
+/* Off: an outline in the icon color. Hover: --surface-hover and ink. Pressed: --surface-active. On: filled ink. */
 .star {
   position: relative;
   z-index: var(--z-raised);
@@ -11,7 +11,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--icon);
-  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
 
 .star svg {
@@ -26,14 +26,11 @@
 
 @media (hover: hover) and (pointer: fine) {
   .star:hover {
-    background: var(--fill);
+    background: var(--surface-hover);
     color: var(--text);
   }
 }
 
-.star:active {
-  transform: scale(var(--press-scale));
-}
 
 .star[aria-pressed="true"] {
   color: var(--text);
@@ -48,4 +45,8 @@
     width: var(--touch-min);
     height: var(--touch-min);
   }
+}
+
+.star:active:not(:disabled) {
+  background: var(--surface-active);
 }

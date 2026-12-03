@@ -4,7 +4,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-5);
+  padding: var(--space-6);
   border: var(--hairline) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -51,11 +51,14 @@
   resize: vertical;
 }
 
-.note:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--surface);
-  box-shadow: var(--focus-halo);
+@media (hover: hover) and (pointer: fine) {
+  .note:hover {
+    background: var(--fill-hover);
+  }
+}
+
+.note:focus {
+  background: var(--fill-hover);
 }
 
 .hint,
