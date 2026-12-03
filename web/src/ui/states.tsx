@@ -37,3 +37,12 @@ export function Failure({ title, children, compact, fill }: StateProps) {
     </div>
   );
 }
+
+/** Shown next to values that are kept from the last successful read while refreshing fails. */
+export function Delayed({ children }: { children: ReactNode }) {
+  return (
+    <p className={s.delayed} role="status">
+      {children}
+    </p>
+  );
+}

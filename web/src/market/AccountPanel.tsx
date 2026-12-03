@@ -13,7 +13,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
-import { Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { Term } from "../ui/Tip";
 import { useFunds } from "./Funds";
 import s from "./AccountPanel.module.css";
@@ -62,6 +62,7 @@ export function AccountPanel() {
           </div>
         )}
       </div>
+      {snap && snapshot.isError && <Delayed>Balances not updated: {describeFailure(snapshot.error)}</Delayed>}
       {failure && !snap ? (
         <Failure title="Account unavailable" compact>
           {describeFailure(failure)}

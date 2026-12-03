@@ -67,3 +67,22 @@
     animation: none;
   }
 }
+
+.delayed {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+.delayed::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--caution);
+  transform: translateY(-1px);
+}
