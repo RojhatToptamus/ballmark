@@ -11,7 +11,7 @@ price. Estimated valuations from third parties are never used.
 This repository is a **hackathon prototype**. All financial operations (collateral, trades, PnL, liquidation,
 withdrawal) are real on-chain instructions of a patched [percolator-lean](https://github.com/aeyakovenko/percolator-lean)
 core. The market's oracle and admin authority is an off-chain TypeScript service, the *guardian*, which is a
-trusted party. There is no frontend yet. Read "Trust assumptions" and "Known limitations" before relying on
+trusted party. A web app in `web/` lets users trade with their own wallets. Read "Trust assumptions" and "Known limitations" before relying on
 anything here.
 
 ## Layout
@@ -29,6 +29,8 @@ anything here.
 | `scripts/` | Local validator, Agave installer, bootstrap, guardian runner, buffer clean-up. |
 | `tests/` | End-to-end runs that send real transactions, and unit tests of the SDK's pure parts (`tests/unit/`). |
 | `fixtures/` | A fictional disclosure document used by the tests. |
+| `web/` | The web app (Vite, React, TypeScript): market page, trading, portfolio, transfers and the operator page. See `web/README.md`. |
+| `types/` | Browser globals for the SDK's DOM-only typecheck. |
 
 ## Requirements
 
@@ -202,6 +204,19 @@ it sends the same signed bytes again. A failure has one of six kinds: `rejected`
 execute, so a retry is safe), `rpc` (the endpoint failed) and `timeout` (the outcome is unknown: look at the account
 before trying again). `tests/e2e-wallet.ts` uses the SDK exactly as the web app does.
 
+## Web app
+
+The web app in `web/` uses the browser SDK and the guardian API. Users sign their own transactions with a Wallet
+Standard wallet, or on localnet and devnet with a test wallet whose key stays in the browser.
+
+```bash
+pnpm demo:localnet --price 5000000        # terminal 2, with ADMIN_TOKEN set: a fresh market, opened, with resting orders
+pnpm web:dev                               # terminal 3: http://localhost:5173, forwards /api to GUARDIAN_URL (default 127.0.0.1:8787)
+```
+
+`web/README.md` describes the configuration, the build, the unit tests (`pnpm web:test`) and the browser tests
+(`pnpm web:e2e`) with their prerequisites.
+
 ## How the market works
 
 Price unit: `1.000000` = EUR 1 million, so a price in E6 units equals a fee in whole euros. Collateral and PnL
@@ -268,8 +283,8 @@ reclaims SOL from abandoned loader buffers.
 
 ### How the code behaves on an unreliable endpoint
 
-- Every RPC request has a 30-second limit. Network errors, time-outs and HTTP 502, 503 and 504 are retried up to four
-  times with growing waits. web3.js retries HTTP 429 itself. `RPC_DEBUG=1` prints every answer that is not HTTP 200.
+- Every RPC request has a 30-second limit. For reads, network errors, time-outs and HTTP 502, 503 and 504 are retried
+  up to four times with growing waits. A `sendTransaction` request is never repeated by this layer. web3.js retries HTTP 429 itself. `RPC_DEBUG=1` prints every answer that is not HTTP 200.
 - Transactions are confirmed by polling their signature status, not over a websocket. While a transaction is not
   seen, the same signed bytes are sent again.
 - A transaction is signed again only after its blockhash expired without it, or when it was never sent. If its
@@ -282,6 +297,17 @@ reclaims SOL from abandoned loader buffers.
   a rate-limit answer, the indexer makes no request for 15 seconds and then continues where it stopped.
 - The public devnet endpoint can answer a JSON-RPC batch in a different order than the requests (seen on 2026-12-03;
   JSON-RPC allows it). The indexer matches each transaction in a batch answer by its own signature.
+
+### Status on 3 December 2026
+
+- The programs are deployed (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`, LimitMatcher
+  `CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`). No guardian is hosted and the web app has not been run against
+  devnet.
+- `pnpm test:wallet` on the public endpoint: 33 of 33 checks, with the indexer fixes described above.
+- `pnpm test:e2e` on the public endpoint: the last complete run matched 49 of 50 checks. The mismatch came from the
+  batch-order problem above, which was fixed afterwards and is covered by a unit test. The full run has not been
+  repeated on devnet since.
+- Not run on devnet: the deficit, close-band, opening-dust and close-exact tests.
 
 ### Run plan
 
@@ -346,6 +372,9 @@ Operational limits of this prototype:
   showed (same raw close, fee and shortfall). For any other liquidation `qty` is the raw basis closed, before the ADL
   index: the event and the activity entry then have `qtyKind: "raw"` (else `"units"`), and the sentence says that the
   size in units is not known.
+- Two browser tabs of one wallet can place limit orders into the same slot of its book within about a second: the
+  LimitMatcher replaces an occupied slot without an error. The web app reserves slots within one tab; only a program
+  change can close the gap between tabs.
 - The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
   per transaction is a follow-up.
 - State is kept in files and SQLite on one host. The admin token is shared, the API has no TLS, and the market's
