@@ -102,6 +102,11 @@ export class Store {
     const r = this.db.prepare("SELECT price, slot, block_time FROM marks WHERE block_time IS NOT NULL AND block_time <= ? ORDER BY block_time DESC, slot DESC LIMIT 1").get(time) as { price: string; slot: number; block_time: number } | undefined;
     return r ? { price: r.price, slot: r.slot, blockTime: r.block_time } : null;
   }
+  /** Indexed oracle updates with a block time in (`from`, `to`] (unix seconds), oldest first. */
+  marksBetween(from: number, to: number): { price: string; slot: number; blockTime: number }[] {
+    return (this.db.prepare("SELECT price, slot, block_time FROM marks WHERE block_time IS NOT NULL AND block_time > ? AND block_time <= ? ORDER BY slot ASC").all(from, to) as { price: string; slot: number; block_time: number }[])
+      .map((r) => ({ price: r.price, slot: r.slot, blockTime: r.block_time }));
+  }
   /** The latest indexed oracle update of one kind that has a block time. */
   latestMarkOfKind(kind: OracleUpdateKind): { price: string; slot: number; blockTime: number } | null {
     const r = this.db.prepare("SELECT m.price, m.slot, m.block_time FROM marks m JOIN oracle_kinds k ON k.signature = m.signature WHERE k.kind = ? AND m.block_time IS NOT NULL ORDER BY m.slot DESC LIMIT 1").get(kind) as { price: string; slot: number; block_time: number } | undefined;

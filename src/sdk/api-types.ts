@@ -103,6 +103,11 @@ export interface MarketSummary {
   /** sum of qty × price / 1e6 of indexed trades in the last 24 h; null when coverage is incomplete */
   volume24hUsdc: U64 | null;
   trades24h: number | null;
+  /** The mark over the last 24 h for a sparkline: at most 48 points, the last indexed mark of each 30-minute bucket
+   *  (`t` unix seconds, `p` price), oldest first; buckets without a mark are left out. Marks before the opening are
+   *  left out, so a market younger than 24 h starts at its opening; for an older market an empty first bucket shows
+   *  the mark at the window's start. null when the index does not cover the window; empty before the opening. */
+  mark24h: { t: number; p: U64 }[] | null;
   /** unix seconds from which the store has complete history */
   indexedSince: number | null;
   asOfSlot: number;

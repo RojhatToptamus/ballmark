@@ -7,8 +7,27 @@ import type { Store } from "./store.ts";
 export const DAY_SECONDS = 86_400;
 /** The 24-hour figures need an indexer that is at most this many slots (about a minute) behind the chain read. */
 export const CAUGHT_UP_SLOTS = 150;
+/** The 24-hour mark series has one point per 30-minute bucket at most: 48 points. */
+export const BUCKET_SECONDS = 1_800;
+const BUCKETS = DAY_SECONDS / BUCKET_SECONDS;
 
-export type IndexedFigures = Pick<MarketSummary, "mark24hAgo" | "opening" | "volume24hUsdc" | "trades24h" | "indexedSince">;
+export type IndexedFigures = Pick<MarketSummary, "mark24hAgo" | "opening" | "volume24hUsdc" | "trades24h" | "mark24h" | "indexedSince">;
+
+/** The mark series of the window (`start`, `start` + 24 h]: the last indexed mark of each 30-minute bucket, oldest
+ *  first. Marks before the opening (the placeholder price of a closed market) are left out, and the bucket of the
+ *  opening shows the opening itself, so the series of a market younger than 24 hours starts at the opening. For a
+ *  market opened before the window, an empty first bucket shows the mark in effect at the window's start. */
+function markSeries(store: Store, start: number, now: number, opening: { price: string; slot: number; blockTime: number } | null, atStart: { price: string; slot: number } | null): { t: number; p: string }[] {
+  const points: ({ t: number; p: string; fixed?: boolean } | undefined)[] = new Array(BUCKETS).fill(undefined);
+  for (const m of store.marksBetween(start, now)) {
+    if (opening && m.slot < opening.slot) continue;
+    const b = Math.min(BUCKETS - 1, Math.floor((m.blockTime - start - 1) / BUCKET_SECONDS));
+    if (points[b]?.fixed) continue;
+    points[b] = { t: m.blockTime, p: m.price, fixed: opening?.slot === m.slot };
+  }
+  if (!points[0] && atStart && (!opening || atStart.slot >= opening.slot)) points[0] = { t: start, p: atStart.price };
+  return points.filter((x): x is { t: number; p: string; fixed?: boolean } => x !== undefined).map(({ t, p }) => ({ t, p }));
+}
 
 /**
  * `now`: unix seconds. `createdAt`: unix seconds at which the deployment was created. `indexedThrough`: the slot
@@ -30,17 +49,19 @@ export function indexedFigures(store: Store, o: { now: number; createdAt: number
 
   const opening = store.latestMarkOfKind("opening");
   const before = coversStart ? store.markAtTime(start) : null;
-  let volume24hUsdc: string | null = null, trades24h: number | null = null;
+  let volume24hUsdc: string | null = null, trades24h: number | null = null, mark24h: { t: number; p: string }[] | null = null;
   if (caughtUp && (fromBeginning || coversStart)) {
     const { trades, undated } = store.tradesAfter(start);
     if (!undated) {
       volume24hUsdc = (trades.reduce((s, t) => s + t.qty * t.price, 0n) / 1_000_000n).toString();
       trades24h = trades.length;
     }
+    // indexed from its beginning without an opening: the market has not opened, there is no price to draw yet
+    mark24h = !opening && fromBeginning ? [] : markSeries(store, start, o.now, opening, before);
   }
   return {
     mark24hAgo: before?.price ?? null,
     opening: opening ? { price: opening.price, blockTime: opening.blockTime } : null,
-    volume24hUsdc, trades24h, indexedSince,
+    volume24hUsdc, trades24h, mark24h, indexedSince,
   };
 }
