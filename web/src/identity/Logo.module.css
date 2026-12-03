@@ -8,27 +8,17 @@
 .lg { width: var(--avatar-xl); height: var(--avatar-xl); }
 .xl { width: var(--space-16); height: var(--space-16); }
 
-.rise rect,
-.rise path,
-.fall path {
-  stroke: currentColor;
-}
-
-.fall rect {
+.rise,
+.fall {
   fill: currentColor;
 }
 
-.color .rise rect,
-.color .rise path {
-  stroke: var(--positive);
+.color .rise {
+  fill: var(--positive);
 }
 
-.color .fall rect {
+.color .fall {
   fill: var(--negative);
-}
-
-.color .fall path {
-  stroke: var(--negative);
 }
 
 .lockup {

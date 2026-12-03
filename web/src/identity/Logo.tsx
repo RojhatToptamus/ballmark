@@ -1,6 +1,6 @@
-// The Ballmark mark (DESIGN.md 2.1): a hollow rising candle and a higher, filled falling candle. The master is a
-// geometric drawing on a 24-unit grid whose edges fall on whole pixels at 24 px. Monochrome by default
-// (currentColor); the color version paints the rise positive and the fall negative and is meant for icons only.
+// The Ballmark mark (DESIGN.md 2.1): two triangles on one diagonal, a rise and a higher fall. Chosen on 3 December 2026
+// from six directions (results/design/logo, local). Monochrome by default (currentColor); the color version paints the
+// rise positive and the fall negative and is meant for icons only, never next to live prices.
 import s from "./Logo.module.css";
 
 interface MarkProps {
@@ -12,14 +12,8 @@ interface MarkProps {
 export function Mark({ size = "md", color = false, className }: MarkProps) {
   return (
     <svg className={[s.mark, s[size], color && s.color, className].filter(Boolean).join(" ")} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <g className={s.rise}>
-        <rect x="4" y="10" width="6" height="8" rx="1" fill="none" strokeWidth="2" />
-        <path d="M7 6.5V9M7 19v2.5" fill="none" strokeWidth="2" strokeLinecap="round" />
-      </g>
-      <g className={s.fall}>
-        <rect x="13" y="5" width="8" height="9" rx="2" />
-        <path d="M17 2.5V5M17 14v3.5" fill="none" strokeWidth="2" strokeLinecap="round" />
-      </g>
+      <path className={s.rise} d="M3 21h12L9 9z" />
+      <path className={s.fall} d="M9 3h12l-6 12z" />
     </svg>
   );
 }
