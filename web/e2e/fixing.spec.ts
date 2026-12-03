@@ -52,6 +52,8 @@ test("a fixing that doubles the mark liquidates a minimal short and reduces the 
   // The long rests a bid one millionth above the mark, so it is the best bid; both shorts sell into it, one with
   // everything it can open.
   await limitOrder(long, "Long", mark + 1n, "40", true);
+  // Max uses the depth of the book this page last read: wait until it shows the long's 40-unit bid.
+  await expect(minimal.getByRole("table", { name: "Order book" }).getByRole("row").filter({ has: minimal.getByRole("cell", { name: "40", exact: true }) }).first()).toBeVisible({ timeout: 30_000 });
   await marketShort(minimal, "Max");
   await marketShort(covered, "10");
 
