@@ -1,7 +1,7 @@
 import type { MarketParams, MarketState } from "@ballmark/sdk/api-types";
 import { describe, expect, it } from "vitest";
 import type { MarketView } from "@ballmark/sdk";
-import { carrySteps, marketStatus, withChain } from "./market";
+import { carrySteps, chainPhase, marketStatus, withChain } from "./market";
 
 const params: MarketParams = {
   imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000,
@@ -68,5 +68,11 @@ describe("withChain", () => {
   });
   it("keeps the phase the service derived from transfer claims", () => {
     expect(withChain(state({ phase: "FIXING_UNDER_REVIEW" }), view({ oracleAgeSlots: 10n })).phase).toBe("FIXING_UNDER_REVIEW");
+  });
+  it("takes the phase from the chain where the chain decides it, in the guardian's order", () => {
+    expect(chainPhase("OPEN", { status: 1, deficitMode: true })).toBe("WIND_DOWN");
+    expect(chainPhase("FIXING_CARRYING", { status: 0, deficitMode: true })).toBe("DEFICIT");
+    expect(chainPhase("DEFICIT", { status: 0, deficitMode: false })).toBe("OPEN");
+    expect(chainPhase("PRE_OPENING", { status: 0, deficitMode: false })).toBe("PRE_OPENING");
   });
 });

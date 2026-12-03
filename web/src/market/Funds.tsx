@@ -111,7 +111,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
           }
         />
         <p id={ids.note} className={problem ? s.problem : s.note} aria-live="polite">
-          {problem ?? (portfolio && amount !== null ? [readAs(parsed), afterText(mode, portfolio.equity, portfolio.withdrawable, amount)].filter(Boolean).join(". ") : " ")}
+          {problem ?? (portfolio && amount !== null ? [readAs(parsed), afterText(mode, portfolio.equity, portfolio.withdrawable, amount, portfolio.position !== null)].filter(Boolean).join(". ") : " ")}
         </p>
         <Button type="submit" variant="primary" size="lg" block disabled={!ready}>
           {t.title}
@@ -121,8 +121,12 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
   );
 }
 
-/** Deposits and withdrawals move capital one to one, so the account after is exact arithmetic on chain values. */
-function afterText(mode: FundsMode, equity: bigint, withdrawable: bigint, amount: bigint): string {
+/**
+ * A deposit moves capital one to one, so the equity after is exact. A withdrawal is exact only without a position:
+ * with one, the withdrawal first settles the position to the mark, and the balances after follow from that.
+ */
+function afterText(mode: FundsMode, equity: bigint, withdrawable: bigint, amount: bigint, position: boolean): string {
+  if (mode === "withdraw" && position) return "Your position is settled to the mark first, so the exact balances after are known only then.";
   return mode === "deposit"
     ? `Equity after the deposit: ${usdc(equity + amount)} USDC.`
     : `Equity after the withdrawal: ${usdc(equity - amount)} USDC; still withdrawable: ${usdc(withdrawable - amount, "floor")} USDC.`;

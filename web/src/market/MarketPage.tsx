@@ -15,6 +15,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Num } from "../ui/Num";
 import { Segmented } from "../ui/Segmented";
+import { RegionBoundary } from "../ui/RegionBoundary";
 import { Failure } from "../ui/states";
 import { AccountPanel } from "./AccountPanel";
 import { ChartPanel } from "./ChartPanel";
@@ -55,7 +56,9 @@ export function MarketPage() {
     <PrecisionProvider>
       <div className={s.page}>
         <div className={s.head}>
-          <MarketHeader />
+          <RegionBoundary name="The market header">
+            <MarketHeader />
+          </RegionBoundary>
         </div>
         <div className={s.switch}>
           <Segmented<Panel>
@@ -71,22 +74,36 @@ export function MarketPage() {
           />
         </div>
         <section className={s.chart} data-active={panel === "chart"} aria-label="Price chart">
-          <ChartPanel />
+          <RegionBoundary name="The price chart">
+            <ChartPanel />
+          </RegionBoundary>
         </section>
         <section className={s.book} data-active={panel === "book"} aria-label="Order book">
-          <OrderBook />
+          <RegionBoundary name="The order book">
+            <OrderBook />
+          </RegionBoundary>
         </section>
         {mobile && (
           <section className={s.tape} data-active={panel === "trades"} aria-label="Trades">
-            <TradesTape />
+            <RegionBoundary name="The trades">
+              <TradesTape />
+            </RegionBoundary>
           </section>
         )}
         <aside className={s.side} aria-label="Trade">
-          {!mobile && <Ticket side={side} onSideChange={setSide} />}
-          <AccountPanel />
+          {!mobile && (
+            <RegionBoundary name="The ticket">
+              <Ticket side={side} onSideChange={setSide} />
+            </RegionBoundary>
+          )}
+          <RegionBoundary name="The account">
+            <AccountPanel />
+          </RegionBoundary>
         </aside>
         <section className={s.tabs} aria-label="Your positions, orders and history">
-          <MarketTabs showTrades={!mobile} />
+          <RegionBoundary name="Positions, orders and history">
+            <MarketTabs showTrades={!mobile} />
+          </RegionBoundary>
         </section>
         {mobile && (
           <section className={s.summary} aria-label="Your position">

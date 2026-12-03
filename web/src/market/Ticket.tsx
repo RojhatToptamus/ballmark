@@ -140,8 +140,12 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
     const p = kind === "limit" ? limitPrice : mark;
     if (!p) return null;
     const free = portfolio.equity > portfolio.initialMargin ? portfolio.equity - portfolio.initialMargin : 0n;
+    // Per unit: initial margin and trade fee at the price, the worst spread in the band, and the price-impact fee.
+    // That fee is impactBps × OI × mark × growth of |premium|, and the premium grows by at most the spread's share of
+    // the mark times qty/OI, so per unit it is at most impactFeeBps of the spread.
     const slippage = kind === "market" ? (takerSide === "buy" ? mk.band.high - mark : mark - mk.band.low) : 0n;
-    let q = (free * E6) / ((p * (mk.params.imBps + mk.params.tradeFeeBps)) / 10_000n + slippage);
+    const impact = (slippage * mk.params.impactFeeBps) / 10_000n;
+    let q = (free * E6) / ((p * (mk.params.imBps + mk.params.tradeFeeBps)) / 10_000n + slippage + impact);
     if (kind === "market" && publicKey) {
       const depth = planTake(orders, { side: takerSide, qty: 10n ** 18n, excludeOwner: publicKey }, { markPrice: mark, band: mk.band }).filledQty;
       if (depth < q) q = depth;

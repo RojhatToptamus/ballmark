@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { DisclosureLink } from "../disclosure/RiskDisclosure";
 import { integer } from "../lib/format";
 import { networkLabel } from "../lib/network";
@@ -6,6 +6,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useHealth, useMarketState } from "../network/queries";
 import { ClusterBadge } from "../ui/Badge";
 import { Num } from "../ui/Num";
+import { RegionBoundary } from "../ui/RegionBoundary";
 import { Tip } from "../ui/Tip";
 import { Wordmark } from "../ui/Wordmark";
 import { WalletButton } from "../wallet/WalletButton";
@@ -17,6 +18,7 @@ const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.navLi
 
 export function AppShell() {
   const { network, config, rpcError } = useNetwork();
+  const { pathname } = useLocation();
   return (
     <div className={s.shell}>
       <a href="#content" className={s.skip}>
@@ -53,7 +55,9 @@ export function AppShell() {
           // configuration there is no endpoint and nothing can be signed; the pages show their own unavailable state.
           <NetworkCheck failed={rpcError !== null} />
         ) : (
-          <Outlet />
+          <RegionBoundary key={pathname} name="This page">
+            <Outlet />
+          </RegionBoundary>
         )}
       </main>
       <StatusBar />
