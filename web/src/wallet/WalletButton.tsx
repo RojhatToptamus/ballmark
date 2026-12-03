@@ -9,7 +9,7 @@ import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
-import { useWalletUi } from "./WalletProvider";
+import { useWalletUi } from "./walletUi";
 import s from "./WalletButton.module.css";
 
 export function WalletButton() {

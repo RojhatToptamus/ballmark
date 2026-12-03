@@ -8,7 +8,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { Dialog } from "../ui/Dialog";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
 import { describeWalletError } from "./errors";
-import { useWalletUi } from "./WalletProvider";
+import { useWalletUi } from "./walletUi";
 import s from "./ConnectWalletDialog.module.css";
 
 export function ConnectWalletDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

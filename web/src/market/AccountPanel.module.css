@@ -35,7 +35,6 @@
 }
 
 .unit {
-  margin-left: var(--sp-1);
   color: var(--text-2);
   font-size: var(--fs-caption);
 }

@@ -88,7 +88,7 @@ function Row({ label, value, unit }: { label: ReactNode; value: ReactNode; unit?
       <dt>{label}</dt>
       <dd>
         {value}
-        {unit && <span className={s.unit}>{unit}</span>}
+        {unit && <span className={s.unit}> {unit}</span>}
       </dd>
     </div>
   );

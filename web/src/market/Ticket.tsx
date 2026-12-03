@@ -9,7 +9,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState, useTradingAccounts } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
-import { useWalletUi } from "../wallet/WalletProvider";
+import { useWalletUi } from "../wallet/walletUi";
 import s from "./Ticket.module.css";
 
 export type TicketSide = "long" | "short";
