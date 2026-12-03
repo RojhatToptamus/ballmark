@@ -1,7 +1,7 @@
 // Client for the guardian HTTP API. The wire format is the shared contract in src/sdk/api-types.ts; every
 // answer is decoded against it before use.
 import type {
-  Activity, BookOrder, BookSnapshot, ClaimStatus, Cluster, FaucetInfo, FaucetResult, Health, MarketParams, MarketPhase,
+  Activity, BookOrder, BookSnapshot, ClaimStatus, Cluster, FaucetInfo, FaucetResult, FaucetSolSkipped, Health, MarketParams, MarketPhase,
   MarketState, MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo, PriceBand, PublicConfig, Side, Trade,
   TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
@@ -113,7 +113,10 @@ const bookOrder = object<BookOrder>({
 });
 const book = object<BookSnapshot>({ slot: int, markPrice: u64, band, orders: array(bookOrder) });
 
-const faucetResult = object<FaucetResult>({ signatures: array(base58), usdc: u64, solLamports: u64 });
+const faucetResult = object<FaucetResult>({
+  signatures: array(base58), usdc: u64, solLamports: u64,
+  solSkipped: nullable(literal<FaucetSolSkipped>({ disabled: true, already_received: true, wallet_has_sol: true, hourly_cap: true, admin_reserve: true })),
+});
 
 type Claim = TransferClaimView;
 const claim = object<Claim>({

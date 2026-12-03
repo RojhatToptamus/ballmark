@@ -10,7 +10,7 @@ import { createMintToInstruction } from "@solana/spl-token";
 import { Chain } from "../chain.ts";
 import { CLUSTER, FAUCET, IS_LOCAL } from "../config.ts";
 import type { Deployment } from "../deployment.ts";
-import type { FaucetInfo, FaucetResult } from "../sdk/api-types.ts";
+import type { FaucetInfo, FaucetResult, FaucetSolSkipped } from "../sdk/api-types.ts";
 import { associatedTokenAddress, createAssociatedTokenAccountIx } from "../sdk/token.ts";
 import { RequestError } from "./request-error.ts";
 import type { Store } from "./store.ts";
@@ -18,7 +18,7 @@ import type { Store } from "./store.ts";
 export interface FaucetGrant { owner: string; mint: string; at: string; usdc: string; solLamports: string; signatures: string[]; ip?: string }
 const HOUR_MS = 3_600_000;
 
-export type SolSkipped = "disabled" | "already_received" | "wallet_has_sol" | "hourly_cap" | "admin_reserve";
+export type SolSkipped = FaucetSolSkipped;
 /** How much SOL one grant includes, and why none when it is zero. On localnet SOL is airdropped without these rules. */
 export function solGrant(i: { local: boolean; drip: bigint; receivedBefore: boolean; walletLamports: bigint; adminLamports: bigint; solGrantsLastHour: number; cfg: Pick<typeof FAUCET, "solOnlyBelowLamports" | "adminReserveLamports" | "solPerHour"> }): { lamports: bigint; skipped: SolSkipped | null } {
   const none = (skipped: SolSkipped) => ({ lamports: 0n, skipped });
@@ -103,7 +103,7 @@ export class Faucet {
       fs.writeFileSync(this.file, JSON.stringify(this.grants, null, 1));
       const signature = signatures[signatures.length - 1];
       this.store.addActivity(key, { id: `faucet:${signature}`, type: "faucet", usdc: g.usdc, solLamports: g.solLamports, signature, slot: Number(slot), blockTime: null });
-      return { signatures, usdc: g.usdc, solLamports: g.solLamports };
+      return { signatures, usdc: g.usdc, solLamports: g.solLamports, solSkipped: sol.skipped };
     } finally { this.pending.delete(key); }
   }
 }
