@@ -2,7 +2,7 @@
 // answer is decoded against it before use.
 import type {
   Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
-  FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarkHistory, MarkPoint, OracleUpdateKind,
+  FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleUpdateKind,
   Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
@@ -122,6 +122,12 @@ const config = object<PublicConfig>({
   faucet: object<FaucetInfo>({ enabled: bool, usdc: u64, solLamports: u64, cooldownSeconds: int }),
 });
 
+const marketSummary = object<MarketSummary>({
+  id: u64, address: base58, player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str), fictional: bool }), phase,
+  markPrice: u64, oiLong: u64, maxOi: u64, mark24hAgo: nullable(u64), opening: nullable(object<NonNullable<MarketSummary["opening"]>>({ price: u64, blockTime: int })),
+  volume24hUsdc: nullable(u64), trades24h: nullable(int), indexedSince: nullable(int), asOfSlot: int,
+});
+
 const marketState = object<MarketState>({
   slot: int, phase, markPrice: u64, band, premiumE6: i64, lastOracleSlot: int, oracleAgeSlots: int,
   oiLong: u64, oiShort: u64, maxOi: u64, adlLong: u64, adlShort: u64, deficitMode: bool, activeClaimId: nullable(str),
@@ -206,6 +212,7 @@ export const api = {
   health: (signal?: AbortSignal) => request("/health", health, { signal }),
   config: (signal?: AbortSignal) => request("/config", config, { signal }),
   state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
+  markets: (signal?: AbortSignal) => request("/markets", array(marketSummary), { signal }),
   book: (signal?: AbortSignal) => request("/book", book, { signal }),
   /** The latest `limit` points, or with `since` the first `limit` points after that slot; oldest first. */
   markHistory: (q: { limit: number; since?: number }, signal?: AbortSignal) =>

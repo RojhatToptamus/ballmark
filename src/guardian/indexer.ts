@@ -157,16 +157,28 @@ export class Indexer {
    *  belong to other deployments. 0 when the node keeps none of the Dex's transactions. Computed once. */
   private async origin(): Promise<number> {
     const known = this.store.meta<number>("origin");
-    if (typeof known === "number") return known;
-    let before: string | undefined, oldest = 0;
+    if (typeof known === "number") { await this.originTime(known); return known; }
+    let before: string | undefined, oldest = 0, time: number | null = null;
     for (;;) {
       const page = await this.conn.getSignaturesForAddress(this.cfg.dex, { before, limit: 1000 }, "confirmed");
-      if (page.length) oldest = page[page.length - 1].slot;
+      if (page.length) { oldest = page[page.length - 1].slot; time = page[page.length - 1].blockTime ?? null; }
       if (page.length < 1000) break;
       before = page[page.length - 1].signature;
     }
     this.store.setMeta("origin", oldest);
+    if (time !== null) this.store.setMeta("originTime", time);
     return oldest;
+  }
+
+  /** The block time of the origin (unix seconds), from which the store's history starts (GET /markets indexedSince).
+   *  A store written before this was recorded asks the node once per process. */
+  private originTimeAsked = false;
+  private async originTime(origin: number) {
+    if (origin === 0 || this.originTimeAsked || typeof this.store.meta<number>("originTime") === "number") return;
+    this.originTimeAsked = true;
+    let t: number | null = null;
+    try { t = await this.conn.getBlockTime(origin); } catch { /* the block is gone or the node cannot tell */ }
+    if (t !== null) this.store.setMeta("originTime", t);
   }
 
   /** At start: if the node's history begins after the slot the indexer had reached, transactions in between are
