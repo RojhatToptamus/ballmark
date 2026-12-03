@@ -5,11 +5,12 @@
 import fs from "fs";
 import path from "path";
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { createAssociatedTokenAccountIdempotentInstruction, createMintToInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { createMintToInstruction } from "@solana/spl-token";
 import { Chain } from "../chain.ts";
 import { CLUSTER, FAUCET, IS_LOCAL } from "../config.ts";
 import type { Deployment } from "../deployment.ts";
 import type { FaucetInfo, FaucetResult } from "../sdk/api-types.ts";
+import { associatedTokenAddress, createAssociatedTokenAccountIx } from "../sdk/token.ts";
 import { RequestError } from "./request-error.ts";
 
 export interface FaucetGrant { owner: string; mint: string; at: string; usdc: string; solLamports: string; signatures: string[] }
@@ -53,10 +54,9 @@ export class Faucet {
     if (wait > 0) throw new RequestError(`test faucet limit reached; try again in ${wait} s`, 429, { retryAfterSeconds: wait });
     this.pending.add(key);
     try {
-      const ata = getAssociatedTokenAddressSync(this.d.mint, owner);
       const ixs: TransactionInstruction[] = [
-        createAssociatedTokenAccountIdempotentInstruction(this.admin.publicKey, ata, owner, this.d.mint),
-        createMintToInstruction(this.d.mint, ata, this.admin.publicKey, this.cfg.usdc),
+        createAssociatedTokenAccountIx(this.admin.publicKey, owner, this.d.mint),
+        createMintToInstruction(this.d.mint, associatedTokenAddress(this.d.mint, owner), this.admin.publicKey, this.cfg.usdc),
       ];
       const sol = this.cfg.solLamports, signatures: string[] = [];
       if (sol > 0n && IS_LOCAL) signatures.push(await this.chain.airdrop(owner, sol));

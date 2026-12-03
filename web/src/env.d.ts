@@ -6,8 +6,7 @@ declare global {
     readonly VITE_API_URL?: string;
   }
 
-  // Installed by src/polyfills.ts.
-  var Buffer: typeof import("buffer").Buffer;
+  // Buffer (installed by src/polyfills.ts) is declared in ../types/browser-globals.d.ts, shared with the SDK check.
 }
 
 export {};

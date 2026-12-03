@@ -19,5 +19,5 @@
       "@ballmark/sdk/*": ["../src/sdk/*"]
     }
   },
-  "include": ["src", "../src/sdk"]
+  "include": ["src", "../src/sdk", "../types/browser-globals.d.ts"]
 }

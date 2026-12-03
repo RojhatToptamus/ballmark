@@ -20,13 +20,14 @@ anything here.
 |---|---|
 | `programs/` | Patch against percolator-lean, pinned build script, checksums. See `programs/README.md`. |
 | `src/percolator/` | Instruction builders and account parsers for the core and the LimitMatcher. |
-| `src/chain.ts` | RPC helper: send, simulate, account reads, program deployment. |
+| `src/sdk/` | Browser-safe SDK: account discovery, reads, instruction builders, take planner, simulation preview, transaction lifecycle, errors, events, API client and the API wire types. |
+| `src/chain.ts` | Operator RPC helper: send with the admin key, simulate, account reads, program deployment. |
 | `src/deployment.ts` | Program deployment and creation of a Dex, a test-USDC mint and one player market. |
-| `src/client.ts` | Client SDK: user actions and on-chain reads. |
+| `src/client.ts` | Keypair layer over the SDK for scripts and tests. |
 | `src/guardian/` | Guardian service: internal oracle, keeper, opening auction, transfer fixing, deficit reset, transfer oracle, HTTP API. |
 | `src/config.ts` | Risk parameters and environment configuration. |
 | `scripts/` | Local validator, Agave installer, bootstrap, guardian runner, buffer clean-up. |
-| `tests/` | End-to-end runs that send real transactions. |
+| `tests/` | End-to-end runs that send real transactions, and unit tests of the SDK's pure parts (`tests/unit/`). |
 | `fixtures/` | A fictional disclosure document used by the tests. |
 
 ## Requirements
@@ -45,9 +46,11 @@ pnpm install:agave       # once; or set AGAVE_BIN to an existing Agave ≥ 4.4.1
 
 pnpm localnet            # terminal 1: clean local validator on 127.0.0.1:8899 (runs until stopped, prints nothing)
 
-pnpm typecheck           # terminal 2
+pnpm typecheck           # terminal 2: Node code, and src/sdk as browser code (DOM types, no Node types)
+pnpm test:unit           # SDK unit tests, no validator needed
 pnpm test:e2e            # full flow incl. transfer fixing      → results/e2e-localnet.md         (about 5 minutes)
-pnpm test:deficit        # deficit-mode exit                    → results/e2e-deficit-localnet.md (about 4 minutes)
+pnpm test:deficit        # deficit-mode exit                    → results/e2e-deficit-localnet.md (about 2 minutes)
+pnpm test:wallet         # two wallets through the SDK only     → results/e2e-wallet-localnet.md  (about 2 minutes)
 ```
 
 The validator is ready when `getHealth` on `http://127.0.0.1:8899` returns `ok`. Stop it when you are done: its

@@ -3,10 +3,10 @@
 // any device without an index. Accounts created at random addresses, as the test scripts do, are found by a
 // getProgramAccounts scan.
 import { Connection, PublicKey, type AccountInfo, type GetProgramAccountsFilter } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import * as L from "../percolator/index.ts";
 import { LM } from "../percolator/index.ts";
 import type { ChainConfig } from "./config.ts";
+import { associatedTokenAddress } from "./token.ts";
 
 export interface TradingAccountKeys { portfolio: PublicKey | null; book: PublicKey | null }
 
@@ -24,7 +24,7 @@ export async function derivedAccounts(cfg: ChainConfig, owner: PublicKey): Promi
 }
 
 /** The wallet's associated token account for the test-USDC mint (it may not exist yet). */
-export const usdcAccount = (cfg: ChainConfig, owner: PublicKey) => getAssociatedTokenAddressSync(cfg.mint, owner);
+export const usdcAccount = (cfg: ChainConfig, owner: PublicKey) => associatedTokenAddress(cfg.mint, owner);
 
 const keyAt = (b: Buffer, offset: number, key: PublicKey) => b.subarray(offset, offset + 32).equals(key.toBuffer());
 
@@ -40,7 +40,7 @@ export const isBookOf = (cfg: ChainConfig, owner: PublicKey, a: AccountInfo<Buff
 
 function magicFilter(magic: number): GetProgramAccountsFilter {
   const m = Buffer.alloc(4);
-  m.writeUInt32LE(magic);
+  m.writeUInt32LE(magic, 0);
   return { memcmp: { offset: 0, bytes: m.toString("base64"), encoding: "base64" } };
 }
 const keyFilter = (offset: number, key: PublicKey): GetProgramAccountsFilter => ({ memcmp: { offset, bytes: key.toBase58() } });
