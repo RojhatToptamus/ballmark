@@ -9,7 +9,8 @@
 // simulation previews against the confirmed result (fills, trade fee, spread, price-impact fee, account state), a
 // partial fill, long and short, a maker without margin dropped from a take, closing with a reduce-only order,
 // cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, expired blockhash, RPC
-// failure), and the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions.
+// failure), the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions, the
+// single-guardian lock, and a guardian restart.
 import fs from "fs";
 import path from "path";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
@@ -200,6 +201,24 @@ check(count(bobAct, "order_placed") === 5 && count(bobAct, "order_cancelled") ==
 const marks = (await api.markHistory()).points;
 check(marks.some((m) => m.kind === "opening" && m.price === "5000000") && marks.every((m) => m.kind !== "unknown"), `GET /history/mark: the oracle update after the auction at 5.00 is indexed with kind "opening" (${marks.length} update${marks.length === 1 ? "" : "s"} in all)`);
 
+out("\n## 11. One guardian per market, and a restart");
+const second = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+let refused = "";
+try { second.start(); } catch (e) { refused = (e as Error).message; }
+check(/already running/.test(refused), `a second guardian for the same market refuses to start: "${refused}"`);
 g.stop();
 server.close();
+const restarted = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store) });
+restarted.start();
+// the client's kept-alive connection to the old server is reset once, so a failed request counts as "not yet"
+await until("the restarted guardian is healthy", () => api.health().then((h) => h.ok, () => false), 60_000);
+const kept = await api.state(), keptTrades = (await api.trades()).items.length;
+check(kept.phase === "OPEN" && keptTrades === takes.length, `after a restart the guardian still knows the market is open (${kept.phase}) and the indexed history is kept (${keptTrades} trades)`);
+await send(alice, sdk.depositIxs(cfg, alice.owner, alice, Q(10)));
+const seen = await until("the restarted indexer records a new deposit", async () => (await api.activity(alice.owner.toBase58())).items.some((a) => a.type === "deposit" && a.amount === Q(10).toString()), 60_000).then(() => true, () => false);
+check(seen, "the restarted indexer continues: alice's new deposit of 10 appears in her activity");
+
+restarted.stop();
+server2.close();
 r.finish(`e2e-wallet-${CLUSTER}.md`);
