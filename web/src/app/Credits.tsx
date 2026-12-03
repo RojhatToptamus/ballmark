@@ -1,5 +1,5 @@
 // Credits for third-party work in the app. The Lightweight Charts license asks for its attribution notice and a
-// link to tradingview.com; the chart also keeps the library's own attribution logo.
+// link to tradingview.com: the notice is here, and the footer links to tradingview.com ("Charts by TradingView").
 import { useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { TextButton } from "../ui/TextButton";

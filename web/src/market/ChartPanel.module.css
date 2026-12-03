@@ -1,28 +1,22 @@
 .root {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-/* One line in every state: the legend shortens with an ellipsis instead of pushing the range control down. */
+/* ---- header: title and range only */
 .top {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  justify-content: space-between;
+  gap: var(--space-4);
   min-height: var(--control-sm);
 }
 
 .heading {
   display: flex;
-  flex: none;
   align-items: center;
   gap: var(--space-1-5);
-}
-
-.top > :last-child {
-  flex: none;
-  margin-left: auto;
 }
 
 .title {
@@ -31,7 +25,53 @@
   font-weight: var(--weight-semibold);
 }
 
-/* The canvas keeps one height in every state: loading, empty, error and data. */
+/* ---- readout: a fixed height in every state, so nothing moves when data or the crosshair changes it */
+.readout {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: var(--chart-readout-h);
+}
+
+.readPrice {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  letter-spacing: var(--tracking-2xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.readMeta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  white-space: nowrap;
+}
+
+.up { color: var(--positive); }
+.down { color: var(--negative); }
+.flat { color: var(--text-2); }
+
+.span {
+  color: var(--text-3);
+}
+
+.readTime {
+  color: var(--text-3);
+}
+
+.starts {
+  margin-left: auto;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- plot: one height in every state (loading, empty, error, one point, data) */
 .canvas {
   height: var(--h-chart);
 }
@@ -47,26 +87,6 @@
   height: 100%;
 }
 
-/* Price and time of the hovered update (or the latest), over the plot's top left. */
-.readout {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: var(--z-raised);
-  padding: var(--space-0-5) var(--space-1-5);
-  border-radius: var(--radius-xs);
-  background: var(--bg);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.readout[data-hover="true"] {
-  color: var(--text);
-}
-
 .skeleton {
   width: 100%;
   height: 100%;
@@ -74,26 +94,28 @@
   background: var(--fill-subtle);
 }
 
-.legend {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: var(--space-3);
-  overflow: hidden;
-  white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+/* Event markers on the line: a focusable button with a tooltip. Opening: neutral. Transfer: accent. */
+.marker {
+  position: absolute;
+  left: calc(-1 * var(--chart-marker) / 2);
+  top: calc(-1 * var(--chart-marker) / 2);
+  z-index: var(--z-raised);
+  width: var(--chart-marker);
+  height: var(--chart-marker);
+  padding: 0;
+  border: var(--rule) solid var(--surface);
+  border-radius: var(--radius-full);
+  background: var(--text-3);
+  cursor: pointer;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
-.legend li {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.marker[data-kind="fixing"] {
+  background: var(--accent);
 }
 
-.legendNote {
-  color: var(--text-3);
+.marker[data-kind="opening"] {
+  cursor: default;
 }
 
 /* Delayed notes sit under the canvas in a slot of their own; an empty slot takes no space. */
@@ -104,5 +126,8 @@
 @media (width < 48rem) {
   .canvas {
     height: var(--h-chart-mobile);
+  }
+  .readTime {
+    display: none;
   }
 }

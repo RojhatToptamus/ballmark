@@ -77,9 +77,10 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ["--on-solid", "--negative-solid", TEXT], ["--on-solid", "--negative-solid-hover", TEXT],
   ["--warning", "--bg", TEXT], ["--warning", "--surface", TEXT], ["--text", "--warning-tint", TEXT], ["--warning", "--warning-tint", UI],
   ["--on-ink", "--ink", TEXT], ["--on-ink", "--ink-hover", TEXT],
-  // Chart colors read at run time (MarkChart): the line and the crosshair are UI parts, axis labels are text.
-  ["--chart-line", "--surface", UI], ["--chart-line", "--bg", UI], ["--chart-text", "--surface", TEXT], ["--chart-text", "--bg", TEXT],
-  ["--chart-label-text", "--chart-label-bg", TEXT], ["--chart-crosshair", "--surface", UI],
+  // Chart colors read at run time (MarkChart, Sparkline): the direction lines and the crosshair are UI parts, axis
+  // labels are text.
+  ["--positive", "--fill-subtle", UI], ["--negative", "--fill-subtle", UI], ["--text-2", "--bg", UI],
+  ["--chart-text", "--surface", TEXT], ["--chart-text", "--bg", TEXT], ["--chart-crosshair", "--surface", UI], ["--chart-crosshair", "--bg", UI],
 ];
 const kits = Object.keys(light).filter((k) => /^--kit-\d+$/.test(k));
 

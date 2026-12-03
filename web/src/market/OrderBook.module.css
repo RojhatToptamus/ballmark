@@ -58,10 +58,10 @@
   pointer-events: none;
 }
 
-/* As tall as the chart canvas beside it, in every state. */
+/* As tall as the chart beside it (readout and canvas), in every state. */
 .table,
 .area {
-  height: var(--h-chart);
+  height: calc(var(--h-chart) + var(--chart-readout-h) + 2 * var(--space-2) - var(--space-3));
 }
 
 .table {

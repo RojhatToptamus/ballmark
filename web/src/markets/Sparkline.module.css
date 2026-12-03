@@ -6,16 +6,29 @@
 .sm { height: var(--spark-h); }
 .lg { height: var(--spark-h-lg); }
 
+/* The main chart's rules: direction color, a soft fill that fades out, a line that keeps its width when the box
+   stretches. */
+.box { color: var(--text-2); }
+.box[data-direction="up"] { color: var(--positive); }
+.box[data-direction="down"] { color: var(--negative); }
+
 .line {
   fill: none;
-  stroke: var(--text-3);
-  stroke-width: 1.5;
+  stroke: currentColor;
+  stroke-width: 2;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
 
-.box[data-direction="up"] .line { stroke: var(--positive); }
-.box[data-direction="down"] .line { stroke: var(--negative); }
+.fillTop {
+  stop-color: currentColor;
+  stop-opacity: var(--chart-fill-opacity);
+}
+
+.fillBottom {
+  stop-color: currentColor;
+  stop-opacity: 0;
+}
 
 .loading {
   border-radius: var(--radius-xs);

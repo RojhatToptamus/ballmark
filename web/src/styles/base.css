@@ -108,6 +108,13 @@ output {
   outline-offset: var(--space-0-5);
 }
 
+/* Focus rings are for keyboard users. After a pointer press the browser can still match :focus-visible (for example
+   on a radio-role button that moves focus); main.tsx records the last input, and pointer input hides the ring until
+   a key is pressed. Fields keep their own focus border and halo. */
+html[data-input="pointer"] :focus-visible {
+  outline: none;
+}
+
 ::selection {
   background: var(--accent-tint);
   color: var(--text);

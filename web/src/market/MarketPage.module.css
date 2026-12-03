@@ -171,7 +171,7 @@
 }
 
 .skeletonBlock {
-  height: calc(var(--h-chart) + var(--control-sm) + var(--space-3));
+  height: calc(var(--h-chart) + var(--chart-readout-h) + var(--control-sm) + 2 * var(--space-2));
   border-radius: var(--radius-md);
   background: var(--fill-subtle);
 }
@@ -184,7 +184,7 @@
 
 @media (width < 48rem) {
   .skeletonBlock {
-    height: calc(var(--h-chart-mobile) + var(--control-sm) + var(--space-3));
+    height: calc(var(--h-chart-mobile) + var(--chart-readout-h) + var(--control-sm) + 2 * var(--space-2));
   }
   .book .skeletonBlock,
   .skeletonTicket {

@@ -1,108 +1,112 @@
-// The mark price chart (TradingView Lightweight Charts), loaded on demand: it exists only when there is history.
-// Times are block times shown in the viewer's time zone. The price scale spans at least the trade band, so a flat
-// mark does not look volatile. The library's attribution logo stays, as its license asks; the plot keeps room for it.
+// The mark chart (TradingView Lightweight Charts), loaded on demand: it exists only when there is history. A step line,
+// because the mark holds its value until the next oracle update; colored by direction over the visible window; a soft
+// fill that fades out; almost no grid; quiet axis labels in the app's € format. The visible range is fitted to the
+// real data (no empty stretch). The crosshair is a thin vertical line with a dot on the line; the readout above the
+// plot (ChartPanel) follows it. Markers for the opening and transfers are buttons with tooltips over the plot.
+// Attribution for the library is in the app footer and the credits (its license), so the logo is off.
 import type { MarkPoint } from "@ballmark/sdk/api-types";
 import {
-  AreaSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi,
-  LineStyle, LineType, type Time, TickMarkType, type UTCTimestamp,
+  AreaSeries, ColorType, createChart, CrosshairMode, type IChartApi, type ISeriesApi, type LineWidth, LineStyle, LineType, type Time,
+  TickMarkType, type UTCTimestamp,
 } from "lightweight-charts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../app/theme";
 import { tokenColor } from "../lib/cssColor";
+import { Tip } from "../ui/Tip";
 import s from "./ChartPanel.module.css";
 
 export type Range = "1H" | "1D" | "1W" | "1M" | "All";
+export type Direction = "up" | "down" | "flat";
 
-/** An event on the time axis, placed on the oracle update that carries it. Its text is in the legend: labels drawn
- *  on the canvas overlap when events are close and are cut off at the edges. */
-export interface ChartMarker { id: string; time: number; kind: "opening" | "fixing"; text: string }
-const SECONDS: Record<Exclude<Range, "All">, number> = { "1H": 3_600, "1D": 86_400, "1W": 604_800, "1M": 2_592_000 };
-
-/** Below this visible span the time axis shows seconds. */
-const SECONDS_BELOW = 600;
-/** Room on the left of the first point, in pixels, for the first tick label and the attribution logo. */
-const LEFT_ROOM = 64;
+/** An event on the line: the opening or a transfer fixing, at the oracle update that carried it. */
+export interface ChartMarker { id: string; time: number; price: number; kind: "opening" | "fixing"; text: string }
+export interface Hover { value: number; time: number }
 
 const seconds = (t: Time) => (typeof t === "number" ? t : 0);
-const local = (t: Time, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", o).format(new Date(seconds(t) * 1000));
+const local = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", o).format(new Date(t * 1000));
+/** Main chart line: 2.5 px. Sparklines draw 2 px at their smaller size (DESIGN.md 9). */
+const LINE_WIDTH = 2.5 as LineWidth;
+const DIRECTION_TOKEN: Record<Direction, `--${string}`> = { up: "--positive", down: "--negative", flat: "--text-2" };
+
+/** Decimals that tell neighboring ticks apart, at least two: "€23.95m", "€7.485m". */
+function tickDecimals(prices: number[]): number {
+  const step = prices.length > 1 ? Math.abs(prices[1] - prices[0]) : 1;
+  return Math.min(4, Math.max(2, Math.ceil(-Math.log10(step || 1))));
+}
 
 interface Props {
   points: MarkPoint[];
-  range: Range;
+  /** The visible window in unix seconds, already fitted to the data. */
+  from: number;
+  to: number;
+  direction: Direction;
   markers: ChartMarker[];
   onMarkerClick: (id: string) => void;
-  /** Decimals of the last-price label, as selected in the order book. */
-  precision: number;
+  onHover: (h: Hover | null) => void;
   /** Width of the current trade band in €m: the smallest price range the scale shows. */
   bandWidth: number | null;
 }
 
-export default function MarkChart({ points, range, markers, onMarkerClick, precision, bandWidth }: Props) {
+export default function MarkChart({ points, from, to, direction, markers, onMarkerClick, onHover, bandWidth }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Area"> | null>(null);
-  const markerApi = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
-  const click = useRef(onMarkerClick);
   const band = useRef(bandWidth);
-  const short = useRef(false);
+  const hover = useRef(onHover);
+  const [placed, setPlaced] = useState<{ m: ChartMarker; x: number; y: number }[]>([]);
   const { theme } = useTheme();
-  const readout = useRef<HTMLParagraphElement>(null);
-  const latest = useRef<{ value: number; time: number } | null>(null);
-  // Written straight to the element: the crosshair moves many times a second and must not re-render the page.
-  const showReadout = (v: { value: number; time: number } | null) => {
-    const r = v ?? latest.current, box = readout.current;
-    if (!box) return;
-    box.textContent = r ? `€${r.value.toFixed(2)}m · ${r.value.toFixed(precisionRef.current)} · ${local(r.time as Time, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "";
-    box.dataset.hover = v ? "true" : "false";
-  };
-  const precisionRef = useRef(precision);
-  precisionRef.current = precision;
 
   useEffect(() => {
-    click.current = onMarkerClick;
     band.current = bandWidth;
+    hover.current = onHover;
   });
 
   useEffect(() => {
     if (!el.current) return;
     const c = createChart(el.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 12, attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 12, attributionLogo: false },
       grid: { vertLines: { visible: false } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.18 } },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.12, bottom: 0.08 } },
       timeScale: {
         borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
+        fixLeftEdge: true,
+        fixRightEdge: true,
+        rightOffset: 0,
+        lockVisibleTimeRangeOnResize: true,
         tickMarkFormatter: (t: Time, type: TickMarkType) => {
           switch (type) {
-            case TickMarkType.Year: return local(t, { year: "numeric" });
-            case TickMarkType.Month: return local(t, { month: "short" });
-            case TickMarkType.DayOfMonth: return local(t, { day: "numeric", month: "short" });
-            default: return local(t, { hour: "2-digit", minute: "2-digit", ...(short.current ? { second: "2-digit" } : {}) });
+            case TickMarkType.Year: return local(seconds(t), { year: "numeric" });
+            case TickMarkType.Month: return local(seconds(t), { month: "short" });
+            case TickMarkType.DayOfMonth: return local(seconds(t), { day: "numeric", month: "short" });
+            default: return local(seconds(t), { hour: "2-digit", minute: "2-digit" });
           }
         },
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
-        vertLine: { style: LineStyle.Dashed, width: 1 },
-        horzLine: { style: LineStyle.Dashed, width: 1 },
+        vertLine: { width: 1, style: LineStyle.Solid, labelVisible: false },
+        horzLine: { visible: false, labelVisible: false },
       },
       localization: {
         locale: "en-GB",
-        timeFormatter: (t: Time) => local(t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" }),
-        tickmarksPriceFormatter: (prices: number[]) => prices.map((p) => p.toFixed(2)),
+        priceFormatter: (p: number) => `€${p.toFixed(2)}m`,
+        tickmarksPriceFormatter: (prices: number[]) => {
+          const d = tickDecimals(prices);
+          return prices.map((p) => `€${p.toFixed(d)}m`);
+        },
       },
     });
     chart.current = c;
-    // A step line: the mark holds its value until the next oracle update, so nothing is drawn between two updates that
-    // did not happen.
     series.current = c.addSeries(AreaSeries, {
-      lineWidth: 2,
+      lineWidth: LINE_WIDTH,
       lineType: LineType.WithSteps,
+      priceLineVisible: false,
+      lastValueVisible: true,
       crosshairMarkerRadius: 4,
       crosshairMarkerBorderWidth: 2,
-      priceLineStyle: LineStyle.Dashed,
       priceFormat: { type: "price", precision: 4, minMove: 0.0001 },
       autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
         const r = original();
@@ -113,89 +117,60 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
         return { ...r, priceRange: { minValue: mid - half, maxValue: mid + half } };
       },
     });
-    markerApi.current = createSeriesMarkers(series.current, []);
-    c.subscribeClick((p) => {
-      if (typeof p.hoveredObjectId === "string") click.current(p.hoveredObjectId);
-    });
-    // The readout in the top left: the hovered update's price and time, or the latest one.
     c.subscribeCrosshairMove((p) => {
       const point = p.time !== undefined && series.current ? (p.seriesData.get(series.current) as { value?: number } | undefined) : undefined;
-      showReadout(point?.value !== undefined ? { value: point.value, time: seconds(p.time!) } : null);
-    });
-    c.timeScale().subscribeVisibleTimeRangeChange((r) => {
-      const next = r !== null && seconds(r.to) - seconds(r.from) < SECONDS_BELOW;
-      if (next === short.current) return;
-      short.current = next;
-      c.applyOptions({ timeScale: { secondsVisible: next } });
+      hover.current(point?.value !== undefined ? { value: point.value, time: seconds(p.time!) } : null);
     });
     return () => {
       c.remove();
       chart.current = null;
       series.current = null;
-      markerApi.current = null;
     };
   }, []);
 
+  // Colors follow the theme and the direction over the window; all come from tokens (tokens.test.ts checks them).
   useEffect(() => {
-    series.current?.applyOptions({ priceFormat: { type: "price", precision, minMove: 10 ** -precision } });
-  }, [precision]);
-
-  useEffect(() => {
-    markerApi.current?.setMarkers(
-      markers.map((m) => ({
-        id: m.id,
-        time: m.time as UTCTimestamp,
-        position: "aboveBar",
-        shape: m.kind === "fixing" ? "square" : "circle",
-        size: 0.6,
-        color: tokenColor(m.kind === "fixing" ? "--warning" : "--chart-text"),
-      })),
-    );
-  }, [markers, theme]);
-
-  // Colors follow the theme and come from the chart tokens (tokens.test.ts checks their contrast): an accent line with
-  // an area fill that fades to nothing, and an ink label for the last price and the crosshair.
-  useEffect(() => {
-    const line = tokenColor("--chart-line");
+    const line = tokenColor(DIRECTION_TOKEN[direction]);
+    const fill = Number(getComputedStyle(document.documentElement).getPropertyValue("--chart-fill-opacity")) || 0.16;
     chart.current?.applyOptions({
       layout: { textColor: tokenColor("--chart-text") },
       grid: { horzLines: { color: tokenColor("--chart-grid") } },
-      crosshair: {
-        vertLine: { color: tokenColor("--chart-crosshair"), labelBackgroundColor: tokenColor("--chart-label-bg") },
-        horzLine: { color: tokenColor("--chart-crosshair"), labelBackgroundColor: tokenColor("--chart-label-bg") },
-      },
+      crosshair: { vertLine: { color: tokenColor("--chart-crosshair") } },
     });
-    series.current?.applyOptions({ lineColor: line, topColor: tokenColor("--chart-area-top"), bottomColor: tokenColor("--chart-area-bottom"), priceLineColor: line });
-  }, [theme]);
+    series.current?.applyOptions({
+      lineColor: line,
+      topColor: tokenColor(DIRECTION_TOKEN[direction], fill),
+      bottomColor: tokenColor(DIRECTION_TOKEN[direction], 0),
+      crosshairMarkerBackgroundColor: line,
+      crosshairMarkerBorderColor: tokenColor("--surface"),
+      pointMarkersVisible: points.length === 1,
+      pointMarkersRadius: 4,
+    });
+  }, [theme, direction, points.length]);
 
   useEffect(() => {
     series.current?.setData(points.map((p) => ({ time: p.blockTime as UTCTimestamp, value: Number(p.price) / 1e6 })));
-    const last = points.at(-1);
-    latest.current = last ? { value: Number(last.price) / 1e6, time: last.blockTime! } : null;
-    showReadout(null);
-    // showReadout reads refs only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points]);
 
+  // The window, applied after layout and again on every resize; the markers are placed after it.
   useEffect(() => {
     const c = chart.current, box = el.current;
     if (!c || !box || points.length === 0) return;
     const ts = c.timeScale();
-    // Set the range, then, when the first point is in view, put it LEFT_ROOM pixels from the left edge: its tick
-    // label is not cut off, the logo covers no data, and a range longer than the history opens no empty stretch.
-    // The chart sizes itself after layout, so this runs again on every resize.
+    const place = () => {
+      const sr = series.current;
+      if (!sr) return;
+      setPlaced(
+        markers.flatMap((m) => {
+          const x = ts.timeToCoordinate(m.time as UTCTimestamp), y = sr.priceToCoordinate(m.price);
+          return x === null || y === null ? [] : [{ m, x, y }];
+        }),
+      );
+    };
     const apply = () => {
-      if (range === "All") ts.fitContent();
-      else {
-        const to = points[points.length - 1].blockTime!;
-        ts.setVisibleRange({ from: (to - SECONDS[range]) as UTCTimestamp, to: to as UTCTimestamp });
-      }
-      const r = ts.getVisibleLogicalRange();
-      const plot = box.clientWidth - c.priceScale("right").width();
-      if (r && plot > LEFT_ROOM * 2) {
-        const pad = ((r.to - Math.max(r.from, 0)) * LEFT_ROOM) / (plot - LEFT_ROOM);
-        if (r.from < pad) ts.setVisibleLogicalRange({ from: -pad, to: r.to });
-      }
+      if (points.length > 1 && to > from) ts.setVisibleRange({ from: from as UTCTimestamp, to: to as UTCTimestamp });
+      else ts.fitContent();
+      requestAnimationFrame(place);
     };
     let frame = requestAnimationFrame(apply);
     const resized = new ResizeObserver(() => {
@@ -203,16 +178,29 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
       frame = requestAnimationFrame(apply);
     });
     resized.observe(box);
+    ts.subscribeVisibleTimeRangeChange(place);
     return () => {
       cancelAnimationFrame(frame);
       resized.disconnect();
+      ts.unsubscribeVisibleTimeRangeChange(place);
     };
-  }, [range, points]);
+  }, [from, to, points, markers, theme]);
 
   return (
     <div className={s.chartWrap}>
-      <div ref={el} className={s.chart} role="img" aria-label={`Mark chart, ${points.length} oracle updates${markers.length ? `, ${markers.length} marked events` : ""}`} />
-      <p ref={readout} className={s.readout} aria-hidden="true" />
+      <div ref={el} className={s.chart} role="img" aria-label={`Mark chart, ${points.length} oracle ${points.length === 1 ? "update" : "updates"}${markers.length ? `, ${markers.length} marked events` : ""}`} />
+      {placed.map(({ m, x, y }) => (
+        <Tip key={m.id} content={m.text}>
+          <button
+            type="button"
+            className={s.marker}
+            data-kind={m.kind}
+            style={{ transform: `translate(${x}px, ${y}px)` }}
+            aria-label={m.text}
+            onClick={() => onMarkerClick(m.id)}
+          />
+        </Tip>
+      ))}
     </div>
   );
 }

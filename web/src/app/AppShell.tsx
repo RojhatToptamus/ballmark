@@ -90,6 +90,12 @@ function FooterLinks() {
         <CreditsLink />
       </li>
       <li>
+        {/* The Lightweight Charts license asks for attribution and a link; the chart itself shows no logo. */}
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className={s.quietLink}>
+          Charts by TradingView
+        </a>
+      </li>
+      <li>
         <Link to="/admin" className={s.quietLink}>
           Operator
         </Link>

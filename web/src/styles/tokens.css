@@ -77,15 +77,14 @@
   --avatar-ring: oklch(0.200 0.012 255 / 0.12);
   --on-kit: oklch(1 0 0);
 
-  /* ---- chart (read at run time by the chart and passed to Lightweight Charts) */
-  --chart-line: var(--accent);
-  --chart-area-top: oklch(0.530 0.180 262 / 0.14);
-  --chart-area-bottom: oklch(0.530 0.180 262 / 0);
-  --chart-grid: var(--gray-6);
+  /* ---- chart (read at run time by the chart and passed to Lightweight Charts). The line and its fill take the
+     direction color (--positive, --negative, --text-2); these are the rest. */
+  --chart-grid: var(--gray-2);
   --chart-text: var(--gray-10);
   --chart-crosshair: var(--gray-8);
-  --chart-label-bg: var(--gray-12);
-  --chart-label-text: var(--gray-0);
+  --chart-fill-opacity: 0.16;
+  --chart-readout-h: 52px;
+  --chart-marker: 10px;
 
   /* The focus ring of fields: an accent border plus this soft halo, the same on every input. */
   --focus-halo: 0 0 0 3px var(--accent-tint);
@@ -290,8 +289,7 @@
 
   --avatar-ring: oklch(0.960 0.004 255 / 0.12);
 
-  --chart-area-top: oklch(0.720 0.135 262 / 0.16);
-  --chart-area-bottom: oklch(0.720 0.135 262 / 0);
+  --chart-fill-opacity: 0.20;
 
   --shadow-overlay: 0 1px 2px oklch(0 0 0 / 0.40), 0 8px 24px oklch(0 0 0 / 0.40);
   --shadow-modal: 0 2px 4px oklch(0 0 0 / 0.40), 0 16px 48px oklch(0 0 0 / 0.60);
