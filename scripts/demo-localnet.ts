@@ -10,7 +10,7 @@
 // script, not a valuation. The guardian keeps running afterwards: stop it with Ctrl-C and restart it later with
 // `pnpm guardian`. The wallets' keypairs are written to data/demo-wallets/ (never committed).
 //
-//   ADMIN_TOKEN=... pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>]
+//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>]
 import fs from "fs";
 import path from "path";
 import { parseArgs } from "util";
@@ -21,7 +21,7 @@ import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, GUARDIAN, IS_LOCAL, PUBLIC_RPC, RPC }
 import { Guardian } from "../src/guardian/guardian.ts";
 import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
-import { startApi } from "../src/guardian/api.ts";
+import { checkAdminToken, startApi } from "../src/guardian/api.ts";
 import * as sdk from "../src/sdk/index.ts";
 
 // Genesis hashes of the public clusters. A local validator has a random one.
@@ -35,8 +35,8 @@ if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].
   throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${RPC}`);
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" } } });
-const token = process.env.ADMIN_TOKEN;
-if (!token) throw new Error("set ADMIN_TOKEN: the demo opens the market through the API with it, and the guardian keeps using it");
+// the demo opens the market through the API with this token, and the guardian keeps using it
+const token = checkAdminToken(process.env.ADMIN_TOKEN);
 const [name = "Demo Player"] = positionals, priceEur = values.price ?? "5000000";
 if (!/^[1-9]\d*$/.test(priceEur)) throw new Error(`--price must be a whole number of euros, got "${priceEur}"`);
 const price = BigInt(priceEur); // E6 price units equal whole euros (1.000000 = EUR 1 million)

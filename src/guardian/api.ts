@@ -18,6 +18,19 @@ import { RequestError } from "./request-error.ts";
 
 export interface ApiOptions { port: number; host: string; adminToken: string; publicRpc: string; faucet: Faucet }
 
+/** Words that mark a token copied from an example. */
+const PLACEHOLDERS = ["change-me", "changeme", "change_me", "replace-me", "replaceme", "placeholder", "example", "your-token", "your_token", "secret", "password"];
+/** The admin token as given, or an error that says why it is refused: it must be at least 32 characters, not a
+ *  placeholder from an example and not one character repeated. An empty token would make every caller an admin. */
+export function checkAdminToken(token: string | undefined): string {
+  if (!token) throw new Error("ADMIN_TOKEN is empty; generate one with: openssl rand -hex 32");
+  if (token.length < 32) throw new Error(`ADMIN_TOKEN has ${token.length} characters; at least 32 are required (openssl rand -hex 32)`);
+  const lower = token.toLowerCase();
+  if (PLACEHOLDERS.some((p) => lower.includes(p))) throw new Error("ADMIN_TOKEN looks like a placeholder from an example; generate one with: openssl rand -hex 32");
+  if (new Set(token).size < 8) throw new Error("ADMIN_TOKEN has fewer than 8 different characters; generate one with: openssl rand -hex 32");
+  return token;
+}
+
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
@@ -106,6 +119,7 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
 };
 
 export function startApi(g: Guardian, o: ApiOptions): http.Server {
+  checkAdminToken(o.adminToken);
   const cfg = chainConfigOf(g.d);
   const isAdmin = (req: http.IncomingMessage) => {
     const t = req.headers["x-admin-token"];

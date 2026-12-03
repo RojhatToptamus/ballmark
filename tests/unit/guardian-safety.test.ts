@@ -9,7 +9,7 @@ import { Keypair } from "@solana/web3.js";
 import type { AddressInfo } from "net";
 import { Faucet, solGrant } from "../../src/guardian/faucet.ts";
 import { downloadDocument, isPublicAddress } from "../../src/guardian/download.ts";
-import { documentHeaders } from "../../src/guardian/api.ts";
+import { checkAdminToken, documentHeaders } from "../../src/guardian/api.ts";
 import { FAUCET } from "../../src/config.ts";
 import type { Chain } from "../../src/chain.ts";
 import type { Deployment } from "../../src/deployment.ts";
@@ -83,4 +83,11 @@ test("stored documents never run as a page in the app's origin", () => {
   assert.deepEqual(documentHeaders("c1", "image/png"), { "content-type": "image/png", "x-content-type-options": "nosniff", "content-disposition": "inline", "content-security-policy": "sandbox" });
   assert.deepEqual(documentHeaders("c1", "text/html; charset=utf-8"), { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "content-disposition": 'attachment; filename="c1.html"', "content-security-policy": "sandbox" });
   assert.equal(documentHeaders("c1", "application/x-unknown")["content-disposition"], 'attachment; filename="c1.bin"');
+});
+
+test("the admin token: empty, short and placeholder tokens are refused", () => {
+  for (const bad of [undefined, "", "short-token", "change-me-change-me-change-me-change-me", "a".repeat(40), "YOUR_TOKEN_0123456789abcdef0123456789"])
+    assert.throws(() => checkAdminToken(bad), /ADMIN_TOKEN/, String(bad));
+  const good = "3f9c1e7a5b2d4c6e8f0a1b3c5d7e9f2a4b6c8d0e1f3a5b7c";
+  assert.equal(checkAdminToken(good), good);
 });

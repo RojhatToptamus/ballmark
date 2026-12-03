@@ -66,7 +66,8 @@ automatically in `.keys/` and funded by airdrop.
 `SOLANA_RPC_URL` is not a local address or if the node serves devnet, testnet or mainnet.
 
 ```bash
-ADMIN_TOKEN=change-me pnpm demo:localnet "Player name" --price 5000000   # terminal 2, while pnpm localnet runs
+export ADMIN_TOKEN=$(openssl rand -hex 32)                                # terminal 2, while pnpm localnet runs
+pnpm demo:localnet "Player name" --price 5000000
 ```
 
 In one step, with real transactions, the script does these things:
@@ -88,12 +89,17 @@ guardian keeps running on `GUARDIAN_HOST:GUARDIAN_PORT`. Stop it with Ctrl-C, an
 
 ```bash
 pnpm bootstrap "Player name" 5000000 --club "Club" --position "Forward"   # deploys programs if needed, creates a closed market
-ADMIN_TOKEN=change-me pnpm guardian      # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
+pnpm guardian                            # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
 ```
 
 `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
 stay private. Club and position are optional facts shown in the app; the placeholder price only matters until the
 opening auction. Users do not go through the service to trade: they sign their own transactions.
+
+The admin endpoints need the admin token in the `x-admin-token` header. The guardian takes it from `ADMIN_TOKEN`, or,
+if that variable is not set, from `data/admin-token.<cluster>`. It creates that file with a random token (mode 600) on
+first start. It refuses to start with a token that is empty, shorter than 32 characters or a placeholder such as
+`change-me`, and it never prints the token. `openssl rand -hex 32` makes a suitable token.
 
 ### HTTP API
 

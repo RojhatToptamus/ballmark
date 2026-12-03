@@ -11,6 +11,7 @@
 // history (mark, trades, events, account activity) against what the run did on-chain.
 //
 // The API listens on GUARDIAN_HOST:GUARDIAN_PORT and the fixture document server on GUARDIAN_PORT + 1.
+import crypto from "crypto";
 import fs from "fs";
 import http from "http";
 import path from "path";
@@ -51,7 +52,7 @@ out(`- market \`${d.market.toBase58()}\` (CreateMarket \`${d.signatures.createMa
 let mk = await c.market();
 check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, `market created 1x (imBps ${mk.imBps}) and closed (maxOi ${mk.maxOi}); placeholder price ${usd(mk.markPrice)}`);
 
-const ADMIN_TOKEN = "e2e-admin-token";
+const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
 const oracle = new AdminApprovalOracle(DATA, d.market);
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here

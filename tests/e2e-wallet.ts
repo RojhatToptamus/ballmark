@@ -11,6 +11,7 @@
 // cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, expired blockhash, RPC
 // failure), the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions, the
 // single-guardian lock, and a guardian restart.
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
@@ -35,7 +36,7 @@ for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.j
 out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
-const ADMIN_TOKEN = "wallet-test-admin-token";
+const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const faucetCfg = { ...FAUCET, perIpPerHour: 1_000 };
