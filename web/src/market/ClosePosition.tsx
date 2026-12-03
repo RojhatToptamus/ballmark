@@ -16,6 +16,17 @@ import { listText, previewChanges } from "./previewChanges";
 import { TradePreviewRows } from "./TradePreview";
 import s from "./ClosePosition.module.css";
 
+// After auto-deleveraging the core stores a position as raw basis times an index. Rounding in that product can leave
+// a few raw units (0.000001 each) on the other side after a full close. Measured on localnet: 1 raw unit with a
+// long index near 0.46. A remainder this small is not treated as a flip.
+const CLOSE_DUST = 10n;
+
+/** True when a close would leave a real position on the other side, or a larger one on the same side. */
+function overshoots(now: { side: string; qty: bigint }, after: { side: string; qty: bigint } | null): boolean {
+  if (!after) return false;
+  return after.side !== now.side ? after.qty > CLOSE_DUST : after.qty > now.qty;
+}
+
 export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { connection, chain } = useNetwork();
   const { publicKey } = useWallet();
@@ -57,7 +68,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
         return;
       }
       const after = fresh.after?.position ?? null;
-      if (after && (after.side !== now.side || after.qty > now.qty)) {
+      if (overshoots(now, after)) {
         queryClient.setQueryData(key, fresh);
         setNotice("This close would open a position on the other side, so it was not sent. Check the new preview.");
         return;
@@ -91,7 +102,15 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
           <Eur value={band.high} />, and there is none. A limit order on the other side closes it when someone takes it.
         </p>
       );
-    return <TradePreviewRows p={p} requested={position.closeQty} />;
+    const after = p.after?.position ?? null;
+    return (
+      <>
+        <TradePreviewRows p={p} requested={position.closeQty} />
+        {after && after.side !== position.side && !overshoots(position, after) && (
+          <p className={s.note}>A rounding remainder of {units(after.qty, "floor")} units on the other side stays open after this close. It comes from rounding in the position index after auto-deleveraging.</p>
+        )}
+      </>
+    );
   })();
   const closable = p && !p.failure && p.filledQty > 0n;
 
