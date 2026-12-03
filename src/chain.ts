@@ -8,6 +8,7 @@ import {
   type GetProgramAccountsFilter,
 } from "@solana/web3.js";
 import { keypairSigner, sendAndConfirm, simulate, type WalletSigner } from "./sdk/transactions.ts";
+import { rpcFetch } from "./sdk/rpc.ts";
 import { TxFailure } from "./sdk/errors.ts";
 import { readTokenAccount } from "./sdk/token.ts";
 
@@ -31,31 +32,28 @@ export class Chain {
   /** A long-running service turns this off so that `log` does not grow without bound. */
   keepLog = true;
   private signer: WalletSigner;
-  /** `maxRps` > 0 spaces out all HTTP RPC requests (public devnet endpoints rate-limit aggressively). */
+  /** `maxRps` > 0 spaces out all HTTP RPC requests (public devnet endpoints rate-limit aggressively). Network errors
+   *  and HTTP 502/503/504 are retried with backoff (sdk/rpc.ts); RPC_DEBUG=1 logs every non-200 answer. */
   constructor(rpc: string, public payer: Keypair, maxRps = Number(process.env.RPC_MAX_RPS ?? 0)) {
-    let next = 0;
-    const throttled: typeof fetch = async (input, init) => {
-      const now = Date.now(), at = Math.max(now, next);
-      next = at + 1000 / maxRps;
-      if (at > now) await sleep(at - now);
+    const logged: typeof fetch = async (input, init) => {
       const res = await fetch(input, init);
       if (res.status !== 200 && process.env.RPC_DEBUG) {
-        let method = "?"; try { method = JSON.parse(String((init as any)?.body)).method; } catch { /* batch or non-JSON */ }
+        let method = "?"; try { method = JSON.parse(String(init?.body)).method; } catch { /* batch or non-JSON */ }
         console.error(`[rpc] ${method} → HTTP ${res.status} ${[...res.headers.entries()].filter(([k]) => /ratelimit|retry/.test(k)).map(([k, v]) => `${k}=${v}`).join(" ")}`);
       }
       return res;
     };
-    this.conn = new Connection(rpc, maxRps > 0 ? { commitment: "confirmed", fetch: throttled as any } : "confirmed");
+    this.conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps, fetchImpl: logged }) });
     this.signer = keypairSigner(payer);
   }
 
   /** Send with the admin key as fee payer and confirm by polling (sdk/transactions.ts). A transaction is sent again,
    *  newly signed, only when the first one can no longer execute (blockhash expired) or was never sent. */
-  async send(label: string, ixs: TransactionInstruction[], signers: Keypair[] = [], cu = 600_000): Promise<string> {
+  async send(label: string, ixs: TransactionInstruction[], signers: Keypair[] = [], cu = 600_000, opts: { onSignature?: (signature: string) => void } = {}): Promise<string> {
     const others = signers.filter((s) => !s.publicKey.equals(this.payer.publicKey));
     for (let attempt = 0; ; attempt++) {
       try {
-        const { signature } = await sendAndConfirm(this.conn, this.signer, ixs, { signers: others, computeUnits: cu });
+        const { signature } = await sendAndConfirm(this.conn, this.signer, ixs, { signers: others, computeUnits: cu, onSignature: opts.onSignature });
         if (this.keepLog) this.log.push({ label, sig: signature });
         return signature;
       } catch (e) {

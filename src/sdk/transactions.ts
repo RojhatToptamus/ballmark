@@ -101,6 +101,8 @@ export interface SendOptions {
   /** Further signers, e.g. new-account keypairs. They sign after the wallet, over the message the wallet returns. */
   signers?: Keypair[];
   onStatus?: (s: TxStatus) => void;
+  /** Called with the signature once the transaction is signed, before it is sent (e.g. to show an explorer link). */
+  onSignature?: (signature: string) => void;
   /** Fixed compute-unit limit. Without it the transaction is simulated first and the limit follows from the result. */
   computeUnits?: number;
   /** Longest status poll interval in ms (default 1,000); the first polls come sooner (300, 500, 800 ms).
@@ -136,6 +138,7 @@ export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs
   const first = signed.signatures[0];
   if (!first || first.every((b) => b === 0)) throw new TxFailure("rejected", "the wallet returned the transaction without its signature");
   const signature = encodeBase58(first), raw = signed.serialize(), msg = signed.message as MessageV0;
+  opts.onSignature?.(signature);
   const ctx = { programIds: programIdsOf(msg), offset: budgetOffset(msg), signature };
   const ownBlockhash = msg.recentBlockhash === latest.blockhash;
   const expired = async () => ownBlockhash
