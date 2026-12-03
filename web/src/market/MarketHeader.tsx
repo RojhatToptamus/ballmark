@@ -4,7 +4,7 @@ import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { useEffect, useRef, useState } from "react";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
-import { ago, changePercentE6, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
+import { ago, changePercentE6, DASH, eurMillions, MINUS, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { ORDER_FLAG } from "@ballmark/sdk";
@@ -34,7 +34,7 @@ export function MarketHeader() {
 
       {st && c ? (
         <>
-          <Headline mark={BigInt(st.markPrice)} oracleSlot={st.lastOracleSlot} />
+          {st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} oracleSlot={st.lastOracleSlot} />}
           <Stats state={st} config={c} />
         </>
       ) : state.isError ? (
@@ -129,24 +129,30 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
   const oi = BigInt(st.oiLong);
   const reduceOnly = st.maxOi === "1";
   const premium = BigInt(st.premiumE6);
+  // Before the opening the mark is the deployment's placeholder, not a traded price: mark, band and premium are hidden.
+  const traded = st.phase !== "PRE_OPENING";
   return (
     <dl className={s.stats}>
-      <div className={s.stat}>
-        <dt>
-          <Term definition="The price every position is valued at. 1.000000 is €1 million of transfer fee.">Mark</Term>
-        </dt>
-        <dd>
-          <Num>{price(BigInt(st.markPrice))}</Num>
-        </dd>
-      </div>
-      <div className={s.stat}>
-        <dt>
-          <Term definition={`Trades in this app execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
-        </dt>
-        <dd>
-          <Num>{`${price(BigInt(st.band.low), 4)}\u2013${price(BigInt(st.band.high), 4)}`}</Num>
-        </dd>
-      </div>
+      {traded && (
+        <>
+          <div className={s.stat}>
+            <dt>
+              <Term definition="The price every position is valued at. 1.000000 is €1 million of transfer fee.">Mark</Term>
+            </dt>
+            <dd>
+              <Num>{price(BigInt(st.markPrice))}</Num>
+            </dd>
+          </div>
+          <div className={s.stat}>
+            <dt>
+              <Term definition={`Trades in this app execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
+            </dt>
+            <dd>
+              <Num>{`${price(BigInt(st.band.low), 4)}\u2013${price(BigInt(st.band.high), 4)}`}</Num>
+            </dd>
+          </div>
+        </>
+      )}
       <div className={s.stat}>
         <dt>
           <Term definition="Total size of open long positions, which equals the open short size.">Open interest</Term>
@@ -171,14 +177,16 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
           )}
         </dd>
       </div>
-      <div className={s.stat}>
-        <dt>
-          <Term definition="How far recent opening trades executed from the mark, on average. The guardian moves the mark toward it gradually.">Premium</Term>
-        </dt>
-        <dd>
-          <Num>{withSign(premium, percentE6(premium))}</Num>
-        </dd>
-      </div>
+      {traded && (
+        <div className={s.stat}>
+          <dt>
+            <Term definition="How far recent opening trades executed from the mark, on average. The guardian moves the mark toward it gradually.">Premium</Term>
+          </dt>
+          <dd>
+            <Num>{withSign(premium, percentE6(premium))}</Num>
+          </dd>
+        </div>
+      )}
       <div className={s.stat}>
         <dt>
           <Term definition={`Slot ${integer(st.lastOracleSlot)}. New positions and liquidations pause after ${integer(p.maxStalenessSlots)} slots without an update.`}>Oracle update</Term>
@@ -207,7 +215,24 @@ function OracleAge({ slot, ageSlots }: { slot: number; ageSlots: number }) {
   );
 }
 
-/** Before the opening: the price at which the market would open now, from the resting orders. */
+/** Before the opening the headline is the auction's indicative price; the market has no traded price yet. */
+function OpeningHeadline() {
+  const indicative = useAuction().data?.indicativePrice ?? null;
+  return (
+    <div className={s.priceRow}>
+      <span className={s.price} title={indicative ? price(BigInt(indicative)) : undefined}>
+        <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>
+      </span>
+      <span className={s.priceLabel}>
+        <Term definition="The price at which the opening auction matches the most quantity now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
+          Indicative opening price
+        </Term>
+      </span>
+    </div>
+  );
+}
+
+/** Before the opening: how much the resting orders match at the indicative price. */
 function AuctionLine() {
   const auction = useAuction().data;
   if (!auction?.preOpening) return null;
@@ -215,8 +240,7 @@ function AuctionLine() {
     <p className={s.auction}>
       {auction.indicativePrice ? (
         <>
-          Indicative opening price <Num>{price(BigInt(auction.indicativePrice), 4)}</Num> ({eurMillions(BigInt(auction.indicativePrice))}), with{" "}
-          <Num>{units(BigInt(auction.matchedQty), "floor")}</Num> units matched.
+          At the indicative opening price, <Num>{units(BigInt(auction.matchedQty), "floor")}</Num> units of resting orders match.
         </>
       ) : (
         "Bids and asks do not cross yet, so there is no indicative opening price."

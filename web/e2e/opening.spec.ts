@@ -21,8 +21,15 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await onboard(buyer, "1000");
   await onboard(seller, "1000");
 
-  // Taking is off, with the reason next to the action.
+  // The ticket opens on Limit, and no limit price is pre-filled from the placeholder mark.
   const ticket = ticketOf(buyer);
+  await expect(ticket.getByRole("radio", { name: "Limit" })).toHaveAttribute("aria-checked", "true");
+  await expect(ticket.getByLabel("Limit price")).toHaveValue("");
+  // The placeholder mark is not shown as a price.
+  await expect(buyer.getByText("Implied transfer value")).toHaveCount(0);
+  await expect(buyer.locator("dt", { hasText: /^Mark$/ })).toHaveCount(0);
+  // Taking is off, with the reason next to the action.
+  await ticket.getByRole("radio", { name: "Market" }).click();
   await ticket.getByRole("radio", { name: "Units" }).click();
   await ticket.getByLabel("Amount", { exact: true }).fill("5");
   await expect(ticket.getByText("Opens after the auction")).toBeVisible();
@@ -35,7 +42,8 @@ test("before the opening orders rest and trading waits; the market opens at the 
   let auction = (await (await request.get("/api/auction")).json()) as AuctionState;
   await expect.poll(async () => BigInt((auction = (await (await request.get("/api/auction")).json()) as AuctionState).matchedQty), { timeout: 30_000 }).toBeGreaterThanOrEqual(20_000_000n);
   expect(auction.indicativePrice).not.toBeNull();
-  await expect(buyer.getByText(`with ${units(BigInt(auction.matchedQty), "floor")} units matched.`, { exact: false })).toBeVisible({ timeout: 30_000 });
+  await expect(buyer.getByText(`At the indicative opening price, ${units(BigInt(auction.matchedQty), "floor")} units of resting orders match.`)).toBeVisible({ timeout: 30_000 });
+  await expect(buyer.getByText("Indicative opening price", { exact: true })).toBeVisible();
 
   // The operator opens the market from the operator page.
   await buyer.goto("/admin");
