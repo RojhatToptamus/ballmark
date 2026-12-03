@@ -100,8 +100,9 @@ function RiskText() {
       <section>
         <h3>Test network, test token</h3>
         <p>
-          Test USDC has no value and cannot be redeemed. The programs are unaudited prototypes. The patched core is
-          not formally verified: three proofs of the upstream core fail on the patched version.
+          Test USDC has no value and cannot be redeemed. The programs are unaudited prototypes. The trading engine is a
+          modified open-source engine. The modified version fails three of the original's formal proofs, so it is not
+          formally verified.
         </p>
       </section>
       <section>
@@ -117,7 +118,7 @@ function RiskText() {
       <section>
         <h3>You may not be able to exit</h3>
         <p>
-          Trades must be within {band ?? "the trade band"} of the mark. If opinions move further away, nobody may take the other side, and
+          Trades in this app must be within {band ?? "the trade band"} of the mark. If opinions move further away, nobody may take the other side, and
           you may be unable to close your position until the next official transfer, or ever. Closing always needs a
           counterparty; there is no market close that always works.
         </p>
@@ -154,9 +155,11 @@ function RiskText() {
       <section>
         <h3>What this app enforces</h3>
         <p>
-          The programs enforce margin, the trade band, fees, liquidation and the open-interest cap. Restrictions in
-          this app, such as disabled buttons, are conveniences, not security. During a transfer fixing the chain
-          cannot block closing or withdrawing free collateral.
+          The programs enforce margin, fees, liquidation, the open-interest cap and the trade band for every trade this app
+          sends. Restrictions in this app, such as disabled buttons, are conveniences, not security. The chain turns new
+          positions off by setting the open-interest cap to its minimum of 0.000001 units, so positions of that dust size
+          stay possible before the opening and during a transfer fixing. During a transfer fixing the chain cannot block
+          closing or withdrawing free collateral.
         </p>
       </section>
       <section>

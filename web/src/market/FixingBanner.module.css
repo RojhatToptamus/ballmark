@@ -1,0 +1,79 @@
+.banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 80ch;
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--caution-tint);
+}
+
+/* Dark theme: no fill; the caution dot and a hairline carry the state. */
+:global([data-theme="dark"]) .banner {
+  border-color: var(--line);
+  background: none;
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-weight: 600;
+}
+
+.title::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--caution);
+  transform: translateY(-2px);
+}
+
+.text {
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+
+.numbers {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--caution-strong);
+  transition: width var(--dur-layer) var(--ease);
+}
+
+.steps {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

@@ -1,6 +1,6 @@
 // Dialog: centered on wide screens, a bottom sheet below 768 px. Esc closes it and focus returns to the trigger.
 import * as D from "@radix-ui/react-dialog";
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { Close } from "./icons";
 import s from "./Dialog.module.css";
 
@@ -17,6 +17,10 @@ interface DialogProps {
 }
 
 export function Dialog({ open, onOpenChange, title, description, children, width = "narrow", initialFocus }: DialogProps) {
+  // These dialogs open from state, not from a Radix trigger, so Radix has no element to return focus to. The element
+  // that had focus when the dialog opened gets it back on close.
+  const opener = useRef<HTMLElement | null>(null);
+  if (open && opener.current === null && typeof document !== "undefined") opener.current = document.activeElement as HTMLElement | null;
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
@@ -28,6 +32,14 @@ export function Dialog({ open, onOpenChange, title, description, children, width
             if (!initialFocus?.current) return;
             e.preventDefault();
             initialFocus.current.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            const target = opener.current;
+            opener.current = null;
+            if (target && target.isConnected && target !== document.body) {
+              e.preventDefault();
+              target.focus();
+            }
           }}
         >
           <header className={s.header}>

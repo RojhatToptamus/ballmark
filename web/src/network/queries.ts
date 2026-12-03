@@ -1,14 +1,42 @@
 // Live data. Guardian API reads poll at the network's interval; chain reads go straight to the RPC endpoint.
-import { findTradingAccounts, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
-import type { Activity, BookSnapshot, Health, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
+import { findTradingAccounts, type MarketView, marketView, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
+import type { Activity, AuctionState, BookSnapshot, Health, MarketEvent, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
 import type { PublicKey } from "@solana/web3.js";
-import { useQuery } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiFailure } from "../lib/api";
+import { withChain } from "../lib/market";
+import type { WalletHistory } from "../lib/pnl";
 import { useNetwork } from "./NetworkProvider";
 
 export function useMarketState() {
   const { pollMs } = useNetwork();
   return useQuery<MarketState, ApiFailure>({ queryKey: ["state"], queryFn: ({ signal }) => api.state(signal), refetchInterval: pollMs });
+}
+
+/** The market account read straight from the chain, only while the market service does not answer. */
+function useChainMarket(enabled: boolean) {
+  const { connection, chain, pollMs } = useNetwork();
+  return useQuery<MarketView>({
+    queryKey: ["chainMarket", connection?.rpcEndpoint, chain?.market.toBase58()],
+    queryFn: async () => {
+      const { context, value } = await connection!.getAccountInfoAndContext(chain!.market, "confirmed");
+      if (!value) throw new Error(`market account ${chain!.market.toBase58()} not found`);
+      return marketView(chain!.market, value.data, BigInt(context.slot));
+    },
+    enabled: enabled && connection !== null && chain !== null,
+    refetchInterval: pollMs,
+  });
+}
+
+/**
+ * The market state to show. While the market service does not answer, the values the market account holds come
+ * from the chain (see withChain), so a stale oracle still shows as paused. `fromChain` says when that is the case.
+ */
+export function useLiveMarketState() {
+  const query = useMarketState();
+  const chainMarket = useChainMarket(query.isError);
+  const fromChain = query.isError && query.data !== undefined && chainMarket.data !== undefined;
+  return { query, data: fromChain ? withChain(query.data!, chainMarket.data!) : query.data, fromChain };
 }
 
 export function useBook() {
@@ -32,25 +60,100 @@ export function useTradingAccounts(owner: PublicKey | null) {
   });
 }
 
-/** Confirmed oracle updates, oldest first. */
+/**
+ * Confirmed oracle updates, oldest first. The first read takes the latest 5,000 points; later reads ask only for the
+ * points after the last one and append them, so history read once is kept.
+ */
 export function useMarkHistory() {
-  const { pollMs } = useNetwork();
-  return useQuery<MarkHistory, ApiFailure>({ queryKey: ["history", "mark"], queryFn: ({ signal }) => api.markHistory(5_000, signal), refetchInterval: pollMs * 2 });
+  const { slowPollMs } = useNetwork();
+  const queryClient = useQueryClient();
+  const key = ["history", "mark"];
+  return useQuery<MarkHistory, ApiFailure>({
+    queryKey: key,
+    queryFn: async ({ signal }) => {
+      const prev = queryClient.getQueryData<MarkHistory>(key);
+      if (!prev?.points.length) return api.markHistory({ limit: 5_000 }, signal);
+      let points = prev.points;
+      for (let i = 0; i < 10; i++) {
+        const next = await api.markHistory({ since: points[points.length - 1].slot, limit: 1_000 }, signal);
+        if (next.points.length) points = [...points, ...next.points];
+        if (next.points.length < 1_000) break;
+      }
+      return points === prev.points ? prev : { points };
+    },
+    refetchInterval: slowPollMs,
+  });
 }
 
 export function useTrades() {
   const { pollMs } = useNetwork();
-  return useQuery<Page<Trade>, ApiFailure>({ queryKey: ["history", "trades"], queryFn: ({ signal }) => api.trades(50, signal), refetchInterval: pollMs });
+  return useQuery<Page<Trade>, ApiFailure>({ queryKey: ["history", "trades"], queryFn: ({ signal }) => api.trades(50, undefined, signal), refetchInterval: pollMs });
 }
 
+/** A newest-first list read page by page. Polling re-reads the pages already loaded. */
+const paged = <T,>(read: (before: string | undefined, signal: AbortSignal) => Promise<Page<T>>) => ({
+  queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal: AbortSignal }) => read(pageParam, signal),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (last: Page<T>) => last.nextBefore ?? undefined,
+});
+
 export function useActivity(owner: PublicKey | null) {
-  const { pollMs } = useNetwork();
+  const { slowPollMs } = useNetwork();
   const key = owner?.toBase58() ?? null;
-  return useQuery<Page<Activity>, ApiFailure>({
+  return useInfiniteQuery<Page<Activity>, ApiFailure, InfiniteData<Page<Activity>, string | undefined>, unknown[], string | undefined>({
     queryKey: ["activity", key],
-    queryFn: ({ signal }) => api.activity(key!, 50, signal),
+    ...paged((before, signal) => api.activity(key!, 50, before, signal)),
     enabled: key !== null,
-    refetchInterval: pollMs * 2,
+    refetchInterval: slowPollMs,
+  });
+}
+
+/** Pages of up to 500 entries; a wallet with more than this many is not derived from. */
+const HISTORY_PAGES = 10;
+
+/**
+ * The wallet's whole indexed history, for derived values (entry price, P&L). Complete only when every page was
+ * read and the account creation is in it: the indexer may have started after the wallet's first transactions.
+ */
+export function useWalletHistory(owner: PublicKey | null) {
+  const { slowPollMs } = useNetwork();
+  const key = owner?.toBase58() ?? null;
+  return useQuery<WalletHistory, ApiFailure>({
+    queryKey: ["activity", "all", key],
+    queryFn: async ({ signal }) => {
+      const items: Activity[] = [];
+      let before: string | undefined;
+      for (let i = 0; i < HISTORY_PAGES; i++) {
+        const page = await api.activity(key!, 500, before, signal);
+        items.push(...page.items);
+        if (page.nextBefore === null) return { items, complete: items.some((a) => a.type === "account_created") };
+        before = page.nextBefore;
+      }
+      return { items, complete: false };
+    },
+    enabled: key !== null,
+    refetchInterval: slowPollMs,
+  });
+}
+
+export function useEvents() {
+  const { slowPollMs } = useNetwork();
+  return useInfiniteQuery<Page<MarketEvent>, ApiFailure, InfiniteData<Page<MarketEvent>, string | undefined>, unknown[], string | undefined>({
+    queryKey: ["events"],
+    ...paged((before, signal) => api.events(50, before, signal)),
+    refetchInterval: slowPollMs,
+  });
+}
+
+/** The opening auction's indicative result on the current books. */
+export function useAuction(enabled = true) {
+  const { slowPollMs } = useNetwork();
+  return useQuery<AuctionState, ApiFailure>({
+    queryKey: ["auction"],
+    queryFn: ({ signal }) => api.auction(signal),
+    // Once the market has opened, the auction's answer no longer changes.
+    refetchInterval: (q) => (q.state.data?.openingPrice ? false : slowPollMs),
+    enabled,
   });
 }
 
@@ -74,11 +177,13 @@ export function useBlockTime(slot: number | undefined) {
 }
 
 export function useFixings() {
-  return useQuery<TransferClaimView[], ApiFailure>({ queryKey: ["fixings"], queryFn: ({ signal }) => api.fixings(signal), refetchInterval: 10_000 });
+  const { slowPollMs } = useNetwork();
+  return useQuery<TransferClaimView[], ApiFailure>({ queryKey: ["fixings"], queryFn: ({ signal }) => api.fixings(signal), refetchInterval: Math.max(slowPollMs, 8_000) });
 }
 
-export function useFixing(id: string) {
-  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: 10_000 });
+export function useFixing(id: string, enabled = true) {
+  const { pollMs } = useNetwork();
+  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: Math.max(pollMs, 4_000), enabled });
 }
 
 /**

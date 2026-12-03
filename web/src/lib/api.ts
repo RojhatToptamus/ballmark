@@ -1,14 +1,20 @@
 // Client for the guardian HTTP API. The wire format is the shared contract in src/sdk/api-types.ts; every
 // answer is decoded against it before use.
 import type {
-  Activity, BookOrder, BookSnapshot, ClaimStatus, Cluster, FaucetInfo, FaucetResult, FaucetSolSkipped, Health, MarketParams, MarketPhase,
-  MarketState, MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo, PriceBand, PublicConfig, Side, Trade,
-  TradeParty, TransferClaimView,
+  Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
+  FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarkHistory, MarkPoint, OracleUpdateKind,
+  Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
-import { array, base58, bool, DecodeError, type Decoder, i64, int, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
+import { array, base58, bool, DecodeError, type Decoder, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
 /** Base URL of the guardian API. The dev server forwards /api to the guardian (see vite.config.ts). */
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
+
+/** A production build talks to a market service on another host only over https. */
+export const apiAddressProblem: string | null =
+  import.meta.env.PROD && /^http:\/\//i.test(BASE) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(BASE)
+    ? "This build is set to reach the market service without https, so it does not connect."
+    : null;
 
 export type ApiFailureKind = "unreachable" | "http" | "invalid";
 
@@ -20,19 +26,33 @@ export class ApiFailure extends Error {
     readonly status?: number,
     /** Set on a 429 answer: when the request may be repeated. */
     readonly retryAfterSeconds?: number,
+    /** The guardian's own reason for refusing the request, when it gave one. */
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiFailure";
   }
 }
 
-async function request<T>(path: string, decode: Decoder<T>, init: { signal?: AbortSignal; body?: unknown } = {}): Promise<T> {
+interface RequestInit { signal?: AbortSignal; body?: unknown; adminToken?: string }
+
+/** Reads must answer within 10 s. Writes get 60 s: a proposal makes the guardian download the document. */
+const READ_TIMEOUT_MS = 10_000;
+const WRITE_TIMEOUT_MS = 60_000;
+
+async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = {}): Promise<T> {
   let res: Response;
+  // A guardian that does not answer within the limit counts as unreachable; the caller's own abort is passed on.
+  const limit = AbortSignal.timeout(init.body === undefined ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   try {
     res = await fetch(BASE + path, {
       method: init.body === undefined ? "GET" : "POST",
-      signal: init.signal,
-      headers: { accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
+      signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
+      headers: {
+        accept: "application/json",
+        ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+        ...(init.adminToken === undefined ? {} : { "x-admin-token": init.adminToken }),
+      },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch (e) {
@@ -52,7 +72,7 @@ async function request<T>(path: string, decode: Decoder<T>, init: { signal?: Abo
     // A 5xx without the API's error body comes from a proxy in front of a guardian that is down.
     if (reason === null && res.status >= 500) throw new ApiFailure("unreachable", path, "The guardian API could not be reached.", res.status);
     const retry = typeof fields.retryAfterSeconds === "number" ? fields.retryAfterSeconds : undefined;
-    throw new ApiFailure("http", path, reason ?? `The guardian API answered ${path} with HTTP ${res.status}.`, res.status, retry);
+    throw new ApiFailure("http", path, reason ?? `The guardian API answered ${path} with HTTP ${res.status}.`, res.status, retry, reason ?? undefined);
   }
   try {
     return decode(body, "answer");
@@ -76,7 +96,7 @@ const health = object<Health>({
   ok: bool,
   cluster,
   slot: int,
-  guardian: object<Health["guardian"]>({ lastTickAt: nullable(str), lastTickSlot: nullable(int), lastError: nullable(str) }),
+  guardian: object<Health["guardian"]>({ lastTickAt: nullable(isoDate), lastTickSlot: nullable(int), lastError: nullable(str) }),
   indexer: object<Health["indexer"]>({ lastSlot: nullable(int), lagSlots: nullable(int), lastError: nullable(str) }),
 });
 
@@ -120,10 +140,10 @@ const faucetResult = object<FaucetResult>({
 
 type Claim = TransferClaimView;
 const claim = object<Claim>({
-  id: str, player: str, feeEur: u64, source: str, proposer: str, proposedAt: str,
-  document: object<Claim["document"]>({ url: nullable(str), sha256: str, bytes: int, contentType: str, fetchedAt: str }),
+  id: str, player: str, feeEur: u64, source: str, proposer: str, proposedAt: isoDate,
+  document: object<Claim["document"]>({ url: nullable(str), sha256: str, bytes: int, contentType: str, fetchedAt: isoDate }),
   status: claimStatus,
-  history: array(object<Claim["history"][number]>({ at: str, status: claimStatus, by: str, note: optional(str) })),
+  history: array(object<Claim["history"][number]>({ at: isoDate, status: claimStatus, by: str, note: optional(str) })),
   execution: nullable(object<NonNullable<Claim["execution"]>>({ fromMark: nullable(u64), startedSlot: nullable(int), finishedSlot: nullable(int), steps: nullable(int) })),
 });
 
@@ -160,21 +180,56 @@ const activity = tagged<Activity>({
   force_close: object<Variant<"force_close">>({ ...activityBase, type: literal({ force_close: true }), qty: u64, markPrice: u64 }),
 });
 
+type EventVariant<K extends MarketEvent["type"]> = Extract<MarketEvent, { type: K }>;
+const eventBase = { id: str, at: isoDate, slot: int, signature: nullable(base58), message: str };
+const marketEvent = tagged<MarketEvent>({
+  market_opened: object<EventVariant<"market_opened">>({ ...eventBase, type: literal({ market_opened: true }), price: u64, matchedQty: u64 }),
+  oi_cap_changed: object<EventVariant<"oi_cap_changed">>({ ...eventBase, type: literal({ oi_cap_changed: true }), maxOi: u64 }),
+  liquidation: object<EventVariant<"liquidation">>({
+    ...eventBase, type: literal({ liquidation: true }), owner: base58, portfolio: base58, qty: u64, fee: u64, shortfall: u64, markPrice: u64,
+  }),
+  adl: object<EventVariant<"adl">>({ ...eventBase, type: literal({ adl: true }), side: literal<Side>({ long: true, short: true }), closedQty: u64, indexBefore: u64, indexAfter: u64 }),
+  fixing: object<EventVariant<"fixing">>({ ...eventBase, type: literal({ fixing: true }), claimId: str, status: claimStatus, feeEur: u64 }),
+  deficit: object<EventVariant<"deficit">>({ ...eventBase, type: literal({ deficit: true }), stage: literal({ started: true, wind_down: true, reset_done: true }) }),
+  guardian: object<EventVariant<"guardian">>({ ...eventBase, type: literal({ guardian: true }), level: literal({ info: true, warning: true }) }),
+});
+
+const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullable(u64), matchedQty: u64, bidQty: u64, askQty: u64, openingPrice: nullable(u64) });
+
 // ---------------------------------------------------------------- endpoints
+
+const pageQuery = (limit: number, before: string | undefined) => `limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+
+export type Decision = "review" | "approve" | "reject";
 
 export const api = {
   health: (signal?: AbortSignal) => request("/health", health, { signal }),
   config: (signal?: AbortSignal) => request("/config", config, { signal }),
   state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
   book: (signal?: AbortSignal) => request("/book", book, { signal }),
-  markHistory: (limit: number, signal?: AbortSignal) => request(`/history/mark?limit=${limit}`, markHistory, { signal }),
-  trades: (limit: number, signal?: AbortSignal) => request(`/history/trades?limit=${limit}`, page(trade), { signal }),
-  activity: (owner: string, limit: number, signal?: AbortSignal) => request(`/accounts/${encodeURIComponent(owner)}/activity?limit=${limit}`, page(activity), { signal }),
-  fixings: (signal?: AbortSignal) => request("/fixings", array(claim), { signal }),
+  /** The latest `limit` points, or with `since` the first `limit` points after that slot; oldest first. */
+  markHistory: (q: { limit: number; since?: number }, signal?: AbortSignal) =>
+    request(`/history/mark?limit=${q.limit}${q.since === undefined ? "" : `&since=${q.since}`}`, markHistory, { signal }),
+  trades: (limit: number, before?: string, signal?: AbortSignal) => request(`/history/trades?${pageQuery(limit, before)}`, page(trade), { signal }),
+  activity: (owner: string, limit: number, before?: string, signal?: AbortSignal) =>
+    request(`/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`, page(activity), { signal }),
+  events: (limit: number, before?: string, signal?: AbortSignal) => request(`/events?${pageQuery(limit, before)}`, page(marketEvent), { signal }),
+  auction: (signal?: AbortSignal) => request("/auction", auction, { signal }),
+  /** The latest FIXINGS_LIMIT claims, oldest first (the API's maximum; its default is 100). */
+  fixings: (signal?: AbortSignal) => request(`/fixings?limit=${FIXINGS_LIMIT}`, array(claim), { signal }),
   fixing: (id: string, signal?: AbortSignal) => request(`/fixings/${encodeURIComponent(id)}`, claim, { signal }),
+  /** Anyone may propose. A proposal changes nothing on-chain. */
+  propose: (input: ProposalInput) => request("/fixings", claim, { body: input }),
+  /** Operator decisions; the guardian checks the admin token. */
+  decide: (id: string, decision: Decision, adminToken: string, input: DecisionInput) =>
+    request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input, adminToken }),
+  openMarket: (adminToken: string) => request("/admin/open", marketState, { body: {}, adminToken }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };
 
 /** URL of a claim's stored document, served by the API. */
+/** The most claims GET /fixings returns in one answer. */
+export const FIXINGS_LIMIT = 500;
+
 export const documentUrl = (id: string) => `${BASE}/fixings/${encodeURIComponent(id)}/document`;

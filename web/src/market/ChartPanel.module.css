@@ -6,10 +6,20 @@
 
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-4);
   min-height: 32px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.top > :last-child {
+  margin-left: auto;
 }
 
 .title {
@@ -19,7 +29,7 @@
 }
 
 .canvas {
-  height: 456px;
+  height: clamp(300px, 100vh - 540px, 456px);
 }
 
 .chart {
@@ -41,4 +51,38 @@
   .canvas {
     height: 240px;
   }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.legendMark {
+  width: 8px;
+  height: 8px;
+  background: var(--caution-strong);
+}
+
+.legendDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+.legendNote {
+  color: var(--text-2);
 }

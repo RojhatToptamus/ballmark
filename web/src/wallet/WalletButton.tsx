@@ -9,11 +9,12 @@ import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
+import { TestWalletIcon } from "./TestWalletIcon";
 import { useWalletUi } from "./walletUi";
 import s from "./WalletButton.module.css";
 
 export function WalletButton() {
-  const { publicKey, wallet, connecting, disconnect, select } = useWallet();
+  const { publicKey, wallet, connecting, disconnect } = useWallet();
   const { openConnect, testWallet } = useWalletUi();
   const { network, config } = useNetwork();
   const [copied, setCopied] = useState(false);
@@ -44,11 +45,9 @@ export function WalletButton() {
     }
   };
 
-  const resetTestWallet = async () => {
+  const resetTestWallet = () => {
     setConfirmReset(false);
-    await disconnect();
-    testWallet?.forgetKey();
-    select(TEST_WALLET_NAME);
+    testWallet?.renewKey();
   };
 
   return (
@@ -56,7 +55,7 @@ export function WalletButton() {
       <Menu>
         <MenuTrigger asChild>
           <button type="button" className={s.trigger} aria-label={`Wallet ${address}`}>
-            <img src={wallet.adapter.icon} alt="" width={20} height={20} className={s.icon} />
+            {isTest ? <TestWalletIcon size={20} /> : <img src={wallet.adapter.icon} alt="" width={20} height={20} className={s.icon} />}
             <span className={s.address}>{shortAddress(address)}</span>
             <ChevronDown />
           </button>
@@ -64,6 +63,10 @@ export function WalletButton() {
         <MenuContent>
           <MenuLabel>{isTest ? "Test wallet for this browser" : wallet.adapter.name}</MenuLabel>
           <p className={s.full}>{address}</p>
+          {isTest && testWallet && !testWallet.persistent && (
+            <p className={s.warn}>This browser does not keep the key: it is lost when you close this tab, with access to its test funds.</p>
+          )}
+          {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored key could not be read. It was kept aside, not overwritten, and a new key was created.</p>}
           <MenuItem onSelect={copy}>{copied ? "Address copied" : "Copy address"}</MenuItem>
           {explorer && (
             <MenuItem asChild>

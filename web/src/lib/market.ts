@@ -1,6 +1,7 @@
 // Market state as the user should read it: a label, a tone, a one-line explanation, and whether new positions
 // can be opened right now (with the reason when they cannot). Derived only from GET /state and the market's
 // on-chain parameters.
+import type { MarketView } from "@ballmark/sdk";
 import type { MarketParams, MarketPhase, MarketState } from "@ballmark/sdk/api-types";
 import { integer, percentBps } from "./format";
 
@@ -67,4 +68,55 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
     case "TOMBSTONED":
       return { ...base, label: "Closed", tone: "neutral", note: "This market is closed.", openBlocked: "The market is closed", ordersAllowed: false };
   }
+}
+
+/**
+ * Oracle updates the guardian needs to carry the mark from `mark` to `target`: each step moves it by at most
+ * maxMoveBps of the current mark, in the integer arithmetic of the guardian's carryStep. Null above `limit` steps.
+ */
+export function carrySteps(mark: bigint, target: bigint, maxMoveBps: number, limit = 10_000): number | null {
+  let m = mark, n = 0;
+  while (m !== target) {
+    const lim = (m * BigInt(maxMoveBps)) / 10_000n;
+    if (lim === 0n || ++n > limit) return null;
+    m = target > m ? (target - m > lim ? m + lim : target) : m - target > lim ? m - lim : target;
+  }
+  return n;
+}
+
+/** Market status codes of the core: 1 wind-down, 2 resolved, 3 tombstoned (0 is active). */
+const STATUS_PHASE: Record<number, MarketPhase> = { 1: "WIND_DOWN", 2: "RESOLVED", 3: "TOMBSTONED" };
+const CHAIN_DECIDED: MarketPhase[] = ["WIND_DOWN", "RESOLVED", "TOMBSTONED", "DEFICIT"];
+
+/**
+ * The phase as far as the chain decides it, in the guardian's order of precedence: the market's status, then deficit
+ * mode. Pre-opening and fixings depend on the guardian's own records, so the last phase it reported stays; a phase
+ * the chain decided and no longer shows becomes OPEN.
+ */
+export function chainPhase(last: MarketPhase, m: Pick<MarketView, "status" | "deficitMode">): MarketPhase {
+  return STATUS_PHASE[m.status] ?? (m.deficitMode ? "DEFICIT" : CHAIN_DECIDED.includes(last) ? "OPEN" : last);
+}
+
+/**
+ * The last market state from the market service, with every value the market account holds replaced by its current
+ * reading from the chain. Used while the service does not answer: the mark, the band, the oracle age (so a stale
+ * oracle shows as paused), open interest, the ADL indices and the chain-decided phase stay current.
+ */
+export function withChain(s: MarketState, m: MarketView): MarketState {
+  return {
+    ...s,
+    phase: chainPhase(s.phase, m),
+    slot: Number(m.lastOracleSlot + m.oracleAgeSlots),
+    markPrice: m.markPrice.toString(),
+    band: { low: m.band.low.toString(), high: m.band.high.toString() },
+    premiumE6: m.premiumE6.toString(),
+    lastOracleSlot: Number(m.lastOracleSlot),
+    oracleAgeSlots: Number(m.oracleAgeSlots),
+    oiLong: m.oiLong.toString(),
+    oiShort: m.oiShort.toString(),
+    maxOi: m.maxOi.toString(),
+    adlLong: m.adlLong.toString(),
+    adlShort: m.adlShort.toString(),
+    deficitMode: m.deficitMode,
+  };
 }

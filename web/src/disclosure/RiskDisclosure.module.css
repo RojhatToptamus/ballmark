@@ -15,7 +15,7 @@
 
 .text p,
 .text li {
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .text ul {

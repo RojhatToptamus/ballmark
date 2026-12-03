@@ -1,7 +1,7 @@
 // The deployment the app talks to: public configuration from the guardian API, an RPC connection to the
 // endpoint it names, and the network identified by that endpoint's genesis hash.
 import type { PublicConfig } from "@ballmark/sdk/api-types";
-import { type ChainConfig, chainConfig } from "@ballmark/sdk";
+import { type ChainConfig, chainConfig, type ConfigCheck, rpcFetch, verifyChainConfig } from "@ballmark/sdk";
 import { Connection } from "@solana/web3.js";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -18,11 +18,26 @@ interface NetworkValue {
   network: Network | null;
   /** Set when the RPC endpoint from /config does not answer. */
   rpcError: Error | null;
+  /** Interval for history, events and claims: twice the poll interval on a local validator, four times elsewhere. */
+  slowPollMs: number;
+  /** Why this deployment's configuration is refused (programs other than the build pins), or null. */
+  mismatch: string | null;
   /** Polling interval for live data: 2 s on a local validator, 4 s elsewhere. */
   pollMs: number;
+  /**
+   * The one-time check of the configuration against the chain (SDK verifyChainConfig): the programs, the Dex, the
+   * vault and the market must exist as /config describes them. Null until it has answered. Nothing is signed unless
+   * it reports ok.
+   */
+  chainCheck: ConfigCheck | null;
+  /** Set when the RPC node did not answer the check. */
+  chainCheckError: Error | null;
 }
 
 const NetworkContext = createContext<NetworkValue | null>(null);
+
+/** The refusal when verifyChainConfig reports a problem. */
+export const CONFIG_MISMATCH = "This deployment's configuration does not match the chain";
 
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const config = useQuery<PublicConfig, ApiFailure>({
@@ -32,8 +47,10 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     refetchInterval: (q) => (q.state.data ? false : 5_000),
   });
   const rpcUrl = config.data?.rpcUrl;
-  const connection = useMemo(() => (rpcUrl ? new Connection(rpcUrl, { commitment: "confirmed" }) : null), [rpcUrl]);
+  // Each RPC request gets a time limit (web3.js sets none) and two retries for network errors and HTTP 502 to 504.
+  const connection = useMemo(() => (rpcUrl ? new Connection(rpcUrl, { commitment: "confirmed", fetch: rpcFetch({ timeoutMs: 15_000, retries: 2 }) }) : null), [rpcUrl]);
   const chain = useMemo(() => (config.data ? chainConfig(config.data) : null), [config.data]);
+  const mismatch = useMemo(() => (config.data ? pinMismatch(config.data.programs) : null), [config.data]);
   const genesis = useQuery({
     queryKey: ["genesis", rpcUrl],
     queryFn: () => connection!.getGenesisHash(),
@@ -43,11 +60,20 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   });
   const cluster = config.data?.cluster;
   const network = useMemo(() => (cluster && genesis.data ? identifyNetwork(cluster, genesis.data) : null), [cluster, genesis.data]);
+  const chainCheck = useQuery<ConfigCheck, Error>({
+    queryKey: ["chainCheck", rpcUrl, config.data],
+    queryFn: () => verifyChainConfig(connection!, chain!),
+    enabled: connection !== null && chain !== null && network?.kind === "test",
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data ? false : 5_000),
+  });
   const pollMs = network?.kind === "test" ? network.pollMs : 4000;
+  // History, events and claims change slowly; on public networks they are read less often to spare the RPC and the API.
+  const slowPollMs = network?.kind === "test" && network.name === "localnet" ? pollMs * 2 : pollMs * 4;
 
   const value = useMemo<NetworkValue>(
-    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs }),
-    [config, connection, chain, network, genesis.error, pollMs],
+    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch, chainCheck: chainCheck.data ?? null, chainCheckError: chainCheck.data ? null : chainCheck.error }),
+    [config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch, chainCheck.data, chainCheck.error],
   );
   return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }
@@ -56,4 +82,16 @@ export function useNetwork(): NetworkValue {
   const v = useContext(NetworkContext);
   if (!v) throw new Error("useNetwork outside NetworkProvider");
   return v;
+}
+
+/**
+ * A build for a public network can pin the program IDs it expects (VITE_PROGRAM_PERCOLATOR and
+ * VITE_PROGRAM_LIMIT_MATCHER). A configuration that names other programs is refused, so a changed or compromised
+ * market service cannot point the app at other programs. Without pins, nothing is checked here.
+ */
+function pinMismatch(programs: { percolator: string; limitMatcher: string }): string | null {
+  const pins = { percolator: import.meta.env.VITE_PROGRAM_PERCOLATOR as string | undefined, limitMatcher: import.meta.env.VITE_PROGRAM_LIMIT_MATCHER as string | undefined };
+  if ((pins.percolator && pins.percolator !== programs.percolator) || (pins.limitMatcher && pins.limitMatcher !== programs.limitMatcher))
+    return "This deployment names programs other than the ones this build expects, so the app does not use it.";
+  return null;
 }

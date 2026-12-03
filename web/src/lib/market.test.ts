@@ -1,6 +1,7 @@
 import type { MarketParams, MarketState } from "@ballmark/sdk/api-types";
 import { describe, expect, it } from "vitest";
-import { marketStatus } from "./market";
+import type { MarketView } from "@ballmark/sdk";
+import { carrySteps, chainPhase, marketStatus, withChain } from "./market";
 
 const params: MarketParams = {
   imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000,
@@ -37,5 +38,41 @@ describe("marketStatus", () => {
   });
   it("a closed market accepts nothing", () => {
     expect(marketStatus(state({ phase: "RESOLVED" }), params)).toMatchObject({ ordersAllowed: false, openBlocked: "The market is closed" });
+  });
+});
+
+describe("carrySteps", () => {
+  it("counts the updates of at most 3% each, up and down", () => {
+    expect(carrySteps(5_000_000n, 5_000_000n, 300)).toBe(0);
+    expect(carrySteps(5_000_000n, 5_150_000n, 300)).toBe(1);
+    expect(carrySteps(5_000_000n, 5_150_001n, 300)).toBe(2);
+    expect(carrySteps(5_000_000n, 7_500_000n, 300)).toBe(14);
+    expect(carrySteps(7_500_000n, 5_000_000n, 300)).toBe(14);
+  });
+  it("gives up when the mark cannot move", () => {
+    expect(carrySteps(1n, 5_000_000n, 300)).toBeNull();
+  });
+});
+
+describe("withChain", () => {
+  const view = (over: Partial<MarketView>): MarketView => ({
+    address: null as never, marketId: 1n, status: 0, deficitMode: false, markPrice: 5_100_000n,
+    band: { low: 4_947_000n, high: 5_253_000n }, premiumE6: 0n, lastOracleSlot: 20_000n, oracleAgeSlots: 9_500n, stale: true,
+    oiLong: 7n, oiShort: 7n, maxOi: 9n, rawBasisLong: 7n, rawBasisShort: 7n, adlLong: 1_000_000_000n, adlShort: 1_000_000_000n,
+    params: null as never, ...over,
+  });
+  it("a stale oracle read from the chain pauses the market while the service is down", () => {
+    const s = withChain(state({}), view({}));
+    expect(s).toMatchObject({ markPrice: "5100000", oracleAgeSlots: 9_500, slot: 29_500, oiLong: "7", phase: "OPEN" });
+    expect(marketStatus(s, params)).toMatchObject({ label: "Paused", stale: true });
+  });
+  it("keeps the phase the service derived from transfer claims", () => {
+    expect(withChain(state({ phase: "FIXING_UNDER_REVIEW" }), view({ oracleAgeSlots: 10n })).phase).toBe("FIXING_UNDER_REVIEW");
+  });
+  it("takes the phase from the chain where the chain decides it, in the guardian's order", () => {
+    expect(chainPhase("OPEN", { status: 1, deficitMode: true })).toBe("WIND_DOWN");
+    expect(chainPhase("FIXING_CARRYING", { status: 0, deficitMode: true })).toBe("DEFICIT");
+    expect(chainPhase("DEFICIT", { status: 0, deficitMode: false })).toBe("OPEN");
+    expect(chainPhase("PRE_OPENING", { status: 0, deficitMode: false })).toBe("PRE_OPENING");
   });
 });

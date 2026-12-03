@@ -11,8 +11,6 @@ function Svg({ size = 16, children, ...rest }: IconProps) {
   );
 }
 
-export const ArrowUp = (p: IconProps) => (<Svg {...p}><path d="M8 13V3.5M4 7l4-4 4 4" /></Svg>);
-export const ArrowDown = (p: IconProps) => (<Svg {...p}><path d="M8 3v9.5M4 9l4 4 4-4" /></Svg>);
 export const Info = (p: IconProps) => (<Svg {...p}><circle cx="8" cy="8" r="6.25" /><path d="M8 7.25V11" /><circle cx="8" cy="5" r="0.4" fill="currentColor" stroke="none" /></Svg>);
 export const Check = (p: IconProps) => (<Svg {...p}><path d="M3 8.5l3.25 3.25L13 5" /></Svg>);
 export const Copy = (p: IconProps) => (<Svg {...p}><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" /></Svg>);

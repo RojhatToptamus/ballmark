@@ -7,6 +7,7 @@ import { networkLabel } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { Dialog } from "../ui/Dialog";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
+import { TestWalletIcon } from "./TestWalletIcon";
 import { describeWalletError } from "./errors";
 import { useWalletUi } from "./walletUi";
 import s from "./ConnectWalletDialog.module.css";
@@ -36,7 +37,7 @@ export function ConnectWalletDialog({ open, onOpenChange }: { open: boolean; onO
   const busy = (w: Wallet) => connecting && (picked === w.adapter.name || wallet?.adapter.name === w.adapter.name);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Connect a wallet" description="Every trade is a transaction you sign. Ballmark never holds your keys.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Connect a wallet" description="Every trade is a transaction you sign. With a browser wallet, Ballmark never holds your keys. The test wallet is the exception: its key is stored by this app in this browser.">
       {error && picked && (
         <p className={s.error} role="alert">
           {describeWalletError(error)}
@@ -46,7 +47,7 @@ export function ConnectWalletDialog({ open, onOpenChange }: { open: boolean; onO
         {test && (
           <li>
             <button type="button" className={s.option} onClick={() => choose(test)} disabled={connecting} aria-describedby="test-wallet-note">
-              <img src={test.adapter.icon} alt="" width={32} height={32} className={s.icon} />
+              <TestWalletIcon size={32} />
               <span className={s.name}>
                 Test wallet for this browser
                 <span id="test-wallet-note" className={s.note}>

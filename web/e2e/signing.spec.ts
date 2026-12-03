@@ -1,9 +1,10 @@
 import type { PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, type Page, test } from "@playwright/test";
+import { getTestFunds } from "./faucet";
 
-// Signing with the test wallet: the "Ask before signing" prompt, a declined signature, and an RPC node that fails
-// before anything is sent. Each test uses a fresh test wallet funded from the faucet, so it does not depend on what
-// earlier runs left in the market.
+// Signing with the test wallet: the "Ask before signing" prompt, a declined signature, and an RPC node that refuses
+// a request before anything is sent. Each test uses a fresh test wallet funded from the faucet, so it does not depend
+// on what earlier runs left in the market.
 
 const ticketOf = (page: Page) => page.getByRole("complementary", { name: "Trade" });
 const toastOf = (page: Page, title: string) => page.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: title }).last();
@@ -12,8 +13,7 @@ async function connectFunded(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
-  await page.getByRole("button", { name: "Get test funds" }).click();
-  await expect(page.getByText(/^Received/)).toBeVisible({ timeout: 30_000 });
+  await getTestFunds(page);
   await expect(ticketOf(page).getByRole("button", { name: "Create trading account" })).toBeEnabled({ timeout: 30_000 });
 }
 
@@ -32,15 +32,17 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
 
   const create = ticketOf(page).getByRole("button", { name: "Create trading account" });
   await create.click();
-  const prompt = page.getByRole("dialog", { name: "Approve this transaction?" });
+  // The prompt leads with the action it decoded from the transaction.
+  const prompt = page.getByRole("dialog", { name: "Create your trading account" });
   await expect(prompt).toBeVisible({ timeout: 30_000 });
+  await expect(prompt).toContainText(/Rent[\d.]+ SOL from this wallet/);
   await expect(prompt).toContainText("Fee payerThis wallet");
   await expect(prompt).toContainText(/Network fee[\d.]+ SOL/);
   await expect(prompt).toContainText("Ballmark core");
   await expect(prompt.getByRole("button", { name: "Decline" })).toBeFocused();
   await prompt.getByRole("button", { name: "Decline" }).click();
   await expect(toastOf(page, "Create trading account")).toContainText("The wallet did not sign the transaction. Nothing was sent.");
-  await expect(page.locator("dt", { hasText: "Trading account" }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
+  await expect(page.locator("dt", { hasText: /^Address$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
 
   // The choice is kept in this browser.
   await page.reload();
@@ -50,21 +52,17 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
 
   await expect(create).toBeEnabled({ timeout: 30_000 });
   await create.click();
-  await prompt.getByRole("button", { name: "Approve" }).click({ timeout: 30_000 });
+  await prompt.getByRole("button", { name: "Sign account creation" }).click({ timeout: 30_000 });
   await expect(toastOf(page, "Create trading account")).toContainText("Confirmed", { timeout: 60_000 });
 });
 
-test("when the RPC node fails before sending, the app says nothing was sent", async ({ page }) => {
-  test.setTimeout(120_000);
-  const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  await connectFunded(page);
-
-  // The node answers every request except the blockhash the transaction needs, which it refuses.
-  const rpc = new URL(config.rpcUrl).origin;
+/** The RPC node answers every request except `method`, which it refuses with a JSON-RPC error. */
+async function refuse(page: Page, rpcUrl: string, method: string) {
+  const rpc = new URL(rpcUrl).origin;
   await page.route((url) => url.origin === rpc, async (route) => {
     const req = route.request();
     const body = req.method() === "POST" ? (req.postDataJSON() as { id?: unknown; method?: string } | null) : null;
-    if (body?.method !== "getLatestBlockhash") return route.continue();
+    if (body?.method !== method) return route.continue();
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -72,7 +70,19 @@ test("when the RPC node fails before sending, the app says nothing was sent", as
       body: JSON.stringify({ jsonrpc: "2.0", id: body.id, error: { code: -32005, message: "Node is unhealthy" } }),
     });
   });
+}
 
-  await ticketOf(page).getByRole("button", { name: "Create trading account" }).click();
-  await expect(toastOf(page, "Create trading account")).toContainText("The network could not be reached. Nothing was sent.", { timeout: 30_000 });
-});
+for (const [method, message] of [
+  ["getLatestBlockhash", "The network could not be reached. Nothing was sent."],
+  ["sendTransaction", "The network did not accept the transaction. Nothing was sent."],
+] as const) {
+  test(`when the RPC node refuses ${method}, the app says nothing was sent`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
+    await connectFunded(page);
+    await refuse(page, config.rpcUrl, method);
+    await ticketOf(page).getByRole("button", { name: "Create trading account" }).click();
+    await expect(toastOf(page, "Create trading account")).toContainText(message, { timeout: 30_000 });
+    await expect(page.locator("dt", { hasText: /^Address$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
+  });
+}
