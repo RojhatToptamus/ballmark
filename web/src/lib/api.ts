@@ -1,9 +1,9 @@
 // Client for the guardian HTTP API. The wire format is the shared contract in src/sdk/api-types.ts; every
 // answer is decoded against it before use.
 import type {
-  Activity, BookOrder, BookSnapshot, ClaimStatus, Cluster, FaucetInfo, FaucetResult, Health, MarketParams, MarketPhase,
-  MarketState, MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo, PriceBand, PublicConfig, Side, Trade,
-  TradeParty, TransferClaimView,
+  Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult, Health,
+  MarketEvent, MarketParams, MarketPhase, MarketState, MarkHistory, MarkPoint, OracleUpdateKind, Page, PlayerInfo,
+  PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, i64, int, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
@@ -26,13 +26,19 @@ export class ApiFailure extends Error {
   }
 }
 
-async function request<T>(path: string, decode: Decoder<T>, init: { signal?: AbortSignal; body?: unknown } = {}): Promise<T> {
+interface RequestInit { signal?: AbortSignal; body?: unknown; adminToken?: string }
+
+async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(BASE + path, {
       method: init.body === undefined ? "GET" : "POST",
       signal: init.signal,
-      headers: { accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: {
+        accept: "application/json",
+        ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+        ...(init.adminToken === undefined ? {} : { "x-admin-token": init.adminToken }),
+      },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch (e) {
@@ -157,7 +163,27 @@ const activity = tagged<Activity>({
   force_close: object<Variant<"force_close">>({ ...activityBase, type: literal({ force_close: true }), qty: u64, markPrice: u64 }),
 });
 
+type EventVariant<K extends MarketEvent["type"]> = Extract<MarketEvent, { type: K }>;
+const eventBase = { id: str, at: str, slot: int, signature: nullable(base58), message: str };
+const marketEvent = tagged<MarketEvent>({
+  market_opened: object<EventVariant<"market_opened">>({ ...eventBase, type: literal({ market_opened: true }), price: u64, matchedQty: u64 }),
+  oi_cap_changed: object<EventVariant<"oi_cap_changed">>({ ...eventBase, type: literal({ oi_cap_changed: true }), maxOi: u64 }),
+  liquidation: object<EventVariant<"liquidation">>({
+    ...eventBase, type: literal({ liquidation: true }), owner: base58, portfolio: base58, qty: u64, fee: u64, shortfall: u64, markPrice: u64,
+  }),
+  adl: object<EventVariant<"adl">>({ ...eventBase, type: literal({ adl: true }), side: literal<Side>({ long: true, short: true }), closedQty: u64, indexBefore: u64, indexAfter: u64 }),
+  fixing: object<EventVariant<"fixing">>({ ...eventBase, type: literal({ fixing: true }), claimId: str, status: claimStatus, feeEur: u64 }),
+  deficit: object<EventVariant<"deficit">>({ ...eventBase, type: literal({ deficit: true }), stage: literal({ started: true, wind_down: true, reset_done: true }) }),
+  guardian: object<EventVariant<"guardian">>({ ...eventBase, type: literal({ guardian: true }), level: literal({ info: true, warning: true }) }),
+});
+
+const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullable(u64), matchedQty: u64, bidQty: u64, askQty: u64, openingPrice: nullable(u64) });
+
 // ---------------------------------------------------------------- endpoints
+
+const pageQuery = (limit: number, before: string | undefined) => `limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+
+export type Decision = "review" | "approve" | "reject";
 
 export const api = {
   health: (signal?: AbortSignal) => request("/health", health, { signal }),
@@ -165,10 +191,19 @@ export const api = {
   state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
   book: (signal?: AbortSignal) => request("/book", book, { signal }),
   markHistory: (limit: number, signal?: AbortSignal) => request(`/history/mark?limit=${limit}`, markHistory, { signal }),
-  trades: (limit: number, signal?: AbortSignal) => request(`/history/trades?limit=${limit}`, page(trade), { signal }),
-  activity: (owner: string, limit: number, signal?: AbortSignal) => request(`/accounts/${encodeURIComponent(owner)}/activity?limit=${limit}`, page(activity), { signal }),
+  trades: (limit: number, before?: string, signal?: AbortSignal) => request(`/history/trades?${pageQuery(limit, before)}`, page(trade), { signal }),
+  activity: (owner: string, limit: number, before?: string, signal?: AbortSignal) =>
+    request(`/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`, page(activity), { signal }),
+  events: (limit: number, before?: string, signal?: AbortSignal) => request(`/events?${pageQuery(limit, before)}`, page(marketEvent), { signal }),
+  auction: (signal?: AbortSignal) => request("/auction", auction, { signal }),
   fixings: (signal?: AbortSignal) => request("/fixings", array(claim), { signal }),
   fixing: (id: string, signal?: AbortSignal) => request(`/fixings/${encodeURIComponent(id)}`, claim, { signal }),
+  /** Anyone may propose. A proposal changes nothing on-chain. */
+  propose: (input: ProposalInput) => request("/fixings", claim, { body: input }),
+  /** Operator decisions; the guardian checks the admin token. */
+  decide: (id: string, decision: Decision, adminToken: string, input: DecisionInput) =>
+    request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input, adminToken }),
+  openMarket: (adminToken: string) => request("/admin/open", marketState, { body: {}, adminToken }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };

@@ -14,6 +14,7 @@ import { Empty, Failure, Skeleton } from "../ui/states";
 import { Tab, TabList, TabPanel, Tabs } from "../ui/Tabs";
 import { Term } from "../ui/Tip";
 import { ActivityList } from "./ActivityList";
+import { EventsList } from "./EventsList";
 import { ClosePositionDialog } from "./ClosePosition";
 import { ConnectFirst } from "./ConnectFirst";
 import { TradesTape } from "./TradesTape";
@@ -33,6 +34,7 @@ export function MarketTabs({ showTrades }: { showTrades: boolean }) {
         <Tab value="orders">Orders{ownOrders.length > 0 && <span className={t.count}>{ownOrders.length}</span>}</Tab>
         {showTrades && <Tab value="trades">Trades</Tab>}
         <Tab value="activity">Activity</Tab>
+        <Tab value="events">Market events</Tab>
       </TabList>
       <TabPanel value="positions">
         <Positions />
@@ -47,6 +49,9 @@ export function MarketTabs({ showTrades }: { showTrades: boolean }) {
       )}
       <TabPanel value="activity">
         <ActivityList />
+      </TabPanel>
+      <TabPanel value="events">
+        <EventsList />
       </TabPanel>
     </Tabs>
   );
