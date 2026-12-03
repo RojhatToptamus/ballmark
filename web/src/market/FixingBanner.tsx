@@ -6,6 +6,7 @@ import { eurMillions, integer, percentBps, percentE6 } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { useFixing } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
+import { Skeleton } from "../ui/states";
 import s from "./FixingBanner.module.css";
 
 export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMoveBps: number }) {
@@ -42,6 +43,8 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
         New positions are off on-chain. Closing through the book and withdrawing free collateral still work.
         {!review && " Positions that fall below half their maintenance margin are liquidated as the mark moves."}
       </p>
+      {/* While the proposal loads, its progress block is held by a placeholder of about its height. */}
+      {!review && claimId !== null && fee === null && <Skeleton width="min(40ch, 100%)" lines={2} />}
       {!review && fee !== null && (
         <div className={s.progress}>
           <div className={s.numbers}>

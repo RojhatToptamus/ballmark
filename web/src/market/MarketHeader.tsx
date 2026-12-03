@@ -125,11 +125,12 @@ function Headline({ mark }: { mark: bigint }) {
 
 /** Before the opening the headline is the auction's indicative price; the market has no traded price yet. */
 function OpeningHeadline() {
-  const indicative = useAuction().data?.indicativePrice ?? null;
+  const auction = useAuction();
+  const indicative = auction.data?.indicativePrice ?? null;
   return (
     <>
       <p className={s.priceValue} title={indicative ? price(BigInt(indicative)) : undefined}>
-        <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>
+        {auction.isPending ? <Skeleton width="5ch" /> : <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>}
       </p>
       <p className={s.priceLine}>
         <span className={s.priceLabel}>
@@ -251,7 +252,9 @@ function OracleAge({ slot, ageSlots }: { slot: number; ageSlots: number }) {
 
 /** Before the opening: how much the resting orders match at the indicative price. */
 function AuctionLine() {
-  const auction = useAuction().data;
+  const { data: auction, isPending } = useAuction();
+  // Held with a skeleton line while the auction loads, so the page below does not move when it arrives.
+  if (isPending) return <Skeleton width="min(56ch, 100%)" className={`${s.note} ${s.noteSkeleton}`} />;
   if (!auction?.preOpening) return null;
   return (
     <p className={s.note}>

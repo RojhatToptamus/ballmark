@@ -111,8 +111,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Two lines reserved: most reasons fit in one, the longest in two, and the panel below must not move. */
 .reason {
-  min-height: var(--leading-sm);
+  min-height: calc(2 * var(--leading-sm));
   margin-top: calc(-1 * var(--space-2));
   color: var(--text-2);
   font-size: var(--text-sm);

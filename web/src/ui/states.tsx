@@ -7,8 +7,9 @@ import s from "./states.module.css";
  * A placeholder of the final size. `width` is any CSS length: "8ch" for an eight-digit number (tabular digits are
  * one ch wide), "100%" for a line. It is `lines` text lines high, so a value that replaces it does not move anything.
  */
-export function Skeleton({ width = "100%", lines = 1, className }: { width?: string; lines?: number; className?: string }) {
-  return <span className={[s.skeleton, className].filter(Boolean).join(" ")} style={{ width, "--lines": lines } as CSSProperties} aria-hidden="true" />;
+export function Skeleton({ width = "100%", lines, className }: { width?: string; lines?: number; className?: string }) {
+  const style = lines === undefined ? { width } : ({ width, "--lines": lines } as CSSProperties);
+  return <span className={[s.skeleton, className].filter(Boolean).join(" ")} style={style} aria-hidden="true" />;
 }
 
 interface StateProps {

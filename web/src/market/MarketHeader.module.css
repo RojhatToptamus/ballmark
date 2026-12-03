@@ -137,6 +137,17 @@
   line-height: var(--leading-sm);
 }
 
+/* The auction line wraps to two lines on phones; its placeholder does too. */
+.noteSkeleton {
+  --lines: 1;
+}
+
+@media (width < 48rem) {
+  .noteSkeleton {
+    --lines: 2;
+  }
+}
+
 .note[data-tone="caution"],
 .note[data-tone="negative"] {
   max-width: none;

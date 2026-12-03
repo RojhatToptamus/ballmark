@@ -40,6 +40,7 @@ export function MarketPage() {
   const [panel, setPanel] = useState<Panel>("chart");
   const [side, setSide] = useState<TicketSide>("long");
   const [sheet, setSheet] = useState(false);
+  const marketState = useLiveMarketState();
 
   if (config.isError && !config.data)
     return <PageMessage title="Market unavailable">The market's configuration could not be read. {describeFailure(config.error)}</PageMessage>;
@@ -50,6 +51,10 @@ export function MarketPage() {
         This deployment has no market with the id {marketId}.
       </PageMessage>
     );
+
+  // The page's layout depends on the market phase (pre-opening has a limit-only ticket, an auction line and fewer
+  // stats). It renders once the phase is known, all at once, so nothing moves when it arrives.
+  if (!marketState.data && !marketState.query.isError) return <MarketPageSkeleton />;
 
   const openSheet = (next: TicketSide) => {
     setSide(next);
@@ -126,6 +131,29 @@ export function MarketPage() {
         )}
       </div>
     </PrecisionProvider>
+  );
+}
+
+/** The page's frame while the market state loads: header, chart and side column as blocks of their final size. */
+function MarketPageSkeleton() {
+  return (
+    <div className={s.page} aria-busy="true">
+      <div className={s.head}>
+        <div className={s.skeletonHead}>
+          <Skeleton width="min(28ch, 60%)" lines={2} />
+          <Skeleton width="min(48ch, 100%)" lines={2} />
+        </div>
+      </div>
+      <section className={s.chart}>
+        <div className={s.skeletonBlock} />
+      </section>
+      <section className={s.book}>
+        <div className={s.skeletonBlock} />
+      </section>
+      <aside className={s.side}>
+        <div className={s.skeletonTicket} />
+      </aside>
+    </div>
   );
 }
 
