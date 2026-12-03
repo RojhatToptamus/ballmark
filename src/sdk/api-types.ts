@@ -1,0 +1,273 @@
+// Wire format of the guardian HTTP API. The server (`src/guardian/api.ts`), the browser SDK and the web app share
+// these types. Change them only together, in one commit.
+//
+// Conventions:
+//  - Integer amounts are decimal strings in E6 fixed point: prices (1.000000 = EUR 1 million of transfer fee),
+//    position quantities (units) and test-USDC amounts (6 decimals). Never JavaScript numbers.
+//  - Public keys and signatures are base58 strings.
+//  - Slots are numbers. `blockTime` is Unix seconds as reported by the cluster, null when it is not known.
+//  - Server timestamps (`at`, `proposedAt`, ...) are ISO 8601 strings.
+//  - A failed request answers with a non-2xx status and an `ApiError` body.
+//  - Lists are newest first. They take `?limit=` and `?before=<cursor>`; `nextBefore` is null on the last page.
+
+export type Base58 = string;
+/** Non-negative integer as a decimal string. */
+export type U64 = string;
+/** Signed integer as a decimal string. */
+export type I64 = string;
+export type Cluster = "localnet" | "devnet" | "custom";
+export type Side = "long" | "short";
+
+export interface ApiError { error: string }
+
+/** One page of a newest-first list. Pass `nextBefore` as `?before=` to read the next page. */
+export interface Page<T> { items: T[]; nextBefore: string | null }
+
+// ---------------------------------------------------------------- GET /health
+
+export interface Health {
+  /** False when the guardian loop or the indexer has not made progress recently. */
+  ok: boolean;
+  cluster: Cluster;
+  /** Latest slot the guardian read from its RPC endpoint. */
+  slot: number;
+  guardian: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null };
+  indexer: { lastSlot: number | null; lagSlots: number | null; lastError: string | null };
+}
+
+// ---------------------------------------------------------------- GET /config
+
+/** Everything a browser needs to read and trade this deployment. Contains no secret. */
+export interface PublicConfig {
+  cluster: Cluster;
+  /** RPC endpoint for browsers. It can differ from the endpoint the guardian uses. */
+  rpcUrl: string;
+  programs: { percolator: Base58; limitMatcher: Base58 };
+  dex: Base58;
+  /** Test-USDC mint and the Dex vault that holds all collateral. */
+  mint: Base58;
+  mintDecimals: number;
+  vault: Base58;
+  market: {
+    address: Base58;
+    id: U64;
+    /** Public key of the guardian's oracle authority. */
+    oracleAuthority: Base58;
+    player: PlayerInfo;
+    params: MarketParams;
+  };
+  /** Nominal open-interest cap in test USDC. The guardian sets maxOi (units) = cap / mark. */
+  oiCapUsdc: U64;
+  faucet: FaucetInfo;
+}
+
+/** Facts about the player that the deployment was configured with. Never an estimated valuation. */
+export interface PlayerInfo { name: string; club: string | null; position: string | null }
+
+export interface MarketParams {
+  imBps: number;
+  mmBps: number;
+  minMm: U64;
+  tradeFeeBps: number;
+  liqFeeBps: number;
+  /** Trades must execute within mark ± maxMoveBps. */
+  maxMoveBps: number;
+  /** Price-impact fee rate (core patch C5 reuses maxInsDrawBps for it). */
+  impactFeeBps: number;
+  maxStalenessSlots: number;
+  exitWindowSlots: number;
+}
+
+/** Test facility only: free test USDC (and SOL where enabled) for a wallet. */
+export interface FaucetInfo { enabled: boolean; usdc: U64; solLamports: U64; cooldownSeconds: number }
+
+// ---------------------------------------------------------------- GET /state
+
+export type MarketPhase =
+  | "PRE_OPENING" | "OPEN" | "FIXING_UNDER_REVIEW" | "FIXING_APPROVED" | "FIXING_CARRYING" | "DEFICIT"
+  | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED";
+
+export interface MarketState {
+  slot: number;
+  phase: MarketPhase;
+  markPrice: U64;
+  band: PriceBand;
+  premiumE6: I64;
+  lastOracleSlot: number;
+  /** Slots since the last oracle update. Trades fail (oracleStale) once it exceeds maxStalenessSlots. */
+  oracleAgeSlots: number;
+  oiLong: U64;
+  oiShort: U64;
+  maxOi: U64;
+  /** ADL indices, 1e9 = no reduction. Position size = rawBasis × index / 1e9. */
+  adlLong: U64;
+  adlShort: U64;
+  deficitMode: boolean;
+  /** The claim the guardian is acting on (UNDER_REVIEW, APPROVED or CARRYING). A PROPOSED claim does not count. */
+  activeClaimId: string | null;
+}
+
+/** Inclusive execution band around the mark. */
+export interface PriceBand { low: U64; high: U64 }
+
+// ---------------------------------------------------------------- GET /book
+
+/** A resting LimitMatcher order. Orders live in personal books and do not reserve collateral, so a fill can still
+ *  fail when the maker lacks margin at execution time. */
+export interface BookOrder {
+  /** The maker's LimitMatcher book account and the portfolio it trades for. */
+  book: Base58;
+  owner: Base58;
+  portfolio: Base58;
+  /** Slot of the order inside its book, 0..7. */
+  index: number;
+  side: "bid" | "ask";
+  price: U64;
+  /** Remaining quantity. */
+  qty: U64;
+  flags: number;
+  /** 0 = no expiry. */
+  expirySlot: number;
+}
+
+/** All live orders of this market: books of other markets, paused books and expired orders are left out.
+ *  Sorted by price, highest first. */
+export interface BookSnapshot { slot: number; markPrice: U64; band: PriceBand; orders: BookOrder[] }
+
+// ---------------------------------------------------------------- GET /accounts/:owner
+
+/** Ballmark accounts of one wallet; null when not created yet. Clients read balances from chain themselves. */
+export interface TradingAccounts { owner: Base58; portfolio: Base58 | null; book: Base58 | null; usdcAccount: Base58 }
+
+// ---------------------------------------------------------------- GET /history/mark?since=<slot>&limit=<n>
+
+export type OracleUpdateKind = "opening" | "follow" | "heartbeat" | "carry" | "reset" | "unknown";
+
+/** One confirmed oracle update of the mark. */
+export interface MarkPoint { slot: number; blockTime: number | null; price: U64; kind: OracleUpdateKind; signature: Base58 }
+
+/** Oldest first, for charting. With `since`, only points after that slot; otherwise the latest `limit` points. */
+export interface MarkHistory { points: MarkPoint[] }
+
+// ---------------------------------------------------------------- GET /history/trades?limit=&before=  → Page<Trade>
+
+export interface TradeParty { owner: Base58; portfolio: Base58 }
+
+/** One fill, as emitted by the core program's trade event. */
+export interface Trade {
+  /** `${signature}:${sequence of the fill inside the transaction}` */
+  id: string;
+  signature: Base58;
+  slot: number;
+  blockTime: number | null;
+  /** "book": a taker filled a resting order. "auction": the opening auction matched both sides at one price. */
+  venue: "book" | "auction";
+  /** Side of the taker (for auction fills: of `taker`, the buyer). */
+  takerSide: "buy" | "sell";
+  qty: U64;
+  price: U64;
+  markPrice: U64;
+  taker: TradeParty;
+  maker: TradeParty;
+  /** Fees the taker paid, when the indexer can derive them exactly; null otherwise. */
+  fees: { trade: U64; impact: U64 } | null;
+}
+
+// ---------------------------------------------------------------- GET /accounts/:owner/activity  → Page<Activity>
+
+interface ActivityBase { id: string; signature: Base58 | null; slot: number; blockTime: number | null }
+
+export type Activity = ActivityBase & (
+  | { type: "account_created"; portfolio: Base58; book: Base58 | null }
+  | { type: "faucet"; usdc: U64; solLamports: U64 }
+  | { type: "deposit"; amount: U64; capitalAfter: U64 }
+  | { type: "withdraw"; amount: U64; capitalAfter: U64 }
+  | { type: "order_placed"; side: "bid" | "ask"; price: U64; qty: U64; index: number }
+  /** `index` null = all orders cancelled. */
+  | { type: "order_cancelled"; index: number | null }
+  /** `side` is this wallet's side of the fill. */
+  | { type: "trade"; role: "taker" | "maker" | "auction"; side: "buy" | "sell"; qty: U64; price: U64; markPrice: U64; fees: { trade: U64; impact: U64 } | null }
+  | { type: "liquidation"; qty: U64; fee: U64; shortfall: U64; markPrice: U64 }
+  /** Auto-deleveraging changed this wallet's position without a transaction of its own. */
+  | { type: "adl"; side: Side; qtyBefore: U64; qtyAfter: U64; markPrice: U64 }
+  | { type: "force_close"; qty: U64; markPrice: U64 }
+);
+
+// ---------------------------------------------------------------- GET /events?limit=&before=  → Page<MarketEvent>
+
+interface EventBase {
+  id: string;
+  /** Server time when the guardian recorded the event. */
+  at: string;
+  slot: number;
+  signature: Base58 | null;
+  /** One plain-English sentence for logs and timelines. */
+  message: string;
+}
+
+export type MarketEvent = EventBase & (
+  | { type: "market_opened"; price: U64; matchedQty: U64 }
+  | { type: "oi_cap_changed"; maxOi: U64 }
+  | { type: "liquidation"; owner: Base58; portfolio: Base58; qty: U64; fee: U64; shortfall: U64; markPrice: U64 }
+  | { type: "adl"; side: Side; closedQty: U64; indexBefore: U64; indexAfter: U64 }
+  | { type: "fixing"; claimId: string; status: ClaimStatus; feeEur: U64 }
+  | { type: "deficit"; stage: "started" | "wind_down" | "reset_done" }
+  | { type: "guardian"; level: "info" | "warning" }
+);
+
+// ---------------------------------------------------------------- /fixings
+
+export type ClaimStatus = "PROPOSED" | "UNDER_REVIEW" | "APPROVED" | "CARRYING" | "DONE" | "REJECTED";
+
+/** A transfer fixing claim as published. The stored file path stays on the server. */
+export interface TransferClaimView {
+  id: string;
+  player: string;
+  /** Fixed, guaranteed fee in whole euros, without VAT and contingent bonuses. Equals the target mark in E6. */
+  feeEur: U64;
+  /** Where the filing was published, e.g. "KAP", "CMVM", "Borsa Italiana". */
+  source: string;
+  proposer: string;
+  proposedAt: string;
+  /** The official document as downloaded at proposal time. GET /fixings/:id/document serves it. */
+  document: { url: string | null; sha256: string; bytes: number; contentType: string; fetchedAt: string };
+  status: ClaimStatus;
+  history: { at: string; status: ClaimStatus; by: string; note?: string }[];
+  execution: { fromMark: U64 | null; startedSlot: number | null; finishedSlot: number | null; steps: number | null } | null;
+}
+
+/** POST /fixings (anyone). A proposal alone changes nothing on-chain. */
+export interface ProposalInput {
+  player: string;
+  feeEur: U64;
+  source: string;
+  proposer: string;
+  documentUrl?: string;
+  documentBase64?: string;
+  documentContentType?: string;
+}
+
+/** POST /fixings/:id/{review,approve,reject} with header `x-admin-token`. */
+export interface DecisionInput { by?: string; note?: string }
+
+// ---------------------------------------------------------------- GET /auction
+
+/** Opening auction. Before the opening, users rest orders; the admin opens at the uniform price that maximizes
+ *  matched quantity. */
+export interface AuctionState {
+  preOpening: boolean;
+  /** Price at which the market would open now; null when bids and asks do not cross. */
+  indicativePrice: U64 | null;
+  matchedQty: U64;
+  bidQty: U64;
+  askQty: U64;
+  /** Set once the market has opened. */
+  openingPrice: U64 | null;
+}
+
+// ---------------------------------------------------------------- POST /faucet
+
+export interface FaucetRequest { owner: Base58 }
+export interface FaucetResult { signatures: Base58[]; usdc: U64; solLamports: U64 }
+/** Body of the 429 answer. */
+export interface FaucetCooldown extends ApiError { retryAfterSeconds: number }
