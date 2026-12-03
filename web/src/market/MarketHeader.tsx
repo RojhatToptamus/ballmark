@@ -12,7 +12,7 @@ import { StateBadge } from "../ui/Badge";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { Num } from "../ui/Num";
 import { Failure, Skeleton } from "../ui/states";
-import { Term } from "../ui/Tip";
+import { Term, Tip } from "../ui/Tip";
 import s from "./MarketHeader.module.css";
 
 export function MarketHeader() {
@@ -33,7 +33,7 @@ export function MarketHeader() {
 
       {st && c ? (
         <>
-          <Headline mark={BigInt(st.markPrice)} />
+          <Headline mark={BigInt(st.markPrice)} oracleSlot={st.lastOracleSlot} />
           <Stats state={st} config={c} />
         </>
       ) : state.isError ? (
@@ -61,26 +61,48 @@ export function MarketHeader() {
   );
 }
 
-/** The mark as "€5.00m". A change flashes the side tint for 400 ms and leaves an arrow showing its direction. */
-function Headline({ mark }: { mark: bigint }) {
-  const previous = useRef(mark);
-  const [direction, setDirection] = useState<"up" | "down" | null>(null);
-  const [flash, setFlash] = useState(0);
+interface MarkChange {
+  /** The mark this page saw before the latest change, and the oracle slot it was set in. */
+  from: bigint;
+  fromSlot: number;
+}
+
+/**
+ * The latest change of the mark that this page observed. Null until the page has seen two different marks: a
+ * reference it did not see is unknown, so no direction is shown.
+ */
+function useMarkChange(mark: bigint, oracleSlot: number): MarkChange | null {
+  const last = useRef<{ mark: bigint; slot: number } | null>(null);
+  const [change, setChange] = useState<MarkChange | null>(null);
   useEffect(() => {
-    if (mark === previous.current) return;
-    setDirection(mark > previous.current ? "up" : "down");
-    setFlash((n) => n + 1);
-    previous.current = mark;
-  }, [mark]);
+    const prev = last.current;
+    if (prev && prev.mark !== mark) setChange({ from: prev.mark, fromSlot: prev.slot });
+    last.current = { mark, slot: oracleSlot };
+  }, [mark, oracleSlot]);
+  return change;
+}
+
+/** The mark as "€5.00m". A change flashes the side tint for 400 ms; the arrow and percentage name their reference. */
+function Headline({ mark, oracleSlot }: { mark: bigint; oracleSlot: number }) {
+  const change = useMarkChange(mark, oracleSlot);
+  const delta = change ? mark - change.from : 0n;
+  const direction = delta > 0n ? "up" : delta < 0n ? "down" : null;
+  const pct = change && change.from > 0n ? withSign(delta, percentE6((delta * 1_000_000n) / change.from)) : null;
+  const reference = change ? `${direction === "up" ? "Up" : "Down"} from ${price(change.from)}, the mark this page showed before the last change (set at slot ${integer(change.fromSlot)}).` : "";
 
   return (
     <div className={s.priceRow}>
-      <span className={s.price} data-direction={direction ?? undefined} key={flash} title={price(mark)}>
+      <span className={s.price} data-direction={direction ?? undefined} key={change ? `${change.fromSlot}:${mark}` : "initial"} title={price(mark)}>
         <Num>{eurMillions(mark)}</Num>
-        {direction === "up" && <ArrowUp size={20} className={s.arrow} />}
-        {direction === "down" && <ArrowDown size={20} className={s.arrow} />}
-        {direction && <span className="visually-hidden">{direction === "up" ? "up" : "down"} at the last oracle update</span>}
       </span>
+      {direction && pct && (
+        <Tip content={reference}>
+          <button type="button" className={s.change} data-direction={direction} aria-label={`${pct}. ${reference}`}>
+            {direction === "up" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+            <Num>{pct}</Num>
+          </button>
+        </Tip>
+      )}
       <span className={s.priceLabel}>
         <Term definition={`The mark as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`}>
           Implied transfer value

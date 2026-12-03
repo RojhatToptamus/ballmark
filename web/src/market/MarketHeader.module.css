@@ -43,11 +43,25 @@
   font-weight: 600;
 }
 
-.price[data-direction="up"] .arrow {
+.change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+  height: 28px;
+  border: 0;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-weight: 500;
+  cursor: help;
+}
+
+.change[data-direction="up"] {
   color: var(--long);
 }
 
-.price[data-direction="down"] .arrow {
+.change[data-direction="down"] {
   color: var(--short);
 }
 

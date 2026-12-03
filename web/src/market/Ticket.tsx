@@ -9,6 +9,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState, useTradingAccounts } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
+import { TextButton } from "../ui/TextButton";
 import { useWalletUi } from "../wallet/walletUi";
 import s from "./Ticket.module.css";
 
@@ -185,9 +186,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
       </p>
       <p className={s.footnote}>
         1x only: you put up the full value of the position.{" "}
-        <button type="button" className={s.link} onClick={showDisclosure}>
-          Risk disclosure
-        </button>
+        <TextButton onClick={showDisclosure}>Risk disclosure</TextButton>
       </p>
     </div>
   );

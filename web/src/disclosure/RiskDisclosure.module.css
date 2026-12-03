@@ -25,18 +25,3 @@
   padding-left: var(--sp-4);
   list-style: disc;
 }
-
-.link {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--brand);
-  font: inherit;
-  text-underline-offset: 3px;
-}
-
-@media (hover: hover) {
-  .link:hover {
-    text-decoration: underline;
-  }
-}

@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import { percentBps } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { Dialog } from "../ui/Dialog";
+import { TextButton } from "../ui/TextButton";
 import s from "./RiskDisclosure.module.css";
 
 const DisclosureContext = createContext<(() => void) | null>(null);
@@ -32,9 +33,7 @@ export function useShowDisclosure(): () => void {
 export function DisclosureLink({ children = "Risk disclosure" }: { children?: ReactNode }) {
   const show = useShowDisclosure();
   return (
-    <button type="button" className={s.link} onClick={show}>
-      {children}
-    </button>
+    <TextButton onClick={show}>{children}</TextButton>
   );
 }
 
@@ -91,8 +90,9 @@ function RiskText() {
       <section>
         <h3>Slow price discovery and early information</h3>
         <p>
-          The mark follows trades slowly by design{band && `, at most ${band} per oracle update`}, and the trader who
-          pushes it pays a price-impact fee, so it will not follow news in time. Wash trading is made expensive, not prevented. Whoever reads a transfer filing
+          The mark moves at most {band ?? "the trade band"} per 4,800 slots (about 32 minutes), and only while someone
+          keeps trading at the edge of the trade band. The trader who pushes it pays a price-impact fee, so the mark
+          will not follow news in time. Wash trading is made expensive, not prevented. Whoever reads a transfer filing
           first can trade against resting orders at the old mark until the administrator starts the review.
         </p>
       </section>

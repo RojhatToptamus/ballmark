@@ -135,21 +135,6 @@
   line-height: 16px;
 }
 
-.link {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--brand);
-  font: inherit;
-}
-
-@media (hover: hover) {
-  .link:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-}
-
 @media (pointer: coarse) {
   .chip {
     height: 44px;
