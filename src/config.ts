@@ -55,6 +55,8 @@ export const GUARDIAN = {
   heartbeatSlots: 150n,          // otherwise re-send the mark every ~1 min (staleness limit is 9,000 slots)
   apiPort,
   apiHost: process.env.GUARDIAN_HOST || "127.0.0.1",
+  /** Behind a reverse proxy: take the client address from the last X-Forwarded-For entry (the proxy's own). */
+  trustProxy: process.env.GUARDIAN_TRUST_PROXY === "1",
   /** Indexer poll interval. A local validator keeps only minutes of history, so keep it short there. */
   indexerPollMs: Number(envInt("INDEXER_POLL_MS", 2_000)),
 };
@@ -63,9 +65,15 @@ export const GUARDIAN = {
 export const FAUCET = {
   enabled: process.env.FAUCET_ENABLED ? process.env.FAUCET_ENABLED === "1" : CLUSTER !== "custom",
   usdc: envInt("FAUCET_USDC", 10_000) * E6,
-  /** On localnet by airdrop; elsewhere sent from the admin key, and only when FAUCET_SOL_LAMPORTS is set. */
-  solLamports: envInt("FAUCET_SOL_LAMPORTS", IS_LOCAL ? 2 * LAMPORTS_PER_SOL : 0),
+  /** SOL per grant: by airdrop on localnet, from the admin key elsewhere (0.02 SOL by default, decided by the owner). */
+  solLamports: envInt("FAUCET_SOL_LAMPORTS", IS_LOCAL ? 2 * LAMPORTS_PER_SOL : 20_000_000),
+  /** From the admin key, a wallet receives SOL once, and only while it holds less than this. */
+  solOnlyBelowLamports: 10_000_000n,
+  /** From the admin key, no SOL is given when the admin balance would fall below this (it pays oracle updates). */
+  adminReserveLamports: envInt("FAUCET_ADMIN_RESERVE_LAMPORTS", 3 * LAMPORTS_PER_SOL),
   cooldownSeconds: Number(envInt("FAUCET_COOLDOWN_SECONDS", 3_600)),
-  /** Grants across all wallets per rolling hour. */
+  /** Grants per rolling hour: in all, with SOL, and from one client address. */
   globalPerHour: Number(envInt("FAUCET_GLOBAL_PER_HOUR", 200)),
+  solPerHour: Number(envInt("FAUCET_SOL_GLOBAL_PER_HOUR", 25)),
+  perIpPerHour: Number(envInt("FAUCET_PER_IP_PER_HOUR", 5)),
 };

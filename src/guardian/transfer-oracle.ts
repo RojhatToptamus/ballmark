@@ -11,6 +11,7 @@ import path from "path";
 import crypto from "crypto";
 import type { PublicKey } from "@solana/web3.js";
 import { CLUSTER } from "../config.ts";
+import { downloadDocument } from "./download.ts";
 import type { ClaimStatus, ProposalInput, TransferClaimView } from "../sdk/api-types.ts";
 import { RequestError } from "./request-error.ts";
 
@@ -55,20 +56,9 @@ export function claimView(c: TransferClaim): TransferClaimView {
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 15_000;
-
-async function download(url: string): Promise<{ body: Buffer; contentType: string | null }> {
-  let u: URL;
-  try { u = new URL(url); } catch { throw new RequestError("documentUrl is not a valid URL"); }
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw new RequestError("documentUrl must be an http or https URL");
-  let r: Response;
-  try { r = await fetch(u, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS), redirect: "follow" }); }
-  catch (e) { throw new RequestError(`could not download the document: ${(e as Error).message}`, 502); }
-  if (!r.ok) throw new RequestError(`could not download the document: HTTP ${r.status}`, 502);
-  if (Number(r.headers.get("content-length") ?? 0) > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);
-  const body = Buffer.from(await r.arrayBuffer());
-  if (body.length > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);
-  return { body, contentType: r.headers.get("content-type") };
-}
+/** A media type ("type/subtype" with optional parameters); anything else is stored as application/octet-stream. */
+const mediaType = (v: string | null | undefined) =>
+  v && v.length <= 200 && /^[\w.+-]+\/[\w.+-]+(\s*;\s*[\w.-]+=("[^"\r\n]*"|[\w.+-]+))*$/.test(v.trim()) ? v.trim() : "application/octet-stream";
 
 const text = (v: unknown, name: string): string => {
   if (typeof v !== "string" || !v.trim()) throw new RequestError(`${name} is required`);
@@ -82,10 +72,13 @@ export class AdminApprovalOracle implements TransferOracle {
   /** Claims are kept per market. A claims file of the older per-cluster format belongs to the market that is
    *  current when this version first starts, and is renamed to that market's file. */
   constructor(dir: string, market: PublicKey) {
-    this.file = path.join(dir, `transfer-claims.${CLUSTER}.${market.toBase58()}.json`); this.docs = path.join(dir, "documents");
+    this.file = path.join(dir, `transfer-claims.${CLUSTER}.${market.toBase58()}.json`); this.docs = path.join(dir, "documents", market.toBase58());
     fs.mkdirSync(this.docs, { recursive: true });
     const legacy = path.join(dir, `transfer-claims.${CLUSTER}.json`);
-    if (!fs.existsSync(this.file) && fs.existsSync(legacy)) fs.renameSync(legacy, this.file);
+    if (!fs.existsSync(this.file) && fs.existsSync(legacy)) {
+      fs.renameSync(legacy, this.file);
+      console.log(`[guardian] adopted ${legacy} (older per-cluster format) as the transfer claims of market ${market.toBase58()}`);
+    }
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
   }
   onChange(listener: (c: TransferClaim) => void) { this.listeners.push(listener); }
@@ -100,9 +93,13 @@ export class AdminApprovalOracle implements TransferOracle {
     const fee = String(i.feeEur ?? "");
     if (!/^\d+$/.test(fee) || BigInt(fee) === 0n) throw new RequestError("feeEur must be a positive whole number of euros");
     const player = text(i.player, "player"), source = text(i.source, "source"), proposer = text(i.proposer, "proposer");
-    let body: Buffer, contentType = i.documentContentType ?? "application/octet-stream";
+    let body: Buffer, contentType = mediaType(i.documentContentType);
     if (i.documentBase64) body = Buffer.from(i.documentBase64, "base64");
-    else if (i.documentUrl) { const d = await download(i.documentUrl); body = d.body; contentType = d.contentType ?? contentType; }
+    else if (i.documentUrl) {
+      // private hosts only on a local validator, where the end-to-end test serves its document from 127.0.0.1
+      const d = await downloadDocument(i.documentUrl, { allowPrivate: CLUSTER === "localnet", maxBytes: MAX_DOCUMENT_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS });
+      body = d.body; contentType = mediaType(d.contentType ?? i.documentContentType);
+    }
     else throw new RequestError("an official document is required (documentUrl or documentBase64)");
     if (!body.length) throw new RequestError("the document is empty");
     if (body.length > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);

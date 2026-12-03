@@ -16,7 +16,7 @@ import path from "path";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
-import { ADMIN_KEYPAIR, CLUSTER, DATA, GUARDIAN, IS_LOCAL, RPC } from "../src/config.ts";
+import { ADMIN_KEYPAIR, CLUSTER, DATA, FAUCET, GUARDIAN, IS_LOCAL, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
 import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
@@ -37,7 +37,9 @@ out("Two wallets use only the SDK and the guardian API, sign with keypairs and p
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
 const ADMIN_TOKEN = "wallet-test-admin-token";
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
-const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+// every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
+const faucetCfg = { ...FAUCET, perIpPerHour: 1_000 };
+const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, faucetCfg) });
 g.start();
 
 // ------------------------------------------------------------------ wallet side: API client and SDK only
@@ -212,7 +214,7 @@ check(/already running/.test(refused), `a second guardian for the same market re
 g.stop();
 server.close();
 const restarted = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
-const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store) });
+const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
 restarted.start();
 // the client's kept-alive connection to the old server is reset once, so a failed request counts as "not yet"
 await until("the restarted guardian is healthy", () => api.health().then((h) => h.ok, () => false), 60_000);

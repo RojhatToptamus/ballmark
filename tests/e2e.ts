@@ -54,7 +54,8 @@ check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, 
 const ADMIN_TOKEN = "e2e-admin-token";
 const oracle = new AdminApprovalOracle(DATA, d.market);
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
-const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+// every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
+const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });
 g.start();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const DOCS = `http://127.0.0.1:${GUARDIAN.apiPort + 1}`;
@@ -68,6 +69,19 @@ const docServer = http.createServer((_q, res) => { res.writeHead(200, { "content
 // ------------------------------------------------------------------ 2. public API and test faucet
 out("\n## 2. Public API and test faucet");
 await until("guardian loop healthy", async () => ((await call("GET", "/health")).body as Health).ok);
+const early = await call("POST", "/fixings", { player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", documentUrl: `${DOCS}/sample-disclosure.txt` });
+const earlyReview = await call("POST", `/fixings/${early.body.id}/review`, {}, true);
+await call("POST", `/fixings/${early.body.id}/reject`, { note: "the market has not opened" }, true);
+check(early.status === 201 && earlyReview.status === 409, `before the opening a transfer claim cannot be taken under review (HTTP ${earlyReview.status}: ${earlyReview.body.error})`);
+// a guardian that holds an approved claim for a market that has not opened must leave the market alone
+const scratch = fs.mkdtempSync(path.join(DATA, "pre-opening-")), oracle2 = new AdminApprovalOracle(scratch, d.market);
+const g2 = new Guardian(chain, d, admin, oracle2, scratch, () => {});
+const approved = await oracle2.propose({ player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", documentBase64: Buffer.from("fictional").toString("base64"), documentContentType: "text/plain" });
+oracle2.decide(approved.id, "REVIEW", "test"); oracle2.decide(approved.id, "APPROVE", "test");
+await g2.tick();
+const untouched = await c.market();
+g2.store.close(); fs.rmSync(scratch, { recursive: true, force: true });
+check(untouched.markPrice === 1_000_000n && untouched.maxOi === 1n, `a guardian with an approved claim ignores it until the market has opened: mark ${usd(untouched.markPrice)}, maxOi ${untouched.maxOi}`);
 const cfgRes = await call("GET", "/config"), pub = cfgRes.body as PublicConfig;
 const cfgText = JSON.stringify(pub), secret = d.oracle.secretKey;
 check(pub.market.address === d.market.toBase58() && pub.programs.percolator === d.percolator.toBase58() && pub.mint === d.mint.toBase58() && pub.vault === d.vault.toBase58()
