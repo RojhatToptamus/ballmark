@@ -116,6 +116,11 @@ export interface SendOptions {
  * Simulate (unless `computeUnits` is given), sign with the wallet, send with preflight, then poll the signature
  * status and rebroadcast the same signed bytes until it is confirmed, fails, or its blockhash expires. The
  * transaction is never re-signed: after "expired" it can no longer execute, after "timeout" its outcome is unknown.
+ *
+ * A send error does not prove that the network lacks the transaction: an earlier delivery may have succeeded although
+ * its answer was lost, and a node of a load-balanced endpoint may be behind. So the status of the signature is read
+ * before an error is classified, "already processed" and "blockhash not found" lead to polling, "expired" needs a
+ * node at or past the slot at which the blockhash was seen invalid, and an error is final only at "confirmed".
  */
 export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs: TransactionInstruction[], opts: SendOptions = {}): Promise<{ signature: string; slot: number }> {
   const status = opts.onStatus ?? (() => {});
@@ -128,8 +133,8 @@ export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs
   }
 
   status("signing");
-  let latest;
-  try { latest = await conn.getLatestBlockhash("confirmed"); }
+  let latest, latestSlot;
+  try { ({ value: latest, context: { slot: latestSlot } } = await conn.getLatestBlockhashAndContext("confirmed")); }
   catch (e) { throw new TxFailure("rpc", `could not fetch a recent blockhash: ${errorText(e)}`); }
   let signed: VersionedTransaction;
   try { signed = await signer.signTransaction(new VersionedTransaction(compile(signer.publicKey, ixs, latest.blockhash, units))); }
@@ -140,25 +145,39 @@ export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs
   const signature = encodeBase58(first), raw = signed.serialize(), msg = signed.message as MessageV0;
   opts.onSignature?.(signature);
   const ctx = { programIds: programIdsOf(msg), offset: budgetOffset(msg), signature };
-  const ownBlockhash = msg.recentBlockhash === latest.blockhash;
-  const expired = async () => ownBlockhash
-    ? (await conn.getBlockHeight("confirmed")) > latest.lastValidBlockHeight
-    : !(await conn.isBlockhashValid(msg.recentBlockhash, { commitment: "confirmed" })).value;
+  /** The slot at which a node saw the transaction's blockhash as no longer valid, or null. The node must have reached
+   *  the slot at which the blockhash was fetched, so that a node that is behind cannot call a new blockhash unknown. */
+  const expiredAt = async (): Promise<number | null> => {
+    const r = await conn.isBlockhashValid(msg.recentBlockhash, { commitment: "confirmed", minContextSlot: latestSlot });
+    return r.value ? null : r.context.slot;
+  };
+  /** The signature's status, including history, from a node that has reached `minSlot`; undefined when the request
+   *  failed or the node that answered is behind `minSlot`. */
+  const statusAt = async (minSlot: number) => {
+    try {
+      const r = await conn.getSignatureStatuses([signature], { searchTransactionHistory: true });
+      return r.context.slot >= minSlot ? r.value[0] : undefined;
+    } catch { return undefined; }
+  };
 
   status("sending");
   try { await conn.sendRawTransaction(raw, { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 0 }); }
   catch (e) {
-    if (!(e instanceof SendTransactionError)) { /* the node may have it; the loop below finds out */ }
-    else {
-      // The node answered with an error, so it did not forward the transaction. With preflight on, web3.js reports
-      // every such answer as "Simulation failed", also a node that is unhealthy. Simulating again tells a failing
-      // transaction apart from a refusing node.
+    // Without an answer the node may have the transaction; the loop below finds out.
+    if (e instanceof SendTransactionError) {
       const nodeMessage = e.transactionError.message;
-      const again = await conn.simulateTransaction(signed, { sigVerify: false, commitment: "confirmed" }).catch(() => null);
-      const err = again?.value.err;
-      if (err === "BlockhashNotFound" || /blockhash not found/i.test(nodeMessage)) throw new TxFailure("expired", "the blockhash expired before the transaction was sent");
-      if (err) throw failureFromError("simulation", err, { ...ctx, signature: undefined, logs: again?.value.logs ?? undefined });
-      throw new TxFailure("rpc", `the RPC node did not accept the transaction: ${nodeMessage}`, { nodeMessage, logs: e.logs });
+      const known = await statusAt(0);
+      // "already processed": the network has it. "blockhash not found": the node may be behind the blockhash; the
+      // loop rebroadcasts the same bytes and decides on expiry with a node that has reached the blockhash's slot.
+      if (!known && !/already been processed|AlreadyProcessed|blockhash not found/i.test(nodeMessage)) {
+        // The node answered with an error and did not forward the transaction. With preflight on, web3.js reports
+        // every such answer as "Simulation failed", also a node that is unhealthy. Simulating again tells a failing
+        // transaction apart from a refusing node.
+        const again = await conn.simulateTransaction(signed, { sigVerify: false, commitment: "confirmed" }).catch(() => null);
+        const err = again?.value.err;
+        if (err && err !== "BlockhashNotFound") throw failureFromError("simulation", err, { ...ctx, signature: undefined, logs: again?.value.logs ?? undefined });
+        if (!err) throw new TxFailure("rpc", `the RPC node did not accept the transaction: ${nodeMessage}`, { nodeMessage, logs: e.logs });
+      }
     }
   }
 
@@ -169,16 +188,18 @@ export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs
     await sleep(Math.min(poll, early[round - 1] ?? poll));
     let st;
     try { st = (await conn.getSignatureStatuses([signature])).value[0]; } catch { st = undefined; }
-    if (st?.err) {
+    const final = st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized";
+    // an error at "processed" can belong to a fork that is dropped; only a confirmed error is final
+    if (st?.err && final) {
       const tx = await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }).catch(() => null);
       throw failureFromError("program", st.err, { ...ctx, logs: tx?.meta?.logMessages ?? undefined });
     }
-    if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) { status("confirmed"); return { signature, slot: st.slot }; }
-    if (st === null && round % 3 === 0 && await expired().catch(() => false)) {
-      // one last look, including history, before declaring the transaction dead
+    if (st && final) { status("confirmed"); return { signature, slot: st.slot }; }
+    const deadAt = st === null && round % 3 === 0 ? await expiredAt().catch(() => null) : null;
+    if (deadAt !== null) {
+      // one last look, including history, from a node that has reached the slot at which the blockhash was invalid
       await sleep(poll);
-      const last = await conn.getSignatureStatuses([signature], { searchTransactionHistory: true }).then((r) => r.value[0]).catch(() => undefined);
-      if (last === null) throw new TxFailure("expired", "the blockhash expired before the transaction was confirmed", { signature });
+      if ((await statusAt(deadAt)) === null) throw new TxFailure("expired", "the blockhash expired before the transaction was confirmed", { signature });
     }
     if (Date.now() > deadline) throw new TxFailure("timeout", `no final status after ${Math.round((opts.timeoutMs ?? 120_000) / 1000)} s`, { signature });
     if (round % 2 === 0 && !st) await conn.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});

@@ -4,7 +4,8 @@
 // events and account activity from the core's events (sol_log_64) and the instruction data. A local validator keeps
 // only minutes of history, so the indexer must run continuously; a gap after a longer outage cannot be filled from
 // that node and is reported as a guardian warning. Progress is kept as a slot per followed account, not as a
-// signature: a pruned signature cannot serve as a getSignaturesForAddress cursor.
+// signature: a pruned signature cannot serve as a getSignaturesForAddress cursor. The LimitMatcher program is shared by
+// every deployment on a cluster, so a fresh store starts at the deployment's first transaction, not at slot 0.
 import { Connection, PublicKey, type VersionedTransactionResponse } from "@solana/web3.js";
 import * as L from "../percolator/index.ts";
 import { LM } from "../percolator/index.ts";
@@ -14,14 +15,26 @@ import { bookFilters, portfolioFilters } from "../sdk/accounts.ts";
 import { parseCoreEvents, type CoreEvent } from "../sdk/events.ts";
 import { tradeFee } from "../sdk/math.ts";
 import type { Store } from "./store.ts";
-import { eventMessage, type EventBody } from "./events.ts";
+import { eventMessage, price, units, usdc, type EventBody } from "./events.ts";
 
 type TradeEvent = Extract<CoreEvent, { type: "trade" }>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type ActivityBody = DistributiveOmit<Activity, "id" | "signature" | "slot" | "blockTime">;
 interface At { signature: string; slot: number; blockTime: number | null }
 interface Party { owner: string; portfolio: string }
-const BATCH = 25;
+/** Transactions per getTransactions batch, and the wait per fetched transaction before the next batch. The public
+ *  devnet endpoint refused batches of 8 or more getTransaction calls, and a second batch of 5 within about 3 seconds
+ *  (measured 2026-12-03). A local validator has no such limit. */
+const BATCH = { local: 25, public: 5 };
+const SPACING_MS = { local: 0, public: 1_000 };
+/** An answer that says the endpoint limits this client's request rate. */
+const RATE_LIMITED = /\b429\b|too many requests|rate limit/i;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Signatures are listed again this many slots below each floor, for a node that listed them late (about a minute). */
+const RESCAN_SLOTS = 150;
+/** A listed transaction that the node does not return is asked for again in this many polls before it counts as a
+ *  gap (unless its slot is older than the node's history). */
+const MAX_TRIES = 5;
 
 export class Indexer {
   health: { lastSlot: number | null; lastPollAt: string | null; lastError: string | null } = { lastSlot: null, lastPollAt: null, lastError: null };
@@ -34,9 +47,22 @@ export class Indexer {
   private others = new Set<string>();
   private readonly market: string;
   private readonly dex: string;
-  constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number) {
+  private readonly batchSize: number;
+  private readonly spacingMs: number;
+  private readonly pauseMs: number;
+  /** No poll starts before this time (ms since epoch): set after the endpoint answered that the rate is too high. */
+  private pausedUntil = 0;
+  /** Listed transactions that the node did not return yet, and how often it did not. */
+  private tries = new Map<string, number>();
+  /** `conn` should not retry HTTP 429 itself (`disableRetryOnRateLimit`): after a rate-limit answer the indexer pauses
+   *  `pauseMs` (default 15 s), so that the endpoint's budget can recover, and continues where it stopped. */
+  constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number, opts: { pauseMs?: number } = {}) {
     this.market = cfg.market.toBase58();
     this.dex = cfg.dex.toBase58();
+    const local = cfg.cluster === "localnet";
+    this.batchSize = local ? BATCH.local : BATCH.public;
+    this.spacingMs = local ? SPACING_MS.local : SPACING_MS.public;
+    this.pauseMs = opts.pauseMs ?? 15_000;
   }
 
   /** `onError` hears about a failed poll; the next poll starts again from the same slots. */
@@ -50,7 +76,7 @@ export class Indexer {
 
   /** One round: fetch new signatures of the followed accounts, then process every new transaction in slot order. */
   async poll(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || Date.now() < this.pausedUntil) return;
     this.busy = true;
     try {
       const slot = await this.conn.getSlot("confirmed");
@@ -60,14 +86,15 @@ export class Indexer {
       // per followed account, the slot of the newest transaction processed; that slot is listed again and deduplicated
       const floors = this.store.meta<Record<string, number>>("floors") ?? {}, newest: Record<string, number> = {};
       if (!this.gapChecked) await this.checkGap(slot);
+      const origin = await this.origin();
       const found = new Map<string, { slot: number; ok: boolean; pos: number }>();
       for (const address of [this.cfg.market, this.cfg.dex, this.cfg.limitMatcher]) {
-        const key = address.toBase58(), floor = floors[key] ?? 0;
+        const key = address.toBase58(), floor = floors[key] ?? origin, from = Math.max(origin, floor - RESCAN_SLOTS);
         let before: string | undefined, pos = 0, done = false;
         while (!done) {
           const page = await this.conn.getSignaturesForAddress(address, { before, limit: 1000 }, "confirmed");
           for (const s of page) {
-            if (s.slot < floor) { done = true; break; }
+            if (s.slot < from) { done = true; break; }
             newest[key] = Math.max(newest[key] ?? floor, s.slot);
             if (!found.has(s.signature)) found.set(s.signature, { slot: s.slot, ok: s.err === null, pos: pos++ });
           }
@@ -77,15 +104,28 @@ export class Indexer {
       }
       // oldest first; a list is newest first, so a higher position is older within the same slot
       const todo = [...found].filter(([sig]) => !this.store.isSeen(sig)).sort(([, a], [, b]) => a.slot - b.slot || b.pos - a.pos);
-      let missing = 0;
-      for (let i = 0; i < todo.length; i += BATCH) {
-        const batch = todo.slice(i, i + BATCH), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
+      let missing = 0, firstAvailable: number | null = null;
+      /** Slot of the oldest listed transaction the node did not return: processing stops there until it does. */
+      let heldAt: number | null = null;
+      batches: for (let i = 0; i < todo.length; i += this.batchSize) {
+        if (i > 0 && this.spacingMs) await sleep(this.batchSize * this.spacingMs);
+        const batch = todo.slice(i, i + this.batchSize), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
         const txs = live.length ? await this.conn.getTransactions(live, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }) : [];
-        const bySig = new Map(live.map((sig, j) => [sig, txs[j]]));
+        // JSON-RPC allows batch answers in any order, and the public devnet endpoint uses that: match each answer by
+        // its own signature (the first one is the transaction's id), never by its position in the batch
+        const bySig = new Map(txs.flatMap((tx) => (tx ? [[tx.transaction.signatures[0], tx] as const] : [])));
         await this.learnOwners([...bySig.values()]);
         for (const [sig, s] of batch) {
           const tx = bySig.get(sig);
-          if (s.ok && !tx) missing++;
+          if (s.ok && !tx) {
+            // a node of a load-balanced endpoint can list a transaction before it can return it: keep it unseen and
+            // ask again, unless it is older than the node's history or was asked for too often
+            firstAvailable ??= await this.conn.getFirstAvailableBlock();
+            const tries = (this.tries.get(sig) ?? 0) + 1;
+            if (s.slot >= firstAvailable && tries < MAX_TRIES) { this.tries.set(sig, tries); heldAt = s.slot; break batches; }
+            this.tries.delete(sig);
+            missing++;
+          } else this.tries.delete(sig);
           try { this.store.atomic(() => { if (tx) this.process(sig, tx); this.store.markSeen(sig, s.slot); }); }
           catch (e) {
             // processing has no I/O, so the same error would repeat on every poll and stop all later history
@@ -98,10 +138,35 @@ export class Indexer {
       }
       if (missing) this.event({ signature: null, slot, blockTime: null }, `gap:${slot}`, { type: "guardian", level: "warning" },
         `${missing} transaction(s) of this market were no longer available from the RPC node; the indexed history has a gap before slot ${slot}.`);
-      this.store.setMeta("floors", { ...floors, ...newest });
-      this.store.setMeta("indexedThrough", slot);
-      this.health = { lastSlot: slot, lastPollAt: new Date().toISOString(), lastError: null };
+      // with a held transaction, no floor passes its slot and the history is complete only before it
+      const held = (n: number) => (heldAt === null ? n : Math.min(n, heldAt));
+      const next: Record<string, number> = { ...floors };
+      for (const [k, v] of Object.entries(newest)) next[k] = held(v);
+      const through = heldAt === null ? slot : heldAt - 1;
+      this.store.setMeta("floors", next);
+      this.store.setMeta("indexedThrough", through);
+      this.health = { lastSlot: through, lastPollAt: new Date().toISOString(), lastError: null };
+    } catch (e) {
+      if (RATE_LIMITED.test((e as Error).message)) this.pausedUntil = Date.now() + this.pauseMs;
+      throw e;
     } finally { this.busy = false; }
+  }
+
+  /** The slot from which history can concern this market: the oldest transaction of its Dex, which the deployment
+   *  created before the market, the portfolios and the books. Older transactions of the shared LimitMatcher program
+   *  belong to other deployments. 0 when the node keeps none of the Dex's transactions. Computed once. */
+  private async origin(): Promise<number> {
+    const known = this.store.meta<number>("origin");
+    if (typeof known === "number") return known;
+    let before: string | undefined, oldest = 0;
+    for (;;) {
+      const page = await this.conn.getSignaturesForAddress(this.cfg.dex, { before, limit: 1000 }, "confirmed");
+      if (page.length) oldest = page[page.length - 1].slot;
+      if (page.length < 1000) break;
+      before = page[page.length - 1].signature;
+    }
+    this.store.setMeta("origin", oldest);
+    return oldest;
   }
 
   /** At start: if the node's history begins after the slot the indexer had reached, transactions in between are
@@ -259,15 +324,22 @@ export class Indexer {
   }
 
   /** The event has the fee, the shortfall and the raw basis closed. Size, mark and ADL come from the keeper's record
-   *  of its own liquidation; for another liquidator the raw basis and the indexed mark are used. */
+   *  of its own liquidation, which a simulation produced before sending: they are used only if the executed event is
+   *  the one the simulation showed. Otherwise, and for another liquidator, `qty` is the raw basis closed (before the
+   *  ADL index, so not units) and the sentence says so. */
   private liquidation(at: At, i: number, portfolio: string, evs: CoreEvent[]) {
     const e = evs.find((x) => x.type === "liquidate");
     if (!e || e.type !== "liquidate") return;
-    const d = this.store.liquidation(at.signature);
+    const fee = e.fee.toString(), shortfall = e.shortfall.toString(), id = `${at.signature}:${i}`;
+    const recorded = this.store.liquidation(at.signature), x = recorded?.expected;
+    const same = !!recorded && (!x || (x.rawClose === e.rawClose.toString() && x.fee === fee && x.shortfall === shortfall));
+    if (recorded && !same) this.event(at, `${id}:mismatch`, { type: "guardian", level: "warning" },
+      `The keeper's liquidation ${at.signature} executed differently from its simulation; its size and ADL details are not shown.`);
+    const d = same ? recorded : null;
     const owner = d?.owner ?? this.store.ownerOf(portfolio, "portfolio") ?? portfolio;
     const qty = d?.qty ?? e.rawClose.toString(), markPrice = d?.markPrice ?? this.store.markAt(at.slot) ?? "0";
-    const fee = e.fee.toString(), shortfall = e.shortfall.toString(), id = `${at.signature}:${i}`;
-    this.event(at, `${id}:liquidation`, { type: "liquidation", owner, portfolio, qty, fee, shortfall, markPrice });
+    const text = d ? undefined : `A position with a raw basis of ${units(e.rawClose)} was liquidated near the mark ${price(markPrice)}; liquidation fee ${usdc(fee)}${shortfall !== "0" ? `, uncovered loss ${usdc(shortfall)}` : ""}. The raw basis is the size before the ADL index; this guardian did not send the liquidation, so the size in units is not known.`;
+    this.event(at, `${id}:liquidation`, { type: "liquidation", owner, portfolio, qty, fee, shortfall, markPrice }, text);
     this.activity(owner, at, id, { type: "liquidation", qty, fee, shortfall, markPrice });
     if (!d?.adl) return;
     const { side, closedQty, indexBefore, indexAfter, wallets } = d.adl;

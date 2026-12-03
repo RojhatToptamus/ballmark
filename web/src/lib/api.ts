@@ -112,7 +112,7 @@ const config = object<PublicConfig>({
     address: base58,
     id: u64,
     oracleAuthority: base58,
-    player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str) }),
+    player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str), fictional: bool }),
     params: object<MarketParams>({
       imBps: int, mmBps: int, minMm: u64, tradeFeeBps: int, liqFeeBps: int, maxMoveBps: int, impactFeeBps: int,
       maxStalenessSlots: int, exitWindowSlots: int, premiumDecaySlots: int,

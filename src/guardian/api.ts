@@ -5,18 +5,33 @@ import http from "http";
 import fs from "fs";
 import crypto from "crypto";
 import { PublicKey } from "@solana/web3.js";
-import { CLUSTER, GUARDIAN } from "../config.ts";
+import { Chain } from "../chain.ts";
+import { Client } from "../client.ts";
+import { CLUSTER, GUARDIAN, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, BookSnapshot, Health, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
 import { Guardian } from "./guardian.ts";
-import { Faucet } from "./faucet.ts";
+import { addressKey, Faucet } from "./faucet.ts";
 import { claimView } from "./transfer-oracle.ts";
 import { RequestError } from "./request-error.ts";
 
 export interface ApiOptions { port: number; host: string; adminToken: string; publicRpc: string; faucet: Faucet }
+
+/** Words that mark a token copied from an example. */
+const PLACEHOLDERS = ["change-me", "changeme", "change_me", "replace-me", "replaceme", "placeholder", "example", "your-token", "your_token", "secret", "password"];
+/** The admin token as given, or an error that says why it is refused: it must be at least 32 characters, not a
+ *  placeholder from an example and not one character repeated. An empty token would make every caller an admin. */
+export function checkAdminToken(token: string | undefined): string {
+  if (!token) throw new Error("ADMIN_TOKEN is empty; generate one with: openssl rand -hex 32");
+  if (token.length < 32) throw new Error(`ADMIN_TOKEN has ${token.length} characters; at least 32 are required (openssl rand -hex 32)`);
+  const lower = token.toLowerCase();
+  if (PLACEHOLDERS.some((p) => lower.includes(p))) throw new Error("ADMIN_TOKEN looks like a placeholder from an example; generate one with: openssl rand -hex 32");
+  if (new Set(token).size < 8) throw new Error("ADMIN_TOKEN has fewer than 8 different characters; generate one with: openssl rand -hex 32");
+  return token;
+}
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -106,7 +121,12 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
 };
 
 export function startApi(g: Guardian, o: ApiOptions): http.Server {
+  checkAdminToken(o.adminToken);
   const cfg = chainConfigOf(g.d);
+  // API reads use their own connection with its own request budget (RPC_MAX_RPS), so that keeper and oracle
+  // transactions never wait behind them. It only reads; the admin key it holds signs nothing here.
+  const reads = new Chain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
+  reads.keepLog = false;
   const isAdmin = (req: http.IncomingMessage) => {
     const t = req.headers["x-admin-token"];
     if (typeof t !== "string") return false;
@@ -117,7 +137,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
 
   async function health(): Promise<Health> {
     let slot = g.health.lastTickSlot ?? 0, rpcOk = true;
-    try { slot = await g.chain.conn.getSlot("confirmed"); } catch { rpcOk = false; }
+    try { slot = await reads.conn.getSlot("confirmed"); } catch { rpcOk = false; }
     const recent = (t: string | null) => t !== null && Date.now() - Date.parse(t) < healthyWithinMs;
     const ix = g.indexer.health;
     return {
@@ -127,7 +147,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
   }
 
   const publicConfig = cached(10_000, async (): Promise<PublicConfig> => {
-    const mk = await g.client.market();
+    const mk = await rc.market();
     return {
       cluster: CLUSTER, rpcUrl: o.publicRpc,
       programs: { percolator: cfg.percolator.toBase58(), limitMatcher: cfg.limitMatcher.toBase58() },
@@ -146,15 +166,28 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
   });
 
   const book = cached(1_000, async (): Promise<BookSnapshot> => {
-    const [{ slot, orders }, mk] = await Promise.all([fetchRestingOrders(g.chain.conn, cfg), g.client.market()]);
+    const [{ slot, orders }, mk] = await Promise.all([fetchRestingOrders(reads.conn, cfg), rc.market()]);
     const band = priceBand(mk.markPrice, mk.maxMoveBps);
     return { slot, markPrice: mk.markPrice.toString(), band: { low: band.low.toString(), high: band.high.toString() }, orders: orders.map(orderToWire) };
   });
 
-  const auction = cached(2_000, (): Promise<AuctionState> => g.auction());
+  const auction = cached(2_000, (): Promise<AuctionState> => g.auction(rc));
+  /** Accepted proposals of the last hour, by client (an IPv6 client by its /64 network). Kept in memory only. */
+  const proposals: { at: number; client: string }[] = [];
+  const proposalWait = (ip: string): number => {
+    const now = Date.now(), client = addressKey(ip);
+    while (proposals.length && now - proposals[0].at >= 3_600_000) proposals.shift();
+    if (PROPOSALS.perIpPerHour <= 0) return 0;
+    const mine = proposals.filter((p) => p.client === client);
+    return mine.length < PROPOSALS.perIpPerHour ? 0 : Math.ceil((mine[mine.length - PROPOSALS.perIpPerHour].at + 3_600_000 - now) / 1000);
+  };
+  const state = cached(1_000, () => g.marketState(reads.conn));
+  const cachedHealth = cached(1_000, health);
 
+  /** The derived addresses only (one RPC call); the getProgramAccounts scan for accounts at other addresses is left
+   *  to clients that need it (sdk findTradingAccounts with `scan`). */
   async function tradingAccounts(owner: PublicKey): Promise<TradingAccounts> {
-    const found = await findTradingAccounts(g.chain.conn, cfg, owner, { scan: true });
+    const found = await findTradingAccounts(reads.conn, cfg, owner);
     return { owner: owner.toBase58(), portfolio: found.portfolio?.toBase58() ?? null, book: found.book?.toBase58() ?? null, usdcAccount: usdcAccount(cfg, owner).toBase58() };
   }
 
@@ -165,9 +198,9 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     const pageQuery = () => ({ limit: intParam(q, "limit"), before: q.get("before") ?? undefined });
     const get = req.method === "GET", post = req.method === "POST";
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
-    if (get && seg.length === 1 && seg[0] === "health") return reply(200, await health());
+    if (get && seg.length === 1 && seg[0] === "health") return reply(200, await cachedHealth());
     if (get && seg.length === 1 && seg[0] === "config") return reply(200, await publicConfig());
-    if (get && seg.length === 1 && seg[0] === "state") return reply(200, await g.marketState());
+    if (get && seg.length === 1 && seg[0] === "state") return reply(200, await state());
     if (get && seg.length === 1 && seg[0] === "book") return reply(200, await book());
     if (get && seg.length === 2 && seg[0] === "accounts") return reply(200, await tradingAccounts(walletParam(seg[1], "owner")));
     if (get && seg.length === 3 && seg[0] === "accounts" && seg[2] === "activity") return reply(200, g.store.activity(walletParam(seg[1], "owner").toBase58(), pageQuery()));
@@ -177,18 +210,27 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     if (get && seg.length === 2 && seg[0] === "portfolio") {
       let p: PublicKey;
       try { p = new PublicKey(seg[1]); } catch { throw new RequestError("not a valid public key"); }
-      return reply(200, portfolioSummary(await g.client.view(p)));
+      return reply(200, portfolioSummary(await rc.view(p)));
     }
     if (get && seg.length === 1 && seg[0] === "events") return reply(200, g.store.events(pageQuery()));
     if (seg[0] === "fixings") {
-      if (get && seg.length === 1) return reply(200, g.oracle.list().map(claimView));
-      if (post && seg.length === 1) return reply(201, claimView(await g.oracle.propose(await readJson(req) as unknown as ProposalInput)));
+      // the latest `limit` claims (default 100, at most 500), oldest first
+      if (get && seg.length === 1) return reply(200, g.oracle.list().slice(-Math.min(Math.max(1, intParam(q, "limit") ?? 100), 500)).map(claimView));
+      if (post && seg.length === 1) {
+        const wait = proposalWait(clientAddress(req));
+        if (wait > 0) throw new RequestError(`proposal limit for this address reached; try again in ${wait} s`, 429, { retryAfterSeconds: wait });
+        const claim = await g.oracle.propose(await readJson(req) as unknown as ProposalInput);
+        proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
+        return reply(201, claimView(claim));
+      }
       const claim = g.oracle.get(seg[1] ?? "");
       if (!claim) throw new RequestError("unknown claim", 404);
       if (get && seg.length === 2) return reply(200, claimView(claim));
       if (get && seg.length === 3 && seg[2] === "document") {
-        res.writeHead(200, { ...CORS, ...documentHeaders(claim.id, claim.document.contentType), "x-sha256": claim.document.sha256 });
-        return res.end(fs.readFileSync(claim.document.file));
+        const size = (await fs.promises.stat(claim.document.file)).size; // throws before any header when the file is gone
+        res.writeHead(200, { ...CORS, ...documentHeaders(claim.id, claim.document.contentType), "x-sha256": claim.document.sha256, "content-length": String(size) });
+        fs.createReadStream(claim.document.file).on("error", () => res.destroy()).pipe(res);
+        return;
       }
       const decision = DECISIONS.get(seg[2] as "review");
       if (post && seg.length === 3 && decision) {

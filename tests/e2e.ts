@@ -11,6 +11,7 @@
 // history (mark, trades, events, account activity) against what the run did on-chain.
 //
 // The API listens on GUARDIAN_HOST:GUARDIAN_PORT and the fixture document server on GUARDIAN_PORT + 1.
+import crypto from "crypto";
 import fs from "fs";
 import http from "http";
 import path from "path";
@@ -44,14 +45,14 @@ out("Every step is a real transaction; balances are read from on-chain accounts.
 
 // ------------------------------------------------------------------ 1. deployment and market creation
 out("## 1. Deployment and market creation");
-const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null }, placeholderPrice: 1_000_000n, say: () => {} });
+const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
 const c = new Client(chain, d);
 out(`- core \`${d.percolator.toBase58()}\`, LimitMatcher \`${d.limitMatcher.toBase58()}\``);
 out(`- market \`${d.market.toBase58()}\` (CreateMarket \`${d.signatures.createMarket}\`)`);
 let mk = await c.market();
 check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, `market created 1x (imBps ${mk.imBps}) and closed (maxOi ${mk.maxOi}); placeholder price ${usd(mk.markPrice)}`);
 
-const ADMIN_TOKEN = "e2e-admin-token";
+const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
 const oracle = new AdminApprovalOracle(DATA, d.market);
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
@@ -59,6 +60,9 @@ const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminT
 g.start();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const DOCS = `http://127.0.0.1:${GUARDIAN.apiPort + 1}`;
+// The guardian downloads a document from a private address only on a local validator, so elsewhere it is uploaded.
+const fixture = fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt"));
+const document = CLUSTER === "localnet" ? { documentUrl: `${DOCS}/sample-disclosure.txt` } : { documentBase64: fixture.toString("base64"), documentContentType: "text/plain; charset=utf-8" };
 const call = async (method: string, p: string, body?: unknown, adminAuth = false) => {
   const res = await fetch(API + p, { method, headers: { "content-type": "application/json", ...(adminAuth ? { "x-admin-token": ADMIN_TOKEN } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: await res.json() as any };
@@ -69,13 +73,14 @@ const docServer = http.createServer((_q, res) => { res.writeHead(200, { "content
 // ------------------------------------------------------------------ 2. public API and test faucet
 out("\n## 2. Public API and test faucet");
 await until("guardian loop healthy", async () => ((await call("GET", "/health")).body as Health).ok);
-const early = await call("POST", "/fixings", { player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", documentUrl: `${DOCS}/sample-disclosure.txt` });
+const early = await call("POST", "/fixings", { player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", ...document });
 const earlyReview = await call("POST", `/fixings/${early.body.id}/review`, {}, true);
 await call("POST", `/fixings/${early.body.id}/reject`, { note: "the market has not opened" }, true);
 check(early.status === 201 && earlyReview.status === 409, `before the opening a transfer claim cannot be taken under review (HTTP ${earlyReview.status}: ${earlyReview.body.error})`);
 // a guardian that holds an approved claim for a market that has not opened must leave the market alone
+// (its own claims, but the market's store, so that an oracle update it might send is recorded with its kind)
 const scratch = fs.mkdtempSync(path.join(DATA, "pre-opening-")), oracle2 = new AdminApprovalOracle(scratch, d.market);
-const g2 = new Guardian(chain, d, admin, oracle2, scratch, () => {});
+const g2 = new Guardian(chain, d, admin, oracle2, DATA, () => {});
 const approved = await oracle2.propose({ player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", documentBase64: Buffer.from("fictional").toString("base64"), documentContentType: "text/plain" });
 oracle2.decide(approved.id, "REVIEW", "test"); oracle2.decide(approved.id, "APPROVE", "test");
 await g2.tick();
@@ -187,7 +192,7 @@ check((await chain.tokenBalance(alice.token)) === w0 + Q(100), "alice withdrew 1
 // ------------------------------------------------------------------ 8. official transfer fixing
 out("\n## 8. Official transfer fixing: fee EUR 10,000,000 (mark 5 → 10)");
 const F = 10_000_000n;
-const proposal = await call("POST", "/fixings", { player: "Demo Player", feeEur: F.toString(), source: "TEST (fictional disclosure)", proposer: "erin", documentUrl: `${DOCS}/sample-disclosure.txt` });
+const proposal = await call("POST", "/fixings", { player: "Demo Player", feeEur: F.toString(), source: "TEST (fictional disclosure)", proposer: "erin", ...document });
 const claimRes = proposal.body as TransferClaimView, id = claimRes.id;
 check(proposal.status === 201 && claimRes.status === "PROPOSED" && claimRes.document.bytes > 0 && !("file" in claimRes.document) && claimRes.execution === null,
   `proposal stored (${id}); document downloaded: ${claimRes.document.bytes} bytes, SHA-256 ${claimRes.document.sha256.slice(0, 16)}…; the stored file path is not published`);
@@ -225,7 +230,7 @@ const s3 = await snapshot();
 const markPost = s3.mark;
 check(reachedF && markPost >= F && markPost - F < F / 1000n && mk.status === L.STATUS.ACTIVE, `mark ${usd(markPre)} → ${usd(F)} in ${claim.execution?.steps} oracle updates (now ${usd(markPost)}); the market is open and positions were not closed`);
 check(near(mk.maxOi, Q(2500), Q(2.5)), `open-interest cap restored for the new mark: ${usd(mk.maxOi)} units`);
-await until("the indexer records the liquidation", async () => events().some((e) => e.type === "liquidation"), 60_000);
+await until("the indexer records the liquidation", async () => events().some((e) => e.type === "liquidation"));
 const liq = events().filter((e) => e.type === "liquidation");
 vc = await c.view(carol.portfolio);
 check(liq.length === 1 && liq[0].type === "liquidation" && liq[0].portfolio === carol.portfolio.toBase58() && vc.side === "flat", `carol (short with minimum collateral) was liquidated on the way: ${liq[0]?.message}`);
@@ -278,7 +283,7 @@ check(cons.ok && sum === WALLET * BigInt(users.length), `conservation of money: 
 // ------------------------------------------------------------------ 11. indexed history
 out("\n## 11. Indexed history");
 const endSlot = Number(await chain.slot());
-await until("the indexer catches up", async () => (g.indexer.health.lastSlot ?? 0) >= endSlot, 60_000);
+await until("the indexer catches up", async () => (g.indexer.health.lastSlot ?? 0) >= endSlot);
 const points = ((await call("GET", "/history/mark?limit=5000")).body as MarkHistory).points, kind = (k: string) => points.filter((p) => p.kind === k);
 check(kind("opening").length === 1 && kind("opening")[0].price === "5000000" && kind("carry").length === claim.execution?.steps && kind("carry").at(-1)?.price === F.toString()
   && kind("follow").length > 0 && kind("unknown").length === 0 && points.every((p, i) => i === 0 || p.slot > points[i - 1].slot),

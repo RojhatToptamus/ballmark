@@ -5,26 +5,44 @@ import type { MarketEvent } from "../sdk/api-types.ts";
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventBody = DistributiveOmit<MarketEvent, "id" | "at" | "slot" | "signature" | "message">;
 
-/** E6 integer string → decimal text without trailing zeros. */
-export function units(x: string | bigint): string {
-  const v = BigInt(x), neg = v < 0n, a = neg ? -v : v, frac = (a % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
-  return `${neg ? "-" : ""}${a / 1_000_000n}${frac ? `.${frac}` : ""}`;
+/** E6 integer string → decimal text without trailing zeros, with thousands separators: 2500000000 → "2,500". */
+export function units(x: string | bigint, minDecimals = 0): string {
+  const v = BigInt(x), neg = v < 0n, a = neg ? -v : v;
+  let frac = (a % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  while (frac.length < minDecimals) frac += "0";
+  return `${neg ? "-" : ""}${(a / 1_000_000n).toLocaleString("en-US")}${frac ? `.${frac}` : ""}`;
 }
-const index = (x: string) => (Number(x) / 1e9).toFixed(6);
+/** A quantity of contract units: "1 unit", "2,500 units", "0.000001 units". */
+export const quantity = (x: string | bigint) => `${units(x)} ${BigInt(x) === 1_000_000n ? "unit" : "units"}`;
+/** A price (E6, 1.000000 = EUR 1 million) as the app writes it: "€10.00m", "€5.001374m". Never rounded. */
+export const price = (x: string | bigint) => `€${units(x, 2)}m`;
+/** A transfer fee in whole euros: "€7,500,000". */
+export const euros = (x: string | bigint) => `€${BigInt(x).toLocaleString("en-US")}`;
+/** An amount of test USDC (E6): "12.50 test USDC". */
+export const usdc = (x: string | bigint) => `${units(x, 2)} test USDC`;
+/** Share that remains after an ADL index step, as a percentage: 1e9 → 0.95e9 is "95%". */
+function remaining(before: string, after: string): string {
+  const bp = (BigInt(after) * 1_000_000n) / BigInt(before); // millionths of the whole
+  return `${units(bp * 100n)}%`;
+}
 
-/** The sentence for an event; `guardian` events carry their own text. */
+/** The sentence for an event; `text` replaces it (`guardian` events always carry their own). Numbers are written for people: units,
+ *  prices in EUR millions and fees in euros, never raw E6 or ADL-index values. */
 export function eventMessage(b: EventBody, text?: string): string {
+  if (text !== undefined) return text;
   switch (b.type) {
-    case "market_opened": return `The market opened at ${units(b.price)}; the opening auction matched ${units(b.matchedQty)} units.`;
-    case "oi_cap_changed": return b.maxOi === "1" ? "New positions are disabled: the open-interest cap is 1 unit." : `The open-interest cap is now ${units(b.maxOi)} units.`;
-    case "liquidation": return `A position of ${units(b.qty)} units was liquidated at the mark ${units(b.markPrice)}, liquidation fee ${units(b.fee)}${b.shortfall !== "0" ? `, uncovered loss ${units(b.shortfall)}` : ""}.`;
-    case "adl": return `Auto-deleveraging closed ${units(b.closedQty)} units of the ${b.side} side; every ${b.side} position was scaled by the ADL index ${index(b.indexBefore)} → ${index(b.indexAfter)}.`;
+    case "market_opened": return `The market opened at ${price(b.price)}; the opening auction matched ${quantity(b.matchedQty)}.`;
+    case "oi_cap_changed": return b.maxOi === "1"
+      ? "New positions are disabled: the open-interest cap is 0.000001 units, the smallest value above zero."
+      : `The open-interest cap is now ${quantity(b.maxOi)}.`;
+    case "liquidation": return `A position of ${quantity(b.qty)} was liquidated at the mark ${price(b.markPrice)}; liquidation fee ${usdc(b.fee)}${b.shortfall !== "0" ? `, uncovered loss ${usdc(b.shortfall)}` : ""}.`;
+    case "adl": return `Auto-deleveraging closed ${quantity(b.closedQty)} of the ${b.side} side; every ${b.side} position kept ${remaining(b.indexBefore, b.indexAfter)} of its size.`;
     case "fixing": return {
-      PROPOSED: `Transfer claim ${b.claimId} (fee EUR ${BigInt(b.feeEur).toLocaleString("en-US")}) was proposed. It has no effect until an administrator approves it.`,
+      PROPOSED: `Transfer claim ${b.claimId} (fee ${euros(b.feeEur)}) was proposed. It has no effect until an administrator approves it.`,
       UNDER_REVIEW: `Transfer claim ${b.claimId} is under review; new positions are disabled.`,
-      APPROVED: `Transfer claim ${b.claimId} was approved; the mark will be carried to ${units(b.feeEur)}.`,
-      CARRYING: `The mark is being carried to the transfer fee ${units(b.feeEur)}.`,
-      DONE: `The mark reached the transfer fee ${units(b.feeEur)}; the market is open again.`,
+      APPROVED: `Transfer claim ${b.claimId} was approved; the mark will be carried to ${price(b.feeEur)}.`,
+      CARRYING: `The mark is being carried to the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
+      DONE: `The mark reached the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}); the market is open again.`,
       REJECTED: `Transfer claim ${b.claimId} was rejected.`,
     }[b.status];
     case "deficit": return {

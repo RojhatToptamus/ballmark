@@ -49,3 +49,20 @@ export function liquidationMarks(side: "long" | "short", qty: bigint, value: big
   if (base <= 0n) return { takeover: null, adl: null, bankrupt: null };
   return { takeover: (base * BPS) / (qty * (BPS - mmBps)), adl: (base * 2n * BPS) / (qty * (2n * BPS - mmBps)), bankrupt: base / qty };
 }
+
+/** The core's close cap of a leg: the most a trade can close of it now (Program.lean legCloseCapU64). `oiSide` and
+ *  `rawSide` are the open interest and the raw basis of the leg's side; they differ after ADL. */
+export function closeCap(rawLeg: bigint, oiSide: bigint, rawSide: bigint): bigint {
+  if (rawLeg === 0n || oiSide === 0n || rawSide === 0n) return 0n;
+  if (oiSide === rawSide) return rawLeg < oiSide ? rawLeg : oiSide;
+  const q = mulDivCeil(rawLeg, oiSide, rawSide);
+  return q < oiSide ? q : oiSide;
+}
+
+/** Raw basis removed from a leg when `qty` of it is closed, rounded up (Program.lean proportionalRawRedU64). */
+export function rawReduction(qty: bigint, rawLeg: bigint, rawSide: bigint, oiSide: bigint): bigint {
+  if (oiSide === 0n || rawSide === 0n) return rawLeg;
+  if (oiSide === rawSide) return qty < rawLeg ? qty : rawLeg;
+  const c = mulDivCeil(qty, rawSide, oiSide), r = c === 0n ? 1n : c;
+  return r < rawLeg ? r : rawLeg;
+}

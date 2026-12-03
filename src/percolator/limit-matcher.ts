@@ -42,7 +42,8 @@ export function cancelOrder(lm: PublicKey, a: { ctx: PublicKey; owner: PublicKey
 export function cancelAll(lm: PublicKey, a: { ctx: PublicKey; owner: PublicKey }) {
   return new TransactionInstruction({ programId: lm, keys: [w(a.ctx), r(a.owner, true)], data: Buffer.from([4]) });
 }
-export interface Order { slot: number; type: number; isBuy: boolean; flags: number; marketId: bigint; limitPrice: bigint; remainingQty: bigint; expirySlot: bigint }
+/** `ocoLink`: slot of the one-cancels-other partner in the same book, OCO_NONE when there is none. */
+export interface Order { slot: number; type: number; isBuy: boolean; flags: number; ocoLink: number; marketId: bigint; limitPrice: bigint; remainingQty: bigint; expirySlot: bigint }
 export interface Book { owner: PublicKey; percolator: PublicKey; dex: PublicKey; paused: boolean; orders: Order[] }
 /** True for an initialized book: right size and the MatcherReturn magic InitBook writes. */
 export const isBook = (b: Buffer) => b.length === BOOK_SIZE && b.readUInt32LE(0) === MAGIC.MRET;
@@ -52,7 +53,7 @@ export function parseBook(b: Buffer): Book {
   for (let i = 0; i < MAX_ORDERS; i++) {
     const o = BOOK_OFF.orders + i * BOOK_OFF.orderStride;
     if (b.readUInt8(o) === 0) continue;
-    orders.push({ slot: i, type: b.readUInt8(o + 1), isBuy: b.readUInt8(o + 2) !== 0, flags: b.readUInt8(o + 3), marketId: b.readBigUInt64LE(o + 8),
+    orders.push({ slot: i, type: b.readUInt8(o + 1), isBuy: b.readUInt8(o + 2) !== 0, flags: b.readUInt8(o + 3), ocoLink: b.readUInt8(o + 4), marketId: b.readBigUInt64LE(o + 8),
       limitPrice: b.readBigUInt64LE(o + 16), remainingQty: b.readBigUInt64LE(o + 32), expirySlot: b.readBigUInt64LE(o + 40) });
   }
   const key = (o: number) => new PublicKey(b.subarray(o, o + 32));

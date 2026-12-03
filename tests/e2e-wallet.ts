@@ -11,6 +11,7 @@
 // cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, expired blockhash, RPC
 // failure), the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions, the
 // single-guardian lock, and a guardian restart.
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
@@ -34,8 +35,8 @@ fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
-const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
-const ADMIN_TOKEN = "wallet-test-admin-token";
+const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
+const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const faucetCfg = { ...FAUCET, perIpPerHour: 1_000 };
@@ -45,7 +46,9 @@ g.start();
 // ------------------------------------------------------------------ wallet side: API client and SDK only
 const api = sdk.createApiClient(`http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`);
 await until("guardian healthy", async () => (await api.health()).ok);
-const pub = await api.config(), cfg = sdk.chainConfig(pub), conn = new Connection(pub.rpcUrl, "confirmed");
+// the wallet side throttles its RPC requests as a browser app on a public endpoint would
+const rpc = () => new Connection(pub.rpcUrl, { commitment: "confirmed", fetch: sdk.rpcFetch({ maxRps: Number(process.env.RPC_MAX_RPS ?? 0) }) });
+const pub = await api.config(), cfg = sdk.chainConfig(pub), conn = rpc();
 interface Wallet { name: string; owner: PublicKey; signer: sdk.WalletSigner; portfolio: PublicKey; book: PublicKey }
 const statuses: sdk.TxStatus[] = [];
 const send = (w: Pick<Wallet, "signer">, ixs: Parameters<typeof sdk.sendAndConfirm>[2]) => sdk.sendAndConfirm(conn, w.signer, ixs, { onStatus: (s) => statuses.push(s) });
@@ -53,7 +56,7 @@ const snap = (w: Wallet) => sdk.readUserSnapshot(conn, cfg, w.owner, w);
 const failureOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof sdk.TxFailure) return e; throw e; } };
 const book = async () => (await api.book()).orders.map(sdk.orderFromWire);
 /** GET /book is refreshed at most once per second; wait until it shows the expected state. */
-const bookUntil = async (what: string, cond: (orders: sdk.RestingOrder[]) => boolean) => { await until(what, async () => cond(await book()), 10_000); return book(); };
+const bookUntil = async (what: string, cond: (orders: sdk.RestingOrder[]) => boolean) => { await until(what, async () => cond(await book())); return book(); };
 const txEvents = async (signature: string) => sdk.parseCoreEvents((await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.meta?.logMessages ?? [], cfg.percolator);
 /** Each take as the chain logged it, read right after confirmation (a local validator prunes history within minutes). */
 const takes: { signature: string; qty: bigint; price: bigint }[] = [];
@@ -65,6 +68,8 @@ async function take(w: Wallet, plan: sdk.TakePlan): Promise<string> {
 }
 
 out("## 1. Onboarding");
+const verified = await sdk.verifyChainConfig(conn, cfg);
+check(verified.ok, `the deployment data from GET /config matches the chain (verifyChainConfig): ${verified.problems.join("; ") || "programs, Dex, market, mint and vault as described"}`);
 async function onboard(name: string, deposit: bigint): Promise<Wallet> {
   const kp = Keypair.generate(), owner = kp.publicKey, signer = sdk.keypairSigner(kp);
   const grant = await api.faucet(owner.toBase58());
@@ -84,7 +89,7 @@ async function onboard(name: string, deposit: bigint): Promise<Wallet> {
 }
 const alice = await onboard("alice", Q(2000)), bob = await onboard("bob", Q(2000));
 const again = await sdk.createTradingAccountIxs(conn, cfg, alice.owner);
-const found = await sdk.findTradingAccounts(new Connection(pub.rpcUrl, "confirmed"), cfg, alice.owner);
+const found = await sdk.findTradingAccounts(rpc(), cfg, alice.owner);
 const viaApi = await api.accounts(alice.owner.toBase58());
 check(again.ixs.length === 0 && found.portfolio?.equals(alice.portfolio) === true && found.book?.equals(alice.book) === true && viaApi.portfolio === alice.portfolio.toBase58(),
   "discovery after a restart: the derived addresses find alice's accounts with one RPC call, the API agrees, and account creation has nothing left to do");
@@ -150,7 +155,7 @@ await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 3, side: "bid", 
 const pos = (await snap(alice)).portfolio!.position!;
 const mkt = (await snap(alice)).market;
 const closeBook = await bookUntil("bob's reduce-only bid", (o) => o.some((x) => x.book.equals(bob.book) && x.index === 3));
-const plan = sdk.planClose(closeBook, pos, { markPrice: mkt.markPrice, band: mkt.band }, { excludeOwner: alice.owner });
+const plan = sdk.planClose(closeBook, pos, mkt, { excludeOwner: alice.owner });
 p = await sdk.previewTake(conn, cfg, alice.owner, alice, plan.request, closeBook);
 check(plan.fills.length === 1 && plan.fills[0].mode === 1 && p.filledQty === pos.closeQty && p.fees.trade === 0n && p.after?.position === null,
   `alice's close plan fills bob's reduce-only bid in mode 1 (both sides reduce): ${usd(p.filledQty)} units, no trade fee, no position afterwards`);
@@ -178,7 +183,7 @@ const slow: sdk.WalletSigner = {
   publicKey: alice.owner,
   async signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T> {
     const hash = (tx as VersionedTransaction).message.recentBlockhash;
-    await until("blockhash expiry", async () => !(await conn.isBlockhashValid(hash, { commitment: "confirmed" })).value, 300_000);
+    await until("blockhash expiry", async () => !(await conn.isBlockhashValid(hash, { commitment: "confirmed" })).value);
     return alice.signer.signTransaction(tx);
   },
 };
@@ -188,7 +193,7 @@ check(expired?.kind === "expired" && (await snap(alice)).usdc === usdcBefore, `a
 
 out("\n## 10. Indexed history against the chain");
 const endSlot = await conn.getSlot("confirmed");
-await until("the indexer catches up", async () => ((await api.health()).indexer.lastSlot ?? 0) >= endSlot, 60_000);
+await until("the indexer catches up", async () => ((await api.health()).indexer.lastSlot ?? 0) >= endSlot);
 const trades = (await api.trades({ limit: 50 })).items;
 const same = takes.every((t) => trades.some((x) => x.signature === t.signature && BigInt(x.qty) === t.qty && BigInt(x.price) === t.price
   && x.taker.owner === alice.owner.toBase58() && x.maker.owner === bob.owner.toBase58() && x.takerSide === (t === takes[2] ? "sell" : "buy")));
@@ -217,11 +222,11 @@ const restarted = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.
 const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
 restarted.start();
 // the client's kept-alive connection to the old server is reset once, so a failed request counts as "not yet"
-await until("the restarted guardian is healthy", () => api.health().then((h) => h.ok, () => false), 60_000);
+await until("the restarted guardian is healthy", () => api.health().then((h) => h.ok, () => false));
 const kept = await api.state(), keptTrades = (await api.trades()).items.length;
 check(kept.phase === "OPEN" && keptTrades === takes.length, `after a restart the guardian still knows the market is open (${kept.phase}) and the indexed history is kept (${keptTrades} trades)`);
 await send(alice, sdk.depositIxs(cfg, alice.owner, alice, Q(10)));
-const seen = await until("the restarted indexer records a new deposit", async () => (await api.activity(alice.owner.toBase58())).items.some((a) => a.type === "deposit" && a.amount === Q(10).toString()), 60_000).then(() => true, () => false);
+const seen = await until("the restarted indexer records a new deposit", async () => (await api.activity(alice.owner.toBase58())).items.some((a) => a.type === "deposit" && a.amount === Q(10).toString())).then(() => true, () => false);
 check(seen, "the restarted indexer continues: alice's new deposit of 10 appears in her activity");
 
 restarted.stop();

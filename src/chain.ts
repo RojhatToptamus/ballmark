@@ -11,6 +11,7 @@ import { keypairSigner, sendAndConfirm, simulate, type WalletSigner } from "./sd
 import { rpcFetch } from "./sdk/rpc.ts";
 import { TxFailure } from "./sdk/errors.ts";
 import { readTokenAccount } from "./sdk/token.ts";
+import { requirePrivateFile } from "./files.ts";
 
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +23,8 @@ export function loadAdminKeypair(file: string, isLocal: boolean): Keypair {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify([...Keypair.generate().secretKey]), { mode: 0o600 });
   }
+  // the key controls the programs, the Dex and the mint: off localnet it must be private already
+  requirePrivateFile(file, "admin keypair", { fix: isLocal });
   return loadKeypair(file);
 }
 
@@ -31,6 +34,8 @@ export class Chain {
   log: { label: string; sig: string }[] = [];
   /** A long-running service turns this off so that `log` does not grow without bound. */
   keepLog = true;
+  /** The fetch of `conn`: requests made through it share its spacing (`maxRps`). */
+  readonly fetch: typeof fetch;
   private signer: WalletSigner;
   /** `maxRps` > 0 spaces out all HTTP RPC requests (public devnet endpoints rate-limit aggressively). Network errors
    *  and HTTP 502/503/504 are retried with backoff (sdk/rpc.ts); RPC_DEBUG=1 logs every non-200 answer. */
@@ -43,7 +48,8 @@ export class Chain {
       }
       return res;
     };
-    this.conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps, fetchImpl: logged }) });
+    this.fetch = rpcFetch({ maxRps, fetchImpl: logged });
+    this.conn = new Connection(rpc, { commitment: "confirmed", fetch: this.fetch });
     this.signer = keypairSigner(payer);
   }
 

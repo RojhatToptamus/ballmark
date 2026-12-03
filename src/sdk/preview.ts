@@ -11,7 +11,7 @@ import { simulate, type Simulation } from "./transactions.ts";
 import { TxFailure } from "./errors.ts";
 import { marginFor, notional, spreadAmount, tradeFee } from "./math.ts";
 
-const target = (f: PlannedFill): FillTarget => ({ maker: { portfolio: f.order.portfolio, book: f.order.book }, qty: f.qty, limitPrice: f.price, mode: f.mode });
+const target = (f: PlannedFill): FillTarget => ({ maker: { portfolio: f.order.portfolio, book: f.order.book }, qty: f.qty, limitPrice: f.limit, mode: f.mode });
 
 /** Instructions of transaction `group` of the plan, built from the current account state. Send the groups in order
  *  and build each one just before sending it. */
@@ -31,6 +31,8 @@ export interface TradePreview {
   fills: SimulatedFill[];
   filledQty: bigint;
   averagePrice: bigint | null;
+  /** The worst price any planned fill may execute at (see TakeRequest.slippageBps); the same as plan.worstAcceptablePrice. */
+  worstAcceptablePrice: bigint | null;
   notional: bigint;
   /** What the taker pays: trade fee, price-impact fee, and the spread to makers (negative: received from them). */
   fees: { trade: bigint; impact: bigint; spread: bigint };
@@ -121,7 +123,7 @@ async function simulatePlan(conn: Connection, cfg: ChainConfig, owner: PublicKey
   }
   const filledQty = fills.reduce((s, f) => s + f.qty, 0n), value = fills.reduce((s, f) => s + f.qty * f.price, 0n);
   return { kind: "ok", preview: {
-    failure: null, fills, filledQty, averagePrice: filledQty > 0n ? value / filledQty : null,
+    failure: null, fills, filledQty, averagePrice: filledQty > 0n ? value / filledQty : null, worstAcceptablePrice: plan.worstAcceptablePrice,
     notional: fills.reduce((s, f) => s + notional(f.qty, f.price), 0n), fees: { trade, impact, spread },
     before, after, units, exact: plan.groups.length <= 1,
   } };
@@ -142,7 +144,7 @@ export async function previewTake(conn: Connection, cfg: ChainConfig, owner: Pub
     const plan = planTake(orders, { ...request, excludeBooks: [...(request.excludeBooks ?? []), ...dropped.map((d) => d.book)] }, market);
     const r = await simulatePlan(conn, cfg, owner, accounts, plan, mk);
     if (r.kind === "maker") { dropped.push({ book: r.book, owner: r.owner, failure: r.failure }); continue; }
-    if (r.kind === "ok") return { ...r.preview, plan, dropped };
-    return { plan, dropped, failure: r.failure, fills: [], filledQty: 0n, averagePrice: null, notional: 0n, fees: { trade: 0n, impact: 0n, spread: 0n }, before: null, after: null, units: [], exact: false };
+    if (r.kind === "ok") return { ...r.preview, plan, dropped, worstAcceptablePrice: plan.worstAcceptablePrice };
+    return { plan, dropped, failure: r.failure, fills: [], filledQty: 0n, averagePrice: null, worstAcceptablePrice: plan.worstAcceptablePrice, notional: 0n, fees: { trade: 0n, impact: 0n, spread: 0n }, before: null, after: null, units: [], exact: false };
   }
 }

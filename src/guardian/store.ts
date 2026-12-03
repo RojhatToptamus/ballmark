@@ -12,6 +12,8 @@ export interface LiquidationDetails {
   /** Effective position size before the liquidation, after ADL. */
   qty: string;
   markPrice: string;
+  /** The liquidate event of the simulation. The details are used only if the executed event is the same. */
+  expected?: { rawClose: string; fee: string; shortfall: string };
   /** The opposite side's ADL index before and after, from a simulation of the liquidation; null when unchanged. */
   adl: { side: "long" | "short"; closedQty: string; indexBefore: string; indexAfter: string; wallets: { owner: string; portfolio: string; qtyBefore: string; qtyAfter: string }[] } | null;
 }

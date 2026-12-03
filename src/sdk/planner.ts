@@ -5,7 +5,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { LM } from "../percolator/index.ts";
 import type { RestingOrder } from "./book.ts";
 import type { PositionView } from "./reads.ts";
-import { notional } from "./math.ts";
+import { closeCap, notional, rawReduction } from "./math.ts";
 
 export interface TakeRequest {
   side: "buy" | "sell";
@@ -18,7 +18,12 @@ export interface TakeRequest {
   excludeBooks?: PublicKey[];
   /** Closing a position: REDUCE_ONLY orders become eligible and fill in mode 1, which reduces both sides. */
   reduce?: boolean;
+  /** Tolerance for fills priced at the mark, in basis points (default 10 = 0.1%, at most 300, the band). A PRICE_IMPROVE
+   *  order fills at the mark, and an oracle update between preview and execution moves the mark: the fill's limit is
+   *  then the mark moved by this tolerance against the taker. Fills at an order's own price keep that price as limit. */
+  slippageBps?: number;
 }
+export const DEFAULT_SLIPPAGE_BPS = 10;
 export interface MarketContext { markPrice: bigint; band: { low: bigint; high: bigint }; slot?: bigint }
 
 export interface PlannedFill {
@@ -28,6 +33,10 @@ export interface PlannedFill {
   price: bigint;
   /** 4 NETTED, or 1 CLOSE for a REDUCE_ONLY order. */
   mode: 1 | 4;
+  /** The taker's limit sent with this fill: `price`, or for a fill at the mark the mark moved by the tolerance against
+   *  the taker. The matcher fills the first eligible order of the maker's book in slot order, so a wider limit could
+   *  fill another order of the same maker; it stays within this limit. */
+  limit: bigint;
 }
 export interface TakePlan {
   request: TakeRequest;
@@ -40,6 +49,9 @@ export interface TakePlan {
   unfilledQty: bigint;
   averagePrice: bigint | null;
   worstPrice: bigint | null;
+  /** The worst price any fill may execute at: the highest fill limit for a buy, the lowest for a sell. */
+  worstAcceptablePrice: bigint | null;
+  slippageBps: number;
   notional: bigint;
 }
 
@@ -77,27 +89,66 @@ export function planTake(orders: RestingOrder[], req: TakeRequest, market: Marke
     if (price !== null && within(price)) candidates.push({ o, price });
   }
   candidates.sort((a, b) => (a.price !== b.price ? ((a.price < b.price) === buy ? -1 : 1) : tieBreak(a.o, b.o)));
+  const bps = BigInt(slippageOf(req));
+  /** A fill at the mark follows the mark: its limit is the mark moved by the tolerance against the taker. */
+  const limitOf = (o: RestingOrder, price: bigint) => !(o.flags & LM.FLAG.PRICE_IMPROVE) || price !== market.markPrice ? price
+    : buy ? (market.markPrice * (BPS + bps)) / BPS : (market.markPrice * (BPS - bps) + BPS - 1n) / BPS;
   const fills: PlannedFill[] = [];
   let left = req.qty;
   for (const { o, price } of candidates) {
     if (left === 0n) break;
     if ((o.flags & LM.FLAG.FOK) && left < o.qty) continue; // fill-or-kill: only in full
     const qty = o.qty < left ? o.qty : left;
-    fills.push({ order: o, qty, price, mode: o.flags & LM.FLAG.REDUCE_ONLY ? 1 : 4 });
+    fills.push({ order: o, qty, price, mode: o.flags & LM.FLAG.REDUCE_ONLY ? 1 : 4, limit: limitOf(o, price) });
     left -= qty;
   }
-  const filledQty = req.qty - left, value = fills.reduce((s, f) => s + f.qty * f.price, 0n);
+  return summarize(req, market.markPrice, fills, left);
+}
+
+const BPS = 10_000n;
+function slippageOf(req: TakeRequest): number {
+  const bps = req.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+  if (!Number.isInteger(bps) || bps < 0 || bps > 300) throw new RangeError("slippageBps must be a whole number from 0 to 300");
+  return bps;
+}
+
+function summarize(req: TakeRequest, markPrice: bigint, fills: PlannedFill[], unfilledQty: bigint): TakePlan {
+  const filledQty = fills.reduce((s, f) => s + f.qty, 0n), value = fills.reduce((s, f) => s + f.qty * f.price, 0n);
+  const limits = fills.map((f) => f.limit), buy = req.side === "buy";
+  const worstAcceptablePrice = limits.length ? limits.reduce((a, b) => ((buy ? b > a : b < a) ? b : a)) : null;
   const groups: PlannedFill[][] = [];
   for (let i = 0; i < fills.length; i += MAX_FILLS_PER_TRANSACTION) groups.push(fills.slice(i, i + MAX_FILLS_PER_TRANSACTION));
   return {
-    request: req, markPrice: market.markPrice, fills, groups, filledQty, unfilledQty: left,
-    averagePrice: filledQty > 0n ? value / filledQty : null, worstPrice: fills.at(-1)?.price ?? null,
+    request: req, markPrice, fills, groups, filledQty, unfilledQty,
+    averagePrice: filledQty > 0n ? value / filledQty : null, worstPrice: fills.at(-1)?.price ?? null, worstAcceptablePrice, slippageBps: slippageOf(req),
     notional: fills.reduce((s, f) => s + notional(f.qty, f.price), 0n),
   };
 }
 
+/** Open interest and raw basis of both sides (a MarketView has them). After ADL they differ, and a close over several
+ *  fills must follow the core's rounding. */
+export interface SideState { oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint }
+
 /** Plan to close `position` completely: sell a long, buy back a short. NETTED fills only reduce the taker as long as
- *  the quantity does not exceed the position; the plan uses the core's exact close quantity. */
-export function planClose(orders: RestingOrder[], position: Pick<PositionView, "side" | "closeQty">, market: MarketContext, opts: Pick<TakeRequest, "limitPrice" | "excludeOwner" | "excludeBooks"> = {}): TakePlan {
-  return planTake(orders, { ...opts, side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true }, market);
+ *  the quantity does not exceed the position's close cap at that moment. Each fill removes the raw basis rounded up,
+ *  so after ADL the cap shrinks faster than the closed quantity: a fill planned beyond it would open the opposite
+ *  side. With the position's `rawBasis` and the market's side state, fills are therefore capped in sequence at the
+ *  remaining close cap, holding the side's open interest and raw basis constant (exact when the maker takes the
+ *  position over; a maker that also closes leaves a larger cap, so the plan never closes too much). */
+export function planClose(orders: RestingOrder[], position: Pick<PositionView, "side" | "closeQty"> & { rawBasis?: bigint }, market: MarketContext & Partial<SideState>, opts: Pick<TakeRequest, "limitPrice" | "excludeOwner" | "excludeBooks"> = {}): TakePlan {
+  const plan = planTake(orders, { ...opts, side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true }, market);
+  const long = position.side === "long";
+  const oi = long ? market.oiLong : market.oiShort, raw = long ? market.rawBasisLong : market.rawBasisShort;
+  if (position.rawBasis === undefined || oi === undefined || raw === undefined) return plan;
+  let leg = position.rawBasis;
+  const fills: PlannedFill[] = [];
+  for (const f of plan.fills) {
+    const cap = closeCap(leg, oi, raw);
+    if (cap === 0n) break;
+    const qty = f.qty < cap ? f.qty : cap;
+    fills.push(qty === f.qty ? f : { ...f, qty });
+    leg -= rawReduction(qty, leg, raw, oi);
+  }
+  // what is still open after the planned fills, which no eligible order covers right now
+  return summarize(plan.request, plan.markPrice, fills, closeCap(leg, oi, raw));
 }

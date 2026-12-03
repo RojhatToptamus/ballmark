@@ -60,16 +60,53 @@ Both test scripts deploy the programs if needed, create a fresh market, start th
 check every balance against on-chain accounts. On a local validator the admin keypair is created
 automatically in `.keys/` and funded by airdrop.
 
+### Demo market (local validator only)
+
+`pnpm demo:localnet` is a demo tool for a local validator. It is not a test. It stops with an error if
+`SOLANA_RPC_URL` is not a local address or if the node serves devnet, testnet or mainnet.
+
+```bash
+export ADMIN_TOKEN=$(openssl rand -hex 32)                                # terminal 2, while pnpm localnet runs
+pnpm demo:localnet --price 5000000
+```
+
+In one step, with real transactions, the script does these things:
+
+1. It deploys the programs if necessary and creates a fresh closed market. Its player is made up, "Tomas
+   Quillfeather" of "Saltmarsh Albion FC" unless you pass a name, `--club` and `--position`, and the record marks the
+   player as fictional (`player.fictional` in `GET /config`).
+2. It starts the guardian and its HTTP API in the same process.
+3. Three test wallets (alice, bob, carol) get SOL and 5000 test USDC from the admin key, and each deposits 2000.
+4. Alice rests a bid and bob rests an ask at the `--price` (default 5000000 EUR, that is 5.00). These orders cross in
+   the opening auction.
+5. The script opens the market through the API (`POST /admin/open` with `ADMIN_TOKEN`).
+6. Carol rests two bids and two asks inside the trade band, 1% and 2% from the mark.
+
+The opening price is demo input from the person who runs the script. It is not a valuation. After the setup, the
+guardian keeps running on `GUARDIAN_HOST:GUARDIAN_PORT`. Stop it with Ctrl-C, and start it again later with
+`ADMIN_TOKEN=... pnpm guardian`. The three wallet keypairs are in `data/demo-wallets/`. Each run replaces
+`data/deployment.localnet.json` and the wallet files.
+
 ## Running the service
 
 ```bash
 pnpm bootstrap "Player name" 5000000 --club "Club" --position "Forward"   # deploys programs if needed, creates a closed market
-ADMIN_TOKEN=change-me pnpm guardian      # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
+pnpm guardian                            # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
 ```
 
-`pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
-stay private. Club and position are optional facts shown in the app; the placeholder price only matters until the
+`pnpm bootstrap --fictional` marks a made-up player of a test market (`player.fictional` in `GET /config`; records
+written before this flag existed read as `false`). `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
+stay private: it is written with mode 600, and a record that other users can read is set to mode 600 when it is
+loaded. Off localnet the scripts refuse an admin keypair file that other users can read (`chmod 600` fixes it).
+Claims and faucet records are written atomically (a temporary file, then a rename). State and claims files of the
+older per-cluster format are taken over by a market only if they were last written after the market was created.
+Whether the market is open is then read from chain, and an active claim is kept only for an open market in a fixing. Club and position are optional facts shown in the app; the placeholder price only matters until the
 opening auction. Users do not go through the service to trade: they sign their own transactions.
+
+The admin endpoints need the admin token in the `x-admin-token` header. The guardian takes it from `ADMIN_TOKEN`, or,
+if that variable is not set, from `data/admin-token.<cluster>`. It creates that file with a random token (mode 600) on
+first start. It refuses to start with a token that is empty, shorter than 32 characters or a placeholder such as
+`change-me`, and it never prints the token. `openssl rand -hex 32` makes a suitable token.
 
 ### HTTP API
 
@@ -82,38 +119,59 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /config` | — | Public deployment data for browsers: cluster, RPC URL, program ids, Dex, mint, vault, market, player, risk parameters, faucet settings. No secrets |
 | `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |
 | `GET /book` | — | All live resting orders of the market, aggregated from the personal books (refreshed at most once per second) |
-| `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts (null when not created) and its test-USDC token account address |
+| `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts at their derived addresses (null when not created) and its test-USDC token account address. Accounts at other addresses: SDK `findTradingAccounts` with `scan` |
 | `GET /accounts/:owner/activity` | — | The wallet's indexed history: account creation, faucet grants, deposits, withdrawals, orders, fills, liquidations, ADL reductions, forced closes |
 | `GET /portfolio/:address` | — | One portfolio (`PortfolioSummary`): capital, locked margin, equity, margins, withdrawable, side, size after ADL, pending profit |
 | `GET /history/mark?since&limit` | — | Confirmed oracle updates, oldest first, each with its kind (opening, follow, heartbeat, carry; unknown if the guardian did not send it) |
 | `GET /history/trades?limit&before` | — | Indexed fills, newest first |
 | `GET /events?limit&before` | — | Market events with a plain sentence each: opening, open-interest cap changes, fixing steps, liquidations, ADL, deficit reset, guardian warnings |
 | `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
-| `GET /fixings`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata |
+| `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
-| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer, documentUrl}` or `documentBase64` |
+| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
 | `POST /fixings/:id/review` | `x-admin-token` | Take a proposal under review; new positions are disabled on-chain. Refused (HTTP 409) before the opening |
 | `POST /fixings/:id/approve` | `x-admin-token` | Approve a claim under review; the mark is carried to the fee |
 | `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
 | `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
 
+API reads use their own RPC connection with its own `RPC_MAX_RPS` budget, so keeper and oracle transactions never
+wait behind them. `GET /state` and `GET /health` are cached for 1 second, `GET /book` for 1 second, `GET /auction`
+for 2 seconds and `GET /config` for 10 seconds.
+
+A transfer fee is the price the mark is carried to, so a proposal and an approval are refused when the fee is above
+the core's highest price or when the open-interest cap at that price (25,000 test USDC / price) would be below one
+unit, that is above EUR 25 billion.
+
 Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for the next page. The history comes
 from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new
 transactions and keeps what it derives in `data/store.<cluster>.<market>.sqlite`. A local validator keeps only a
 few minutes of transaction history, so history is complete only for periods in which the guardian ran. A gap is
-reported as a guardian warning in `GET /events`.
+reported as a guardian warning in `GET /events`. A node of a load-balanced endpoint can list a transaction before it
+can return it. The indexer then stops at that transaction and asks again in its next polls. It counts the
+transaction as a gap only when the transaction is older than the node's history, or after 5 polls. Each poll also
+lists the last 150 slots below where it stopped again, for signatures that a node listed late.
 
 The faucet gives SOL by airdrop on a local validator. Elsewhere it sends 0.02 SOL from the admin key, at most once per
 wallet and only to a wallet with less than 0.01 SOL. It stops the SOL part, but not the test USDC, after 25 SOL grants
-in an hour or when the admin balance would fall below 3 SOL, which the guardian needs for its own transactions. Every
-wallet may receive one grant per hour; every client address 5 per hour; all clients together 200 per hour. The client
+in an hour or when the admin balance would fall below 3 SOL, which the guardian needs for its own transactions. The
+reserve check counts the whole cost of a grant: the SOL part, the rent of a new token account (about 0.002 SOL) and
+the fee. If even a grant without SOL would go below the reserve, the faucet answers HTTP 503. Grants run one at a
+time, so every check sees the grants before it. Every wallet may receive one grant per hour; every client address 5
+per hour (no per-address limit on a local validator, where every client is 127.0.0.1); all clients together 200 per
+hour. An IPv6 client is counted by its /64 network, because a client can usually pick any address in it. The client
 address is the socket's peer. Only with `GUARDIAN_TRUST_PROXY=1` is it the last `X-Forwarded-For` entry, which a
 reverse proxy in front of the API adds. `GET /config` shows in `faucet.solLamports` what a grant includes now.
 
 A proposal can name a document URL that the guardian then downloads. Off a local validator the URL must be https, the
 host must resolve only to public addresses (checked again on every redirect, at most 3), and the document is limited
-to 10 MB and 15 seconds. On a local validator http and private addresses are allowed for the test document server.
+to 10 MB and 15 seconds. On a local validator http and private addresses are allowed for the test document server
+(`DOCUMENTS_ALLOW_PRIVATE_HOSTS`, on by default on localnet only).
+
+The cluster is decided at start from the node's genesis hash, not from the RPC URL: an SSH tunnel to devnet on
+127.0.0.1 is devnet. Mainnet-beta is refused. Another hash counts as a local validator only when the RPC host name is
+exactly a loopback name. Off localnet the guardian refuses to start without `PUBLIC_RPC_URL`, because `GET /config`
+would otherwise publish its own RPC endpoint, which can carry a private API key.
 
 `GET /config` is cached for 10 seconds. An unexpected error answers HTTP 500 with `{ "error": "internal error" }`;
 the details go to the guardian's log. The API sends `access-control-allow-origin: *`. It has no TLS and one shared
@@ -132,7 +190,9 @@ the guardian and the tests use the same builders, so every instruction has one i
 | Accounts | `findTradingAccounts`, `derivedAccounts`, `createTradingAccountIxs`. A wallet's portfolio and order book live at addresses derived from the wallet, so the wallet is the only signer and finds them again on any device |
 | Reads | `readUserSnapshot` (market, portfolio, orders, test USDC and SOL from one call), `marketView`, `portfolioView`, `freeOrderSlot` |
 | Builders | `depositIxs`, `withdrawIxs`, `placeOrderIxs`, `cancelOrderIxs`, `fillIxs` |
-| Trading | `planTake`, `planClose`, `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
+| Limits | The planner models LIMIT orders only. Stop-loss, take-profit, trailing and TWAP orders, and one-cancels-other links, placed by other clients are not in `GET /book` and are not planned, so the shown depth can differ from what fills; the simulation in `previewTake` shows what the chain does |
+| Configuration | `verifyChainConfig(conn, cfg)`: one RPC call that checks the data from `GET /config` against the chain (programs executable, Dex and market owned by the core, market of this Dex and id, mint, decimals and vault of the Dex). Run it once after loading the configuration |
+| Trading | `planTake` (with `slippageBps`, default 10: a fill at the mark may follow the mark by that much against the taker; the plan and the preview report `worstAcceptablePrice`), `planClose` (pass the position with its `rawBasis` and the `MarketView`: after ADL each fill is capped at the core's remaining close cap, so a close never opens the other side), `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
 | Transactions | `simulate`, `sendAndConfirm` (confirmation by polling, no websocket), `TxFailure` with `describeFailure` |
 | Other | `parseCoreEvents`, `liquidationMarks`, `createApiClient` for every endpoint above |
 
@@ -149,13 +209,23 @@ are in a USDC-like token (the prototype mints its own test token).
 
 - **Leverage** is 1x: initial margin is 100% of notional, maintenance margin 20%. Funding is zero.
 - **Opening.** The market is created closed (`maxOi = 1`). Users rest limit orders; the guardian clears them
-  at one price, sets the empty market's mark to it and opens the market.
+  at one price, sets the empty market's mark to it and opens the market. Only volume that could trade between
+  different wallets counts: a wallet's own crossing bids and asks net out (the core rejects a trade of a wallet with
+  itself), of two orders linked one-cancels-other only the larger counts, and each wallet's free collateral pays for
+  its net side once. The guardian refuses to open at a price outside the core's range or without a valid cap.
+  "Closed" is not fully closed: `maxOi = 1` is one raw unit, so positions of 0.000001 units can exist before the
+  opening. When they do, the mark may move only one band step (3%) per update, so the guardian carries it to the
+  auction price step by step, as in a fixing, and opens the market when it arrives (measured on localnet: 1.00 to
+  5.00 in 55 steps, about 2 minutes, `pnpm test:opening-dust`). A true closed state would need a change of the core.
 - **Trading.** Each user has a personal LimitMatcher order book. A taker fills a maker's resting order with
   one signature. Trades must be within ±3% of the mark. Opening costs 0.2% per side.
 - **Internal oracle.** The core keeps an average of how far opening trades executed from the mark
   (`premiumEwma`, capped at ±3%). The guardian moves the mark by
   `mark × premium × min(dt, D) / D` with `D = 4,800` slots, and the core consumes the same share of the
-  premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee.
+  premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee. The guardian
+  measures `dt` at the start of its tick, but the core consumes the premium for the `dt` at execution, one or a few
+  slots later. So each update moves the mark by slightly less than the share of premium it consumes (about
+  `extra slots / D` of the premium, below 0.1% of it per update with 4 extra slots). This is the implemented behavior.
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
   stored with its hash. Nothing happens until an admin takes it under review (new positions disabled) and then
   approves it. The guardian then moves the mark toward the fee by at most 3% per oracle update while the keeper
@@ -202,6 +272,13 @@ reclaims SOL from abandoned loader buffers.
 - A transaction is signed again only after its blockhash expired without it, or when it was never sent. If its
   outcome is unknown, the code reports `timeout` and the guardian decides again in its next step from chain state.
 - The guardian and the indexer retry a failed step in their next round. `GET /health` shows the last error of each.
+- The public devnet endpoint limits `getTransaction` more strictly than other calls. On 2026-12-03 it refused batches
+  of 8 or more of these calls, and a second batch of 5 within about 3 seconds. A refused request also uses the budget,
+  so automatic retries can keep it used up. Off a local validator, the indexer reads at most 5 transactions per
+  batch and waits about 1 second per transaction before the next batch. Its connection does not retry HTTP 429. After
+  a rate-limit answer, the indexer makes no request for 15 seconds and then continues where it stopped.
+- The public devnet endpoint can answer a JSON-RPC batch in a different order than the requests (seen on 2026-12-03;
+  JSON-RPC allows it). The indexer matches each transaction in a batch answer by its own signature.
 
 ### Run plan
 
@@ -212,7 +289,8 @@ Do not start this without the lead's go-ahead: it spends devnet SOL from the adm
 2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. The faucet sends 0.02 SOL per new
    wallet from the admin key; `FAUCET_SOL_LAMPORTS=0` turns that off.
 3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
-   the market's whole transaction history, in pages of 1,000 signatures.
+   the market's transaction history from the first transaction of its Dex, in pages of 1,000 signatures. The
+   LimitMatcher program is shared by all markets on the cluster, so its older transactions are not read.
 4. Make sure that `GET /health` answers `ok: true` and that `indexer.lagSlots` stays below a few hundred.
 5. Run `pnpm test:wallet` first, then `pnpm test:e2e`. Each test creates its own market and starts its own guardian
    and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test's two wallets
@@ -256,10 +334,16 @@ Open problems that block any use with real money:
 Operational limits of this prototype:
 
 - The lock that stops a second guardian works only for guardians that share one data directory. A guardian started
-  elsewhere with a copy of the deployment record is not detected.
+  elsewhere with a copy of the deployment record is not detected. The lock file holds the process id and start time,
+  so a later process that got the same id (after a container restart) is not taken for the guardian; without `ps`
+  the start time cannot be checked and an alive id counts as running. The lock is released on exit, SIGINT and SIGTERM.
 - Indexed history is complete only while the guardian runs: a local validator keeps a few minutes of transactions.
 - The indexed history cannot show the price-impact fee of a side that paid a spread (no event carries it), and shows
-  ADL reductions only for liquidations that this guardian sent.
+  ADL reductions only for liquidations that this guardian sent and that executed as their simulation before sending
+  showed (same raw close, fee and shortfall). For any other liquidation `qty` is the raw basis closed, before the ADL
+  index, and the event's sentence says that the size in units is not known.
+- The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
+  per transaction is a follow-up.
 - State is kept in files and SQLite on one host. The admin token is shared, the API has no TLS, and the market's
   oracle key is stored in plain JSON.
 

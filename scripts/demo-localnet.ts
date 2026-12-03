@@ -1,0 +1,104 @@
+// LOCALNET DEMO TOOL. Not a test, and not for devnet or mainnet: it refuses to run unless the RPC endpoint is a local
+// validator. In one step it creates a fresh player market and makes it usable for a demo, with real transactions:
+//   1. deploys the programs if needed and creates a closed market (as `pnpm bootstrap`);
+//   2. starts the guardian and its HTTP API in this process (as `pnpm guardian`);
+//   3. three test wallets receive SOL and test USDC from the admin key and deposit collateral;
+//   4. two of them rest a bid and an ask at the same price, which cross in the opening auction;
+//   5. the operator opens the market through the API (POST /admin/open with ADMIN_TOKEN);
+//   6. the third wallet rests bids and asks inside the trade band.
+// The opening price is the price at which the two demo orders cross. It is demo input chosen by whoever runs this
+// script, not a valuation. The guardian keeps running afterwards: stop it with Ctrl-C and restart it later with
+// `pnpm guardian`. The wallets' keypairs are written to data/demo-wallets/ (never committed).
+//
+//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>]
+import fs from "fs";
+import path from "path";
+import { parseArgs } from "util";
+import { Chain, loadAdminKeypair } from "../src/chain.ts";
+import { Client, User } from "../src/client.ts";
+import { bootstrap } from "../src/deployment.ts";
+import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, GUARDIAN, IS_LOCAL, PUBLIC_RPC, RPC } from "../src/config.ts";
+import { Guardian } from "../src/guardian/guardian.ts";
+import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { Faucet } from "../src/guardian/faucet.ts";
+import { checkAdminToken, startApi } from "../src/guardian/api.ts";
+import * as sdk from "../src/sdk/index.ts";
+
+// Genesis hashes of the public clusters. A local validator has a random one.
+const PUBLIC_GENESIS: Record<string, string> = {
+  "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d": "mainnet-beta",
+  EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG: "devnet",
+  "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY": "testnet",
+};
+const host = (() => { try { return new URL(RPC).hostname; } catch { return ""; } })();
+if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].includes(host))
+  throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${RPC}`);
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" } } });
+// the demo opens the market through the API with this token, and the guardian keeps using it
+const token = checkAdminToken(process.env.ADMIN_TOKEN);
+// a made-up player and club for the demo market; the record marks the player as fictional
+const [name = "Tomas Quillfeather"] = positionals, priceEur = values.price ?? "5000000";
+if (!/^[1-9]\d*$/.test(priceEur)) throw new Error(`--price must be a whole number of euros, got "${priceEur}"`);
+const price = BigInt(priceEur); // E6 price units equal whole euros (1.000000 = EUR 1 million)
+const qty = (500n * E6 * E6) / price; // auction size: a notional of 500 test USDC per side
+if (qty === 0n) throw new Error("--price is too high for the demo's order size");
+
+const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
+const genesis = await chain.conn.getGenesisHash();
+if (PUBLIC_GENESIS[genesis]) throw new Error(`demo:localnet runs on a local validator only; ${RPC} serves ${PUBLIC_GENESIS[genesis]}`);
+chain.keepLog = false;
+const fmt = (v: bigint) => (Number(v) / 1e6).toFixed(2);
+console.log(`Ballmark LOCALNET DEMO on ${RPC}. Every step below is a real transaction on the local validator.\n`);
+
+// 1. a fresh, closed market. Per-cluster state files of an older version would be adopted by the new market.
+fs.mkdirSync(DATA, { recursive: true });
+for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
+const d = await bootstrap(chain, { player: { name, club: values.club ?? "Saltmarsh Albion FC", position: values.position ?? "Forward", fictional: true }, placeholderPrice: E6 });
+console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (closed)`);
+
+// 2. guardian and API, as `pnpm guardian` runs them
+const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA);
+const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
+startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+g.start();
+const api = sdk.createApiClient(url);
+for (let n = 0; !(await api.health().then((h) => h.ok, () => false)); n++) {
+  if (n === 120) throw new Error(`the guardian at ${url} did not become healthy within 60 s`);
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+// 3. three funded wallets with collateral
+const c = new Client(chain, d), wallets: User[] = [];
+const walletDir = path.join(DATA, "demo-wallets");
+fs.rmSync(walletDir, { recursive: true, force: true });
+fs.mkdirSync(walletDir, { recursive: true, mode: 0o700 });
+for (const n of ["alice", "bob", "carol"]) {
+  const u = await c.createUser(n, 5_000n * E6);
+  await c.deposit(u, 2_000n * E6);
+  fs.writeFileSync(path.join(walletDir, `${n}.json`), JSON.stringify([...u.kp.secretKey]), { mode: 0o600 });
+  wallets.push(u);
+  console.log(`${n} ${u.kp.publicKey.toBase58()}: 5000 test USDC, 2000 deposited`);
+}
+const [alice, bob, carol] = wallets;
+
+// 4. opening auction orders: a bid and an ask at the same price cross
+await c.placeOrder(alice, { index: 0, side: "bid", price, qty });
+await c.placeOrder(bob, { index: 0, side: "ask", price, qty });
+console.log(`alice bids and bob asks ${fmt(qty)} at ${fmt(price)}`);
+
+// 5. the operator opens the market through the API
+const opened = await api.open(token);
+console.log(`opened through the API: phase ${opened.phase}, mark ${fmt(BigInt(opened.markPrice))}`);
+
+// 6. resting orders inside the trade band, 1% and 2% from the mark
+const mk = await c.market(), band = sdk.priceBand(mk.markPrice, mk.maxMoveBps), step = (mk.markPrice * 100n) / 10_000n;
+const ladder = [{ side: "bid", price: mk.markPrice - step }, { side: "bid", price: mk.markPrice - 2n * step }, { side: "ask", price: mk.markPrice + step }, { side: "ask", price: mk.markPrice + 2n * step }] as const;
+for (const [index, o] of ladder.entries()) {
+  if (o.price < band.low || o.price > band.high) throw new Error(`demo order at ${fmt(o.price)} is outside the band ${fmt(band.low)} to ${fmt(band.high)}`);
+  await c.placeOrder(carol, { index, side: o.side, price: o.price, qty: qty / 5n });
+}
+console.log(`carol rests ${ladder.map((o) => `${o.side} ${fmt(qty / 5n)} at ${fmt(o.price)}`).join(", ")} (band ${fmt(band.low)} to ${fmt(band.high)})`);
+
+console.log(`\nDemo market ready. API ${url} (admin token from ADMIN_TOKEN); wallet keypairs in ${walletDir}.`);
+console.log("The guardian keeps running. Stop it with Ctrl-C; restart it later with `pnpm guardian`.");

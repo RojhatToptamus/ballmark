@@ -10,7 +10,7 @@
 // It is a trusted party: whoever holds these keys can move the mark (see README, "Trust assumptions").
 import fs from "fs";
 import path from "path";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client, type UserView } from "../client.ts";
 import { Deployment } from "../deployment.ts";
@@ -27,9 +27,14 @@ import { RequestError } from "./request-error.ts";
 import { acquireLock } from "./lock.ts";
 import { Store, type LiquidationDetails } from "./store.ts";
 import { Indexer } from "./indexer.ts";
-import { eventMessage, type EventBody } from "./events.ts";
+import { eventMessage, price, quantity, type EventBody } from "./events.ts";
 
-interface State { opened: boolean; openingPrice?: string; deficitReset?: { startedSlot: string; windDown?: boolean } }
+/** `opening`: an opening in progress, while the mark is carried to the clearing price (dust positions existed). */
+interface State {
+  opened: boolean; openingPrice?: string;
+  opening?: { price: string; matchedQty: string; fromMark: string; startedSlot: string; steps: number };
+  deficitReset?: { startedSlot: string; windDown?: boolean };
+}
 type OpenLeg = { pubkey: PublicKey; p: L.Portfolio; leg: L.Leg };
 
 /** Follower rule: consume the premium accumulated since the last update, at most one decay period of it. */
@@ -46,17 +51,22 @@ export function carryStep(mk: L.Market, target: bigint): bigint {
   return M - target > lim ? M - lim : target;
 }
 
-/** State files written before the per-market store existed were per cluster. They belong to the deployment that is
- *  current when this version first starts; their content moves into that market's store and the file is renamed. */
-function adoptLegacyState(dataDir: string, store: Store): State | null {
+/** A state file of the older per-cluster format names no market. Its events and deficit-reset progress move into this
+ *  market's store only when it was last written after the market was created (`writtenAfter`, ms); whether the market
+ *  is open is never taken from it. Returns the adopted part, or null. */
+export function adoptLegacyState(dataDir: string, store: Store, writtenAfter: number): Pick<State, "openingPrice" | "deficitReset"> | null {
   const file = path.join(dataDir, `guardian-state.${CLUSTER}.json`);
   if (!fs.existsSync(file)) return null;
+  if (fs.statSync(file).mtimeMs < writtenAfter) {
+    console.log(`[guardian] ${file} (older per-cluster format) was last written before this market was created; it is left as it is`);
+    return null;
+  }
   const old = JSON.parse(fs.readFileSync(file, "utf8")) as State & { events?: { at: string; slot: string; kind: string; detail: string; sig?: string }[] };
   store.atomic(() => (old.events ?? []).forEach((e, n) => store.addEvent({ type: "guardian", level: "info", id: `legacy:${n}`, at: e.at, slot: Number(e.slot),
     signature: e.sig?.split(" ")[0] ?? null, message: `${e.kind}: ${e.detail}` })));
   fs.renameSync(file, `${file}.migrated`);
   console.log(`[guardian] adopted ${file} (older per-cluster format) into this market's store and renamed it ${path.basename(file)}.migrated`);
-  return { opened: old.opened, openingPrice: old.openingPrice, deficitReset: old.deficitReset };
+  return { openingPrice: old.openingPrice, deficitReset: old.deficitReset };
 }
 
 /** What the keeper knows about its own liquidation: the position before, and the opposite side's ADL index before
@@ -80,6 +90,7 @@ export class Guardian {
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
+  private dataDir: string;
   /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
   health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
@@ -91,9 +102,13 @@ export class Guardian {
     const market = d.market.toBase58();
     this.lockFile = path.join(dataDir, `guardian-${market}.lock`);
     this.store = new Store(path.join(dataDir, `store.${CLUSTER}.${market}.sqlite`));
-    this.state = this.store.meta<State>("guardian") ?? adoptLegacyState(dataDir, this.store) ?? { opened: false };
+    this.dataDir = dataDir;
+    this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
-    this.indexer = new Indexer(chain.conn, this.client.cfg, this.store, GUARDIAN.indexerPollMs);
+    // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
+    // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
+    const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
+    this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs);
     oracle.onChange((c) => void this.claimChanged(c).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
   private save() { this.store.setMeta("guardian", this.state); }
@@ -133,11 +148,20 @@ export class Guardian {
   }
 
   private P = () => this.d.percolator;
-  /** Every oracle update the guardian sends is recorded with its kind when it is signed, so that the indexed mark
-   *  history can tell an opening, a follower step, a heartbeat and a fixing step apart. */
-  private updateOracle = (label: string, price: bigint, kind: OracleUpdateKind) =>
-    this.chain.send(label, [L.updateOracle(this.P(), { market: this.d.market, oracleAuth: this.d.oracle.publicKey, price })], [this.d.oracle], undefined,
+  /** Send an oracle update that was decided from the market state `basis`. The market is read again right before
+   *  signing: if its mark or last oracle slot changed since (another step of this guardian landed in between), the
+   *  update is not sent and null is returned; the next tick decides again. Every update sent is recorded with its kind
+   *  when it is signed, so that the indexed mark history can tell an opening, a follower step, a heartbeat and a
+   *  fixing step apart. */
+  private async updateOracle(label: string, price: bigint, kind: OracleUpdateKind, basis: L.Market): Promise<string | null> {
+    const now = await this.client.market();
+    if (now.markPrice !== basis.markPrice || now.lastOracleSlot !== basis.lastOracleSlot) {
+      this.say(`[guardian] ${label} not sent: the market changed since the step was decided`);
+      return null;
+    }
+    return this.chain.send(label, [L.updateOracle(this.P(), { market: this.d.market, oracleAuth: this.d.oracle.publicKey, price })], [this.d.oracle], undefined,
       { onSignature: (s) => this.store.setOracleKind(s, kind) });
+  }
   private setMaxOi = (label: string, maxOi: bigint) => this.chain.send(label, [L.setMaxOi(this.P(), { market: this.d.market, admin: this.admin.publicKey, maxOi })], [this.admin]);
   private capFor = (mark: bigint) => (GUARDIAN.oiCapUsd * E6) / mark;
 
@@ -170,10 +194,12 @@ export class Guardian {
     for (const x of open) {
       if (!unrefreshable.has(x.pubkey.toBase58()) && x.p.capital + x.p.totalLockedMm >= x.p.totalMm) continue; // above maintenance margin
       const ix = L.liquidate(this.P(), this.client.cfg, { market: this.d.market, portfolio: x.pubkey, liquidatorToken: this.d.keeperToken, mode: 0 });
-      const [pre, sim] = await Promise.all([this.client.market(), simulate(this.chain.conn, this.admin.publicKey, [ix], { accounts: [this.d.market] })]);
+      const [pre, sim] = await Promise.all([this.client.market(), simulate(this.chain.conn, this.admin.publicKey, [ix], { accounts: [this.d.market], core: this.P() })]);
       if (sim.failure || !sim.accounts[0]) continue; // e.g. 116: still inside the takeover-only band (patch C3)
       const before = await this.client.view(x.pubkey);
-      const details = liquidationDetails(x, before, pre, L.parseMarket(sim.accounts[0]), open);
+      const ev = sim.events.find((e) => e.type === "liquidate");
+      const details: LiquidationDetails = { ...liquidationDetails(x, before, pre, L.parseMarket(sim.accounts[0]), open),
+        ...(ev?.type === "liquidate" ? { expected: { rawClose: ev.rawClose.toString(), fee: ev.fee.toString(), shortfall: ev.shortfall.toString() } } : {}) };
       await this.chain.send("keeper: Liquidate (mode 0)", [ix], [], undefined, { onSignature: (s) => this.store.setLiquidation(s, details) });
       this.say(`[guardian] liquidated ${before.side} ${before.qty} of ${x.pubkey.toBase58()} at mark ${pre.markPrice}`);
     }
@@ -189,7 +215,27 @@ export class Guardian {
     } finally { this.busy = false; }
   }
 
+  /** Run `fn` while no tick runs, and keep ticks out until it ends (the tick skips while `busy`). */
+  private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.busy) await new Promise((r) => setTimeout(r, 50));
+    this.busy = true; // no await between the check and this assignment
+    try { return await fn(); } finally { this.busy = false; }
+  }
+
+  /** Files of the older per-cluster format are taken over on the first tick, when the market's state on chain is known. */
+  private adoptLegacy(mk: L.Market) {
+    if (this.store.meta<boolean>("legacyChecked")) return;
+    const writtenAfter = Date.parse(this.d.createdAt);
+    // positions above one raw unit exist only after an opening; maxOi is 1 before the opening and during a fixing
+    const opened = mk.maxOi > 1n || mk.oiLong > 1n || mk.oiShort > 1n;
+    const old = adoptLegacyState(this.dataDir, this.store, writtenAfter);
+    if (old) { this.state = { ...this.state, ...old, opened }; this.save(); }
+    this.oracle.adoptLegacy?.({ writtenAfter, allowActive: opened && mk.maxOi === 1n });
+    this.store.setMeta("legacyChecked", true);
+  }
+
   private async step(data: Buffer, mk: L.Market, slot: bigint) {
+    this.adoptLegacy(mk);
     if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
     if (mk.status !== L.STATUS.ACTIVE) return;
     if (L.deficitMode(data) && this.state.opened && !this.state.deficitReset) {
@@ -198,6 +244,7 @@ export class Guardian {
       this.save();
       return await this.record({ type: "deficit", stage: "started" }, sig);
     }
+    if (this.state.opening) return await this.continueOpening(mk, slot);
     const dt = slot - mk.lastOracleSlot;
     // a fixing acts only on an opened market: it would otherwise move the mark and set the cap without an auction
     const claim = this.state.opened ? this.oracle.active() : undefined;
@@ -214,8 +261,8 @@ export class Guardian {
           return;
         }
         if (dt < 2n) return; // the core gives the full ±3% band only two slots after the last update
-        await this.updateOracle("fixing: UpdateOracle", carryStep(mk, F), "carry");
-        const c = this.oracle.get(claim.id)!; c.execution!.steps = (c.execution!.steps ?? 0) + 1;
+        if (!(await this.updateOracle("fixing: UpdateOracle", carryStep(mk, F), "carry", mk))) return;
+        this.oracle.carryStepped(claim.id);
         return await this.keeper(up);
       }
       // UNDER_REVIEW: keep following trades below
@@ -223,9 +270,8 @@ export class Guardian {
     // follower / heartbeat
     if (mk.premiumE6 !== 0n && dt >= GUARDIAN.crankSlots) {
       const next = followerStep(mk, slot)!;
-      await this.updateOracle("crank: UpdateOracle (follower)", next, "follow");
-      if (next !== mk.markPrice) await this.keeper(next > mk.markPrice);
-    } else if (dt >= GUARDIAN.heartbeatSlots) await this.updateOracle("crank: UpdateOracle (heartbeat)", mk.markPrice, "heartbeat");
+      if ((await this.updateOracle("crank: UpdateOracle (follower)", next, "follow", mk)) && next !== mk.markPrice) await this.keeper(next > mk.markPrice);
+    } else if (dt >= GUARDIAN.heartbeatSlots) await this.updateOracle("crank: UpdateOracle (heartbeat)", mk.markPrice, "heartbeat", mk);
     // nominal OI cap
     if (this.state.opened && !claim) {
       const cur = await this.client.market(), target = this.capFor(cur.markPrice), diff = cur.maxOi > target ? cur.maxOi - target : target - cur.maxOi;
@@ -234,35 +280,68 @@ export class Guardian {
   }
 
   /** Uniform-price clearing of the resting orders; each order counts only up to what its portfolio can afford. */
-  private async clearing(mk: L.Market): Promise<{ c: Clearing; bidQty: bigint; askQty: bigint }> {
-    const orders = await this.client.orderBook();
+  private async clearing(mk: L.Market, client: Client = this.client): Promise<{ c: Clearing; bidQty: bigint; askQty: bigint }> {
+    const orders = await client.orderBook();
     const keys = [...new Map(orders.map((o) => [o.portfolio.toBase58(), o.portfolio])).values()];
-    const infos = keys.length ? await this.chain.conn.getMultipleAccountsInfo(keys, "confirmed") : [];
+    const infos = keys.length ? await client.chain.conn.getMultipleAccountsInfo(keys, "confirmed") : [];
     const pfls = new Map<string, L.Portfolio>();
     infos.forEach((info, i) => { if (info) pfls.set(keys[i].toBase58(), L.parsePortfolio(info.data)); });
-    const c = clearAuction(mk, orders.map((o) => ({ isBuy: o.side === "bid", limitPrice: o.price, qty: o.qty, portfolio: o.portfolio.toBase58() })), pfls);
+    const c = clearAuction(mk, orders.map((o) => ({ isBuy: o.side === "bid", limitPrice: o.price, qty: o.qty, portfolio: o.portfolio.toBase58(), owner: o.owner.toBase58(),
+      book: o.book.toBase58(), index: o.index, ocoLink: o.ocoLink ?? null })), pfls);
     const sum = (side: "bid" | "ask") => orders.filter((o) => o.side === side).reduce((s, o) => s + o.qty, 0n);
     return { c, bidQty: sum("bid"), askQty: sum("ask") };
   }
 
-  /** Opening: clear the resting orders at one price, snap the empty market's mark to it, open the market. */
-  async open(): Promise<Clearing> {
+  /** Opening: clear the resting orders at one price, snap the empty market's mark to it, open the market. Runs while
+   *  no tick runs, so that no heartbeat decided before the opening lands after it. */
+  open(): Promise<Clearing> { return this.exclusive(() => this.openNow()); }
+  private async openNow(): Promise<Clearing> {
     if (this.state.opened) throw new RequestError("market is already open", 409);
+    if (this.state.opening) throw new RequestError("the opening is in progress", 409);
     const mk = await this.client.market();
-    if (mk.oiLong !== 0n || mk.oiShort !== 0n) throw new RequestError("market has open positions", 409);
     const { c } = await this.clearing(mk);
     if (c.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
+    if (c.price <= 0n || c.price > L.MAX_PRICE || this.capFor(c.price) <= 1n)
+      throw new RequestError(`the clearing price ${c.price} is outside the core's price range or gives no open-interest cap; the market stays closed`, 409);
     while ((await this.chain.slot()) <= mk.lastOracleSlot) await this.chain.waitSlots(1);
-    const sig = await this.updateOracle("opening: UpdateOracle (auction price, empty market)", c.price, "opening");
-    await this.setMaxOi("opening: SetParams maxOi", this.capFor(c.price));
-    this.state.opened = true; this.state.openingPrice = c.price.toString(); this.save();
-    await this.record({ type: "market_opened", price: c.price.toString(), matchedQty: c.qty.toString() }, sig);
+    if (mk.oiLong === 0n && mk.oiShort === 0n) {
+      const sig = await this.updateOracle("opening: UpdateOracle (auction price, empty market)", c.price, "opening", mk);
+      if (!sig) throw new RequestError("the market changed during the opening; try again", 409);
+      await this.finishOpening(c.price, c.qty, sig);
+      return c;
+    }
+    // "Closed" (maxOi = 1 raw unit) still allows positions of 0.000001 units. The mark of a market with positions
+    // may move at most one band step per update, so it is carried to the clearing price as in a fixing.
+    this.state.opening = { price: c.price.toString(), matchedQty: c.qty.toString(), fromMark: mk.markPrice.toString(), startedSlot: (await this.chain.slot()).toString(), steps: 0 };
+    this.save();
+    await this.record({ type: "guardian", level: "info" }, null, `The opening started at the auction price ${price(c.price)}. Positions of dust size exist (open interest ${quantity(mk.oiLong)} long and ${quantity(mk.oiShort)} short), so the mark is carried from ${price(mk.markPrice)} in steps of at most 3%; the market opens when the mark reaches the auction price.`);
     return c;
   }
 
+  /** One step of an opening with dust positions: carry the mark toward the auction price, or open when it is there. */
+  private async continueOpening(mk: L.Market, slot: bigint) {
+    const o = this.state.opening!, target = BigInt(o.price);
+    if (mk.markPrice === target) {
+      await this.keeper(target > BigInt(o.fromMark), true);
+      return await this.finishOpening(target, BigInt(o.matchedQty), null);
+    }
+    if (slot - mk.lastOracleSlot < 2n) return; // the core gives the full band only two slots after the last update
+    if (!(await this.updateOracle("opening: UpdateOracle (carry step)", carryStep(mk, target), "opening", mk))) return;
+    o.steps++;
+    this.save();
+    await this.keeper(target > mk.markPrice);
+  }
+
+  private async finishOpening(price: bigint, matchedQty: bigint, sig: string | null) {
+    const capSig = await this.setMaxOi("opening: SetParams maxOi", this.capFor(price));
+    this.state.opened = true; this.state.openingPrice = price.toString(); delete this.state.opening; this.save();
+    await this.record({ type: "market_opened", price: price.toString(), matchedQty: matchedQty.toString() }, sig ?? capSig);
+  }
+
   /** Opening auction for GET /auction: the indicative clearing on the current books before the opening. */
-  async auction(): Promise<AuctionState> {
-    const { c, bidQty, askQty } = await this.clearing(await this.client.market());
+  /** `client`: the connection to read with (the API passes its own, so that its reads never delay the guardian). */
+  async auction(client: Client = this.client): Promise<AuctionState> {
+    const { c, bidQty, askQty } = await this.clearing(await client.market(), client);
     const pre = !this.state.opened;
     return { preOpening: pre, indicativePrice: pre && c.qty > 0n ? c.price.toString() : null, matchedQty: (pre ? c.qty : 0n).toString(),
       bidQty: bidQty.toString(), askQty: askQty.toString(), openingPrice: this.state.openingPrice ?? null };
@@ -311,8 +390,8 @@ export class Guardian {
   }
 
   /** Market state read from chain, for GET /state. */
-  async marketState(): Promise<MarketState> {
-    const [info, slot] = await Promise.all([this.chain.conn.getAccountInfo(this.d.market, "confirmed"), this.chain.conn.getSlot("confirmed")]);
+  async marketState(conn = this.chain.conn): Promise<MarketState> {
+    const [info, slot] = await Promise.all([conn.getAccountInfo(this.d.market, "confirmed"), conn.getSlot("confirmed")]);
     if (!info) throw new Error(`market account ${this.d.market.toBase58()} not found`);
     const mk = L.parseMarket(info.data), deficit = L.deficitMode(info.data), band = priceBand(mk.markPrice, mk.maxMoveBps);
     const age = BigInt(slot) - mk.lastOracleSlot;
