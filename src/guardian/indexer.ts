@@ -251,7 +251,7 @@ export class Indexer {
     }
     const price = subs[0].execPrice.toString(), markPrice = subs[0].markPrice.toString(), side = takerBuys ? "buy" : "sell";
     const fees = (impact: boolean, fee: bigint) => (impact ? null : { trade: fee.toString(), impact: "0" });
-    const t: Trade = { id: `${at.signature}:${seq}`, signature: at.signature, slot: at.slot, blockTime: at.blockTime, venue: "book", takerSide: side,
+    const t: Trade = { id: `${at.signature}:${seq}`, signature: at.signature, slot: at.slot, blockTime: at.blockTime, takerSide: side,
       qty: qty.toString(), price, markPrice, taker, maker, fees: fees(takerImpact, takerFee) };
     this.store.addTrade(t);
     this.activity(taker.owner, at, `${t.id}:taker`, { type: "trade", role: "taker", side, qty: t.qty, price, markPrice, fees: t.fees });

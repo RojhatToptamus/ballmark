@@ -126,7 +126,7 @@ const claim = object<Claim>({
 
 const markPoint = object<MarkPoint>({
   slot: int, blockTime: nullable(int), price: u64, signature: base58,
-  kind: literal<OracleUpdateKind>({ opening: true, follow: true, heartbeat: true, carry: true, reset: true, unknown: true }),
+  kind: literal<OracleUpdateKind>({ opening: true, follow: true, heartbeat: true, carry: true, unknown: true }),
 });
 const markHistory = object<MarkHistory>({ points: array(markPoint) });
 
@@ -135,7 +135,7 @@ const party = object<TradeParty>({ owner: base58, portfolio: base58 });
 const fees = nullable(object<{ trade: string; impact: string }>({ trade: u64, impact: u64 }));
 const buySell = literal<"buy" | "sell">({ buy: true, sell: true });
 const trade = object<Trade>({
-  id: str, signature: base58, slot: int, blockTime: nullable(int), venue: literal<Trade["venue"]>({ book: true, auction: true }),
+  id: str, signature: base58, slot: int, blockTime: nullable(int),
   takerSide: buySell, qty: u64, price: u64, markPrice: u64, taker: party, maker: party, fees,
 });
 
@@ -149,7 +149,7 @@ const activity = tagged<Activity>({
   order_placed: object<Variant<"order_placed">>({ ...activityBase, type: literal({ order_placed: true }), side: literal({ bid: true, ask: true }), price: u64, qty: u64, index: int }),
   order_cancelled: object<Variant<"order_cancelled">>({ ...activityBase, type: literal({ order_cancelled: true }), index: nullable(int) }),
   trade: object<Variant<"trade">>({
-    ...activityBase, type: literal({ trade: true }), role: literal({ taker: true, maker: true, auction: true }), side: buySell,
+    ...activityBase, type: literal({ trade: true }), role: literal({ taker: true, maker: true }), side: buySell,
     qty: u64, price: u64, markPrice: u64, fees,
   }),
   liquidation: object<Variant<"liquidation">>({ ...activityBase, type: literal({ liquidation: true }), qty: u64, fee: u64, shortfall: u64, markPrice: u64 }),

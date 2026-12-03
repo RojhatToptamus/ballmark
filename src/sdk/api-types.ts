@@ -166,7 +166,7 @@ export interface PortfolioSummary {
 
 // ---------------------------------------------------------------- GET /history/mark?since=<slot>&limit=<n>
 
-export type OracleUpdateKind = "opening" | "follow" | "heartbeat" | "carry" | "reset" | "unknown";
+export type OracleUpdateKind = "opening" | "follow" | "heartbeat" | "carry" | "unknown";
 
 /** One confirmed oracle update of the mark. */
 export interface MarkPoint { slot: number; blockTime: number | null; price: U64; kind: OracleUpdateKind; signature: Base58 }
@@ -185,9 +185,7 @@ export interface Trade {
   signature: Base58;
   slot: number;
   blockTime: number | null;
-  /** "book": a taker filled a resting order. "auction": the opening auction matched both sides at one price. */
-  venue: "book" | "auction";
-  /** Side of the taker (for auction fills: of `taker`, the buyer). */
+  /** Side of the taker, who filled the maker's resting order. */
   takerSide: "buy" | "sell";
   qty: U64;
   price: U64;
@@ -211,7 +209,7 @@ export type Activity = ActivityBase & (
   /** `index` null = all orders cancelled. */
   | { type: "order_cancelled"; index: number | null }
   /** `side` is this wallet's side of the fill. */
-  | { type: "trade"; role: "taker" | "maker" | "auction"; side: "buy" | "sell"; qty: U64; price: U64; markPrice: U64; fees: { trade: U64; impact: U64 } | null }
+  | { type: "trade"; role: "taker" | "maker"; side: "buy" | "sell"; qty: U64; price: U64; markPrice: U64; fees: { trade: U64; impact: U64 } | null }
   | { type: "liquidation"; qty: U64; fee: U64; shortfall: U64; markPrice: U64 }
   /** Auto-deleveraging changed this wallet's position without a transaction of its own. */
   | { type: "adl"; side: Side; qtyBefore: U64; qtyAfter: U64; markPrice: U64 }

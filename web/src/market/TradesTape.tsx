@@ -37,7 +37,7 @@ export function TradesTape() {
                   </>
                 )}
               </td>
-              <td className={x.takerSide === "buy" ? t.long : t.short}>{x.venue === "auction" ? "Auction" : x.takerSide === "buy" ? "Buy" : "Sell"}</td>
+              <td className={x.takerSide === "buy" ? t.long : t.short}>{x.takerSide === "buy" ? "Buy" : "Sell"}</td>
               <td className={t.num}>
                 <Num>{price(BigInt(x.price), 4)}</Num>
               </td>
