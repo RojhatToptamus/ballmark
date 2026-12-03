@@ -22,12 +22,30 @@
   color: var(--text-2);
 }
 
+/* The price and the stats share one row on wide screens and wrap below each other on narrow ones. */
+.priceLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-6);
+  margin-top: var(--sp-2);
+}
+
+/* The price, with its label and change on a small line below it. */
 .priceRow {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.priceLine2 {
+  display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   column-gap: var(--sp-3);
-  margin-top: var(--sp-3);
+  font-size: var(--fs-dense);
+  line-height: 20px;
 }
 
 .price {
@@ -65,9 +83,9 @@
 .stats {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--sp-8);
+  column-gap: var(--sp-6);
   row-gap: var(--sp-3);
-  margin-top: var(--sp-4);
+  margin: 0;
 }
 
 .stat {
@@ -135,8 +153,10 @@
   }
   .stats {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: var(--sp-4);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--sp-3);
+    width: 100%;
+    font-size: var(--fs-dense);
   }
 }
 

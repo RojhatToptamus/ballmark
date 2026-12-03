@@ -155,10 +155,14 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
       const to = points[points.length - 1].blockTime!;
       ts.setVisibleRange({ from: (to - SECONDS[range]) as UTCTimestamp, to: to as UTCTimestamp });
     }
-    // Keep the first point clear of the left edge: its tick label is not cut off and the logo covers no data.
+    // When the first point is in view, put it LEFT_ROOM pixels from the left edge: its tick label is not cut off,
+    // the logo covers no data, and a range longer than the history does not open an empty stretch.
     const r = ts.getVisibleLogicalRange();
     const plot = box.clientWidth - c.priceScale("right").width();
-    if (r && plot > LEFT_ROOM * 2 && r.from <= 0) ts.setVisibleLogicalRange({ from: r.from - ((r.to - r.from) * LEFT_ROOM) / (plot - LEFT_ROOM), to: r.to });
+    if (r && plot > LEFT_ROOM * 2) {
+      const pad = ((r.to - Math.max(r.from, 0)) * LEFT_ROOM) / (plot - LEFT_ROOM);
+      if (r.from < pad) ts.setVisibleLogicalRange({ from: -pad, to: r.to });
+    }
   }, [range, points]);
 
   return <div ref={el} className={s.chart} role="img" aria-label={`Mark price chart, ${points.length} oracle updates${markers.length ? `, ${markers.length} marked events` : ""}`} />;

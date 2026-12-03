@@ -26,15 +26,15 @@ export function MarketHeader() {
     <div className={s.header}>
       <div className={s.identity}>
         <h1 className={s.name}>{c ? c.market.player.name : <Skeleton width={200} height={24} />}</h1>
+        {meta && <span className={s.meta}>{meta}</span>}
         {status && <StateBadge tone={status.tone}>{status.label}</StateBadge>}
       </div>
-      {meta && <p className={s.meta}>{meta}</p>}
 
       {st && c ? (
-        <>
+        <div className={s.priceLine}>
           {st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} />}
           <Stats state={st} config={c} />
-        </>
+        </div>
       ) : state.isError ? (
         <Failure title="Market state unavailable" compact>
           {describeFailure(state.error)}
@@ -101,16 +101,18 @@ function Headline({ mark }: { mark: bigint }) {
       <span className={s.price} title={`${price(mark)} (€m)`}>
         <Num>{eurMillions(mark)}</Num>
       </span>
-      <span className={s.priceLabel}>
-        <Term definition={`The mark as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`}>
-          Implied transfer value
-        </Term>
-      </span>
-      {change && (
-        <span className={s.change} data-direction={direction ?? undefined} title={`Against ${price(change.reference)} (€m), from the indexed oracle updates.`}>
-          <Num>{changePercentE6(change.ratio)}</Num> {change.label}
+      <span className={s.priceLine2}>
+        <span className={s.priceLabel}>
+          <Term definition={`The mark as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`}>
+            Implied transfer value
+          </Term>
         </span>
-      )}
+        {change && (
+          <span className={s.change} data-direction={direction ?? undefined} title={`Against ${price(change.reference)} (€m), from the indexed oracle updates.`}>
+            <Num>{changePercentE6(change.ratio)}</Num> {change.label}
+          </span>
+        )}
+      </span>
     </div>
   );
 }
@@ -214,10 +216,12 @@ function OpeningHeadline() {
       <span className={s.price} title={indicative ? price(BigInt(indicative)) : undefined}>
         <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>
       </span>
-      <span className={s.priceLabel}>
-        <Term definition="The price at which the opening auction matches the most quantity now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
-          Indicative opening price
-        </Term>
+      <span className={s.priceLine2}>
+        <span className={s.priceLabel}>
+          <Term definition="The price at which the opening auction matches the most quantity now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
+            Indicative opening price
+          </Term>
+        </span>
       </span>
     </div>
   );

@@ -49,10 +49,11 @@
   pointer-events: none;
 }
 
+/* As tall as the chart beside it. */
 .table {
   display: flex;
   flex-direction: column;
-  height: 456px;
+  height: clamp(300px, 100vh - 540px, 456px);
   font-size: var(--fs-dense);
   line-height: 20px;
 }
@@ -215,7 +216,7 @@
 }
 
 .area {
-  height: 456px;
+  height: clamp(300px, 100vh - 540px, 456px);
 }
 
 .loading {

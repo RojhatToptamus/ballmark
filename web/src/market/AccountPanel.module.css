@@ -20,8 +20,10 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding: var(--sp-2) 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
+  font-size: var(--fs-dense);
+  line-height: 20px;
 }
 
 .row dt {
