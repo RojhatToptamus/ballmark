@@ -3,7 +3,7 @@ import { DisclosureLink } from "../disclosure/RiskDisclosure";
 import { apiAddressProblem } from "../lib/api";
 import { integer } from "../lib/format";
 import { networkLabel } from "../lib/network";
-import { useNetwork } from "../network/NetworkProvider";
+import { CONFIG_MISMATCH, useNetwork } from "../network/NetworkProvider";
 import { useHealth, useMarketState } from "../network/queries";
 import { ClusterBadge } from "../ui/Badge";
 import { Num } from "../ui/Num";
@@ -18,7 +18,7 @@ import s from "./AppShell.module.css";
 const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink);
 
 export function AppShell() {
-  const { network, config, rpcError, mismatch } = useNetwork();
+  const { network, config, rpcError, mismatch, chainCheck, chainCheckError } = useNetwork();
   const { pathname } = useLocation();
   return (
     <div className={s.shell}>
@@ -56,10 +56,21 @@ export function AppShell() {
             <h1>This deployment is refused</h1>
             <p>{apiAddressProblem ?? mismatch}</p>
           </div>
-        ) : config.data && network === null ? (
-          // The pages and signing wait until the RPC endpoint's genesis hash identifies the network. Without the
-          // configuration there is no endpoint and nothing can be signed; the pages show their own unavailable state.
-          <NetworkCheck failed={rpcError !== null} />
+        ) : chainCheck && !chainCheck.ok ? (
+          <div className={s.refusal}>
+            <h1>{CONFIG_MISMATCH}</h1>
+            <p>The market service names accounts that the chain does not confirm, so this app shows no market data and signs nothing. The check found:</p>
+            <ul className={s.problems}>
+              {chainCheck.problems.map((p) => (
+                <li key={p}>{p.charAt(0).toUpperCase() + p.slice(1)}.</li>
+              ))}
+            </ul>
+          </div>
+        ) : config.data && (network === null || (network.kind === "test" && chainCheck === null)) ? (
+          // The pages and signing wait until the RPC endpoint's genesis hash identifies the network and the
+          // configuration's accounts are checked against the chain. Without the configuration there is no endpoint and
+          // nothing can be signed; the pages show their own unavailable state.
+          <NetworkCheck failed={network === null ? rpcError !== null : chainCheckError !== null} step={network === null ? "network" : "deployment"} />
         ) : (
           <RegionBoundary key={pathname} name="This page">
             <Outlet />
@@ -71,7 +82,21 @@ export function AppShell() {
   );
 }
 
-function NetworkCheck({ failed }: { failed: boolean }) {
+function NetworkCheck({ failed, step }: { failed: boolean; step: "network" | "deployment" }) {
+  if (step === "deployment")
+    return failed ? (
+      <div className={s.refusal}>
+        <h1>Deployment not checked</h1>
+        <p>
+          The RPC node did not answer the check of this deployment's accounts against the chain. Trading stays off
+          until the node answers. This page updates by itself.
+        </p>
+      </div>
+    ) : (
+      <div className={s.refusal} aria-busy="true">
+        <p>Checking this deployment against the chain.</p>
+      </div>
+    );
   return failed ? (
     <div className={s.refusal}>
       <h1>Network not identified</h1>

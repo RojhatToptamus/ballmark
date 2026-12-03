@@ -154,6 +154,15 @@
   color: var(--text-2);
 }
 
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding-left: var(--sp-5);
+  color: var(--text);
+}
+
 .statusBar {
   position: sticky;
   bottom: 0;

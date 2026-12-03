@@ -1,7 +1,7 @@
 // Closing a position. A close needs a counterparty: it fills resting orders on the other side, through the same
 // preview and send flow as a take (REDUCE_ONLY orders become eligible). When no order within the trade band can
 // take it, the position cannot be closed now; the dialog says so instead of failing.
-import { describeFailure as describeTxFailure, orderFromWire, previewTake, takeIxs, type TakeRequest, type TradePreview } from "@ballmark/sdk";
+import { describeFailure as describeTxFailure, orderFromWire, previewTake, takeIxs } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -12,6 +12,7 @@ import { useTx } from "../tx/TxProvider";
 import { Eur } from "../ui/Num";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { closeRequest } from "./closePlan";
 import { listText, previewChanges } from "./previewChanges";
 import { TradePreviewRows } from "./TradePreview";
 import s from "./ClosePosition.module.css";
@@ -42,40 +43,45 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
   const band = snap?.market.band;
   const orders = useMemo(() => (book.data ? book.data.orders.map(orderFromWire) : []), [book.data]);
   const ordersKey = book.data?.orders.map((o) => `${o.book}:${o.index}:${o.price}:${o.qty}`).join("|") ?? "";
-  const request: TakeRequest | null = position && publicKey ? { side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true, excludeOwner: publicKey } : null;
-  const key = ["closePreview", publicKey?.toBase58(), position?.side, position?.closeQty.toString(), ordersKey, snap?.market.markPrice.toString(), snap?.portfolio?.capital.toString()];
-  const preview = useQuery<TradePreview>({
+  const key = ["closePreview", publicKey?.toBase58(), position?.side, position?.closeQty.toString(), position?.rawBasis.toString(), ordersKey, snap?.market.markPrice.toString(), snap?.portfolio?.capital.toString()];
+  // The close quantity comes from the SDK's planClose (see closePlan.ts), then the take is simulated.
+  const check = async () => {
+    const close = await closeRequest(connection!, chain!, publicKey!, position!, orders);
+    return { ...close, preview: await previewTake(connection!, chain!, publicKey!, { portfolio: keys!.portfolio! }, close.request, orders) };
+  };
+  const preview = useQuery<Awaited<ReturnType<typeof check>>>({
     queryKey: key,
-    queryFn: () => previewTake(connection!, chain!, publicKey!, { portfolio: keys!.portfolio! }, request!, orders),
-    enabled: open && request !== null && connection !== null && chain !== null && !!keys?.portfolio,
+    queryFn: check,
+    enabled: open && position !== null && publicKey !== null && connection !== null && chain !== null && !!keys?.portfolio,
     staleTime: Infinity,
     gcTime: 30_000,
   });
 
   const submit = async () => {
     const shown = preview.data;
-    if (!shown || !request || !connection || !chain || !publicKey || !keys?.portfolio) return;
+    if (!shown || !position || !connection || !chain || !publicKey || !keys?.portfolio) return;
     setBusy(true);
     setNotice(null);
     try {
-      const fresh = await previewTake(connection, chain, publicKey, { portfolio: keys.portfolio }, request, orders);
+      const next = await check();
+      const fresh = next.preview;
       // The position itself may have changed since the dialog opened (a resting order filled): the close quantity
       // must be the one the chain reports now, or the close could flip the position.
       const now = fresh.before?.position ?? null;
-      if (!now || now.side !== position!.side || now.closeQty !== request.qty) {
+      if (!now || now.side !== position.side || now.closeQty !== position.closeQty) {
         setNotice(now ? "Your position changed. Check the new preview, then close again." : "There is no open position any more.");
         void queryClient.invalidateQueries({ queryKey: ["snapshot"] });
         return;
       }
       const after = fresh.after?.position ?? null;
       if (overshoots(now, after)) {
-        queryClient.setQueryData(key, fresh);
+        queryClient.setQueryData(key, next);
         setNotice("This close would open a position on the other side, so it was not sent. Check the new preview.");
         return;
       }
-      const changed = previewChanges(shown, fresh);
+      const changed = previewChanges(shown.preview, fresh);
       if (changed.length) {
-        queryClient.setQueryData(key, fresh);
+        queryClient.setQueryData(key, next);
         setNotice(`The preview changed: ${listText(changed)}. Check the new preview, then close again.`);
         return;
       }
@@ -89,7 +95,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
     }
   };
 
-  const p = preview.data;
+  const p = preview.data?.preview;
   const body = (() => {
     if (!position || !band) return <p className={s.note}>There is no open position.</p>;
     if (preview.isPending) return <p className={s.note}>Checking the order book.</p>;
@@ -105,7 +111,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
     const after = p.after?.position ?? null;
     return (
       <>
-        <TradePreviewRows p={p} requested={position.closeQty} />
+        <TradePreviewRows p={p} requested={preview.data!.closable} />
         {after && after.side !== position.side && !overshoots(position, after) && (
           <p className={s.note}>A rounding remainder of {units(after.qty, "floor")} units on the other side stays open after this close. It comes from rounding in the position index after auto-deleveraging.</p>
         )}

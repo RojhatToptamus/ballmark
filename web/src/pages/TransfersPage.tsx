@@ -1,6 +1,7 @@
 // Official transfers (fixing claims), newest first, from GET /fixings, and the form to propose one.
 import { useState } from "react";
 import { Link } from "react-router";
+import { FIXINGS_LIMIT } from "../lib/api";
 import { describeFailure } from "../lib/failure";
 import { ago, fixed, fullTime } from "../lib/format";
 import { useFixings } from "../network/queries";
@@ -75,6 +76,7 @@ export function TransfersPage() {
                 })}
               </tbody>
             </table>
+            {claims.length >= FIXINGS_LIMIT && <p className={s.lead}>The latest {FIXINGS_LIMIT} proposals are shown. Older ones are not listed here.</p>}
           </div>
         )
       ) : fixings.isError ? (

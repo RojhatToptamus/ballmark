@@ -7,7 +7,7 @@ import type { TransactionInstruction } from "@solana/web3.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from "react";
 import { explorerUrl } from "../lib/network";
-import { useNetwork } from "../network/NetworkProvider";
+import { CONFIG_MISMATCH, useNetwork } from "../network/NetworkProvider";
 import { Close } from "../ui/icons";
 import s from "./Toasts.module.css";
 
@@ -39,7 +39,7 @@ function failureText(e: unknown): string {
 }
 
 export function TxProvider({ children }: { children: ReactNode }) {
-  const { connection, network, config, mismatch } = useNetwork();
+  const { connection, network, config, mismatch, chainCheck } = useNetwork();
   const { publicKey, signTransaction, wallet } = useWallet();
   const queryClient = useQueryClient();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -59,6 +59,8 @@ export function TxProvider({ children }: { children: ReactNode }) {
       // test network. A failed or pending check fails closed.
       if (network?.kind !== "test") throw new Error("The network is not identified as a test network, so nothing is signed.");
       if (mismatch) throw new Error(mismatch);
+      // The configuration's accounts must match the chain (verifyChainConfig) before anything is built or signed.
+      if (!chainCheck?.ok) throw new Error(chainCheck ? `${CONFIG_MISMATCH}, so nothing is signed.` : "The deployment's configuration has not been checked against the chain yet, so nothing is signed.");
       if (!connection || !publicKey) throw new Error("Connect a wallet first.");
       if (!signTransaction) throw new Error("This wallet cannot sign transactions.");
       if (wallet && !wallet.adapter.supportedTransactionVersions?.has(0)) throw new Error("This wallet cannot sign version 0 transactions, which Ballmark uses.");
@@ -85,7 +87,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
       update(id, { step: "failed", error: failureText(e) + partial, failed: reached ? ((e as TxFailure).signature ?? signed) : null });
       return false;
     }
-  }, [connection, network, mismatch, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
+  }, [connection, network, mismatch, chainCheck, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
 
   return (
     <TxContext.Provider value={run}>

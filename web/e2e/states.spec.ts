@@ -70,3 +70,17 @@ test("while the network is not identified, no page renders and nothing can be si
   await expect(page.getByRole("complementary", { name: "Trade" })).toHaveCount(0);
   await expect(page.getByText("Implied transfer value")).toHaveCount(0);
 });
+
+test("a configuration that the chain does not confirm is refused, and nothing renders or can be signed", async ({ page }) => {
+  // The market service names a market id that the market account on chain does not hold (SDK verifyChainConfig).
+  await page.route("**/api/config", async (route) => {
+    const res = await route.fetch();
+    const config = (await res.json()) as PublicConfig;
+    await route.fulfill({ response: res, json: { ...config, market: { ...config.market, id: String(BigInt(config.market.id) + 1n) } } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "This deployment's configuration does not match the chain" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("The market id is not the configured one.")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Trade" })).toHaveCount(0);
+  await expect(page.getByText("Implied transfer value")).toHaveCount(0);
+});

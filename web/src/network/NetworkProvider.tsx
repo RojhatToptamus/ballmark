@@ -1,7 +1,7 @@
 // The deployment the app talks to: public configuration from the guardian API, an RPC connection to the
 // endpoint it names, and the network identified by that endpoint's genesis hash.
 import type { PublicConfig } from "@ballmark/sdk/api-types";
-import { type ChainConfig, chainConfig, rpcFetch } from "@ballmark/sdk";
+import { type ChainConfig, chainConfig, type ConfigCheck, rpcFetch, verifyChainConfig } from "@ballmark/sdk";
 import { Connection } from "@solana/web3.js";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -24,9 +24,20 @@ interface NetworkValue {
   mismatch: string | null;
   /** Polling interval for live data: 2 s on a local validator, 4 s elsewhere. */
   pollMs: number;
+  /**
+   * The one-time check of the configuration against the chain (SDK verifyChainConfig): the programs, the Dex, the
+   * vault and the market must exist as /config describes them. Null until it has answered. Nothing is signed unless
+   * it reports ok.
+   */
+  chainCheck: ConfigCheck | null;
+  /** Set when the RPC node did not answer the check. */
+  chainCheckError: Error | null;
 }
 
 const NetworkContext = createContext<NetworkValue | null>(null);
+
+/** The refusal when verifyChainConfig reports a problem. */
+export const CONFIG_MISMATCH = "This deployment's configuration does not match the chain";
 
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const config = useQuery<PublicConfig, ApiFailure>({
@@ -49,13 +60,20 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   });
   const cluster = config.data?.cluster;
   const network = useMemo(() => (cluster && genesis.data ? identifyNetwork(cluster, genesis.data) : null), [cluster, genesis.data]);
+  const chainCheck = useQuery<ConfigCheck, Error>({
+    queryKey: ["chainCheck", rpcUrl, config.data],
+    queryFn: () => verifyChainConfig(connection!, chain!),
+    enabled: connection !== null && chain !== null && network?.kind === "test",
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data ? false : 5_000),
+  });
   const pollMs = network?.kind === "test" ? network.pollMs : 4000;
   // History, events and claims change slowly; on public networks they are read less often to spare the RPC and the API.
   const slowPollMs = network?.kind === "test" && network.name === "localnet" ? pollMs * 2 : pollMs * 4;
 
   const value = useMemo<NetworkValue>(
-    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch }),
-    [config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch],
+    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch, chainCheck: chainCheck.data ?? null, chainCheckError: chainCheck.data ? null : chainCheck.error }),
+    [config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch, chainCheck.data, chainCheck.error],
   );
   return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }
