@@ -9,6 +9,8 @@ export const router = createBrowserRouter([
   {
     element: <AppShell />,
     errorElement: <RouteErrorPage />,
+    // A lazy page opened directly loads its code first; the frame appears with it, so nothing renders twice.
+    HydrateFallback: () => null,
     children: [
       { index: true, element: <MarketsPage /> },
       { path: "markets", element: <Navigate to="/" replace /> },

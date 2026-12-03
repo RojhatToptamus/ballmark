@@ -1,7 +1,7 @@
 import type { MarketState, PortfolioSummary, TradingAccounts } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 import { shortAddress, usdc } from "../src/lib/format";
-import { accountValue, confirmed, limitOrder, onboard, ordersTable, walletButton } from "./wallet";
+import { accountValue, confirmed, gotoMarket, limitOrder, onboard, ordersTable, walletButton } from "./wallet";
 
 // The connected wallet's balances against the guardian's own reading of the chain, and the same wallet after a
 // reload and in a second browser. Real transactions with fresh test wallets.
@@ -50,7 +50,7 @@ test("after a reload and in a second browser, the same wallet shows the same sta
   // A second browser profile with this browser's storage holds the same test wallet key.
   const second = await browser.newContext({ storageState: await first.storageState() });
   const other = await second.newPage();
-  await other.goto("/");
+  await gotoMarket(other);
   await expect(walletButton(other)).toBeVisible();
   await expect.poll(() => read(other), { timeout: 30_000 }).toEqual(before);
 

@@ -1,16 +1,17 @@
 import type { PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, type Page, test } from "@playwright/test";
 import { getTestFunds } from "./faucet";
+import { gotoMarket } from "./wallet";
 
 // Signing with the test wallet: the "Ask before signing" prompt, a declined signature, and an RPC node that refuses
 // a request before anything is sent. Each test uses a fresh test wallet funded from the faucet, so it does not depend
 // on what earlier runs left in the market.
 
 const ticketOf = (page: Page) => page.getByRole("complementary", { name: "Trade" });
-const toastOf = (page: Page, title: string) => page.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: title }).last();
+const toastOf = (page: Page, title: string) => page.getByRole("region", { name: "Notifications" }).locator(":scope > div").filter({ hasText: title }).last();
 
 async function connectFunded(page: Page) {
-  await page.goto("/");
+  await gotoMarket(page);
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   await getTestFunds(page);

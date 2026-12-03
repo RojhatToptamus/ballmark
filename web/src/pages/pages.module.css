@@ -24,11 +24,6 @@
   padding-top: var(--space-3);
 }
 
-.lead {
-  max-width: var(--w-prose);
-  color: var(--text-2);
-}
-
 .section {
   display: flex;
   flex-direction: column;

@@ -11,6 +11,7 @@ import { Num } from "../ui/Num";
 import { Delayed, Empty, Failure } from "../ui/states";
 import { type Precision, usePrecision } from "./precision";
 import { ChevronDown } from "../ui/icons";
+import { Tick } from "../ui/Tick";
 import { InfoTip } from "../ui/Tip";
 import s from "./OrderBook.module.css";
 
@@ -145,9 +146,11 @@ function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigin
       <span role="cell" className={s.mark}>
         {mark !== null && (
           <>
-            <span title={`${price(mark)} (€m)`}>
-              <Num>{fixed(mark, decimals)}</Num>
-            </span>{" "}
+            <Tick value={mark}>
+              <span title={`${price(mark)} (€m)`}>
+                <Num>{fixed(mark, decimals)}</Num>
+              </span>
+            </Tick>{" "}
             <span className={s.midLabel}>Mark</span>
           </>
         )}

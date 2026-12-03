@@ -1,5 +1,6 @@
 import type { MarketState, PublicConfig, TransferClaimView } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
+import { gotoMarket } from "./wallet";
 
 // A transfer proposal from the form to a decision, with real requests to the guardian. The test proposes, starts the
 // review, checks the market page during the review, opens the approval confirmation without approving, and rejects,
@@ -47,7 +48,7 @@ test("a proposal changes nothing until reviewed, and a review turns new position
     await start.getByRole("button", { name: "Start review" }).click();
     await expect(review.getByText("Under review")).toBeVisible({ timeout: 30_000 });
 
-    await page.goto("/");
+    await gotoMarket(page);
     const banner = page.getByRole("region", { name: "Transfer fixing" });
     await expect(banner).toContainText("Transfer under review", { timeout: 30_000 });
     await expect(banner).toContainText("New positions are off on-chain.");

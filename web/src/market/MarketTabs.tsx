@@ -3,6 +3,7 @@
 import { cancelOrderIxs, liquidationMarks, ORDER_FLAG, type OwnOrder, readUserSnapshot, type UserSnapshot } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { type ReactNode, useState } from "react";
+import { useNewKeys } from "../hooks/useNewKeys";
 import { Link } from "react-router";
 import { Avatar } from "../identity/Avatar";
 import { describeFailure } from "../lib/failure";
@@ -190,6 +191,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
   const { publicKey } = useWallet();
   const keys = useTradingAccounts(publicKey).data;
   const run = useTx();
+  const fresh = useNewKeys("view" in own || !chain ? null : own.snap.orders.filter((o) => o.marketId === chain.marketId).map((o) => `${o.index}:${o.side}:${o.price}:${o.qty}`));
   if ("view" in own)
     return (
       <>
@@ -198,6 +200,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
       </>
     );
   const orders = chain ? own.snap.orders.filter((o) => o.marketId === chain.marketId).sort((a, b) => a.index - b.index) : [];
+  const orderKey = (o: OwnOrder) => `${o.index}:${o.side}:${o.price}:${o.qty}`;
   if (orders.length === 0)
     return (
       <>
@@ -256,7 +259,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
         </thead>
         <tbody role="rowgroup">
           {orders.map((o) => (
-            <tr role="row" key={o.index}>
+            <tr role="row" key={o.index} className={fresh.has(orderKey(o)) ? t.fresh : undefined}>
               {showMarket && (
                 <td role="cell" data-label="Market">
                   <MarketCell />

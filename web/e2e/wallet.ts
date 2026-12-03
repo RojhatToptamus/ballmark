@@ -1,4 +1,5 @@
 // Steps shared by the browser tests that use a fresh test wallet with real transactions.
+import type { PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { getTestFunds } from "./faucet";
 
@@ -7,9 +8,18 @@ export const text = (v: bigint) => `${v / E6}.${(v % E6).toString().padStart(6, 
 
 export const ticketOf = (page: Page) => page.getByRole("complementary", { name: "Trade" });
 
+/** The toasts: transaction progress and notices such as faucet grants. */
+export const notifications = (page: Page) => page.getByRole("region", { name: "Notifications" });
+
+/** Opens the page of the deployment's market. "/" is the markets index. */
+export async function gotoMarket(page: Page) {
+  const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
+  await page.goto(`/markets/${config.market.id}`);
+}
+
 /** Waits for the transaction toast with this title to finish, and fails with its text if it did not confirm. */
 export async function confirmed(page: Page, title: string | RegExp) {
-  const toast = page.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: title }).last();
+  const toast = notifications(page).locator(":scope > div").filter({ hasText: title }).last();
   await expect(toast).toContainText(/Confirmed|Failed/, { timeout: 60_000 });
   expect(await toast.textContent()).toContain("Confirmed");
 }
@@ -26,7 +36,7 @@ export async function acknowledgeRisks(page: Page) {
  */
 export async function submitTake(page: Page, scope: Locator, button: Locator, title: string | RegExp, afterFirstClick?: () => Promise<void>) {
   const changed = scope.getByText(/^The preview changed/);
-  const toasts = page.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: title });
+  const toasts = notifications(page).locator(":scope > div").filter({ hasText: title });
   const before = await toasts.count();
   for (let attempt = 1; ; attempt++) {
     await button.click();
@@ -42,7 +52,7 @@ export async function submitTake(page: Page, scope: Locator, button: Locator, ti
 
 /** Connect a fresh test wallet, fund it from the faucet, create its trading account and deposit. */
 export async function onboard(page: Page, deposit: string) {
-  await page.goto("/");
+  await gotoMarket(page);
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();

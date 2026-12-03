@@ -33,7 +33,7 @@ export function MarketHeader() {
           <div className={s.names}>
             <div className={s.nameRow}>
               <h1 className={s.name}>{player ? player.name : <Skeleton width="14ch" />}</h1>
-              {status && (status.label === "Open" ? null : <Tag tone={status.tone === "caution" ? "warning" : status.tone === "negative" ? "negative" : "neutral"}>{status.label}</Tag>)}
+              {status && (status.label === "Open" ? <span className={s.open}>Open</span> : <Tag tone={status.tone === "caution" ? "warning" : status.tone === "negative" ? "negative" : "neutral"}>{status.label}</Tag>)}
             </div>
             <p className={s.facts}>{facts ?? <Skeleton width="28ch" />}</p>
           </div>
@@ -106,7 +106,7 @@ function Headline({ mark }: { mark: bigint }) {
         <span className={s.priceLabel}>
           <Term definition={MARK_DEFINITION(mark)}>Mark</Term>
         </span>
-        <span className={s.exact}>
+        <span className={s.exact} data-testid="mark-exact">
           <Num>{price(mark)}</Num>
         </span>
         <span className={s.change} data-direction={direction ?? undefined} title={change ? `Against ${price(change.reference)} (€m), from indexed oracle updates.` : undefined}>

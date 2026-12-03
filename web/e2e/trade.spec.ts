@@ -47,7 +47,7 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   const accounts = (await (await request.get(`/api/accounts/${owner}`)).json()) as TradingAccounts;
   const pf = (await (await request.get(`/api/portfolio/${accounts.portfolio}`)).json()) as PortfolioSummary;
   expect(BigInt(pf.qty)).toBeGreaterThan(19_990_000n);
-  await expect(positions.locator("td").nth(1)).toHaveText(units(BigInt(pf.qty), "floor"));
+  await expect(positions.locator("td").first()).toHaveText(`Long ${units(BigInt(pf.qty), "floor")} units`);
 
   // A's ask was filled in part: 20 of 40 units remain, read from A's book on chain.
   await maker.getByRole("tab", { name: /^Orders/ }).click();

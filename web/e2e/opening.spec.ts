@@ -2,7 +2,7 @@ import { ORDER_FLAG } from "@ballmark/sdk";
 import type { AuctionState, BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 import { eurMillions, price, units } from "../src/lib/format";
-import { limitOrder, onboard, ticketOf } from "./wallet";
+import { gotoMarket, limitOrder, onboard, ticketOf } from "./wallet";
 
 // Acceptance criterion 2 on a fresh market, before the opening: order entry works, taking is off with the reason
 // shown, and after the operator opens the market the mark equals the auction price. It needs a market in the
@@ -26,8 +26,7 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await expect(ticket.getByRole("radio", { name: "Limit" })).toHaveAttribute("aria-checked", "true");
   await expect(ticket.getByLabel("Limit price")).toHaveValue("");
   // The placeholder mark is not shown as a price.
-  await expect(buyer.getByText("Implied transfer value")).toHaveCount(0);
-  await expect(buyer.locator("dt", { hasText: /^Mark$/ })).toHaveCount(0);
+  await expect(buyer.getByRole("button", { name: "Mark", exact: true })).toHaveCount(0);
   // Taking is off, with the reason next to the action.
   await ticket.getByRole("radio", { name: "Market" }).click();
   await ticket.getByRole("radio", { name: "Units" }).click();
@@ -61,8 +60,9 @@ test("before the opening orders rest and trading waits; the market opens at the 
   expect(opened.openingPrice).toBe(auction.indicativePrice);
   expect(after.markPrice).toBe(opened.openingPrice);
 
-  await buyer.goto("/");
-  await expect(buyer.locator("dt", { hasText: /^Mark$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText(price(BigInt(after.markPrice)));
+  await gotoMarket(buyer);
+  await expect(buyer.getByRole("button", { name: "Mark", exact: true })).toBeVisible();
+  await expect(buyer.getByTestId("mark-exact")).toHaveText(price(BigInt(after.markPrice)));
   await expect(buyer.getByRole("main").getByText("Open", { exact: true })).toBeVisible();
   // Auction orders do not fill by themselves; the page says how many units can be taken at the opening price.
   const book = (await (await request.get("/api/book")).json()) as BookSnapshot;

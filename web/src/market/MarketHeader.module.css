@@ -49,6 +49,13 @@
   text-overflow: ellipsis;
 }
 
+/* The normal state is named quietly; other states are tags. */
+.open {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
 .facts {
   color: var(--text-2);
   font-size: var(--text-sm);

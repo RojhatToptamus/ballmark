@@ -54,6 +54,20 @@ pnpm web:dev
 
 Open `http://localhost:5173`, or the port in `WEB_PORT`. Only one dev server can run per project folder.
 
+The app has these pages:
+
+| Path | Page |
+|---|---|
+| `/` | Markets: every market of the deployment, from `GET /markets`. Until the guardian serves that endpoint, the page stays in its loading state. |
+| `/markets/:id` | One market: chart, order book, ticket, positions, orders and history. `:id` is the market id from `GET /config`. |
+| `/portfolio` | The connected wallet: balances, position, open orders and activity. |
+| `/transfers`, `/transfers/:id` | Official transfer proposals and their documents. |
+| `/admin` | The operator page (see below). |
+
+The navbar always shows the test network's name. It turns into a warning when market data is delayed or a service does
+not answer, and it opens a panel with the connection details. The theme follows the operating system on the first
+visit. The toggle in the navbar stores the choice in this browser.
+
 ## Build
 
 ```bash
@@ -67,7 +81,7 @@ The output goes to `web/dist`. To serve the build locally with the same proxy, r
 | Command | What it does |
 |---|---|
 | `pnpm web:typecheck` | Type-checks the app, the shared SDK in `src/sdk`, and the test code. |
-| `pnpm web:test` | Runs the unit tests (Vitest, `web/src/**/*.test.ts`). They need no validator. |
+| `pnpm web:test` | Runs the unit tests (Vitest, `web/src/**/*.test.ts`). They need no validator. `src/styles/tokens.test.ts` checks the color contrast of the design tokens in both themes and rejects literal colors, lengths and durations in CSS modules. |
 | `pnpm web:e2e` | Runs the browser tests (Playwright, `web/e2e`) with real transactions. |
 
 ### Browser tests
@@ -78,8 +92,8 @@ set it in the shell when it is not 5173.
 
 Before you run them:
 
-1. Start the guardian with a higher faucet limit for one client address. One run takes 8 faucet grants from
-   127.0.0.1, and 13 with the opening and fixing tests. The default limit is 5 per hour. Use
+1. Start the guardian with a higher faucet limit for one client address. One run takes 9 faucet grants from
+   127.0.0.1, and 14 with the opening and fixing tests. The default limit is 5 per hour. Use
    `FAUCET_PER_IP_PER_HOUR=40` or more to run the suite several times an hour.
 2. Make sure that the market is open for the trading tests. A fresh deployment starts in the pre-opening phase.
 3. If you want the transfer and operator tests to run, set `ADMIN_TOKEN` to the guardian's admin token. Without it,
@@ -98,6 +112,9 @@ Example run with the admin token in a file outside the repository:
 ```bash
 ADMIN_TOKEN="$(cat /path/to/admin-token)" pnpm web:e2e
 ```
+
+`layout.spec.ts` measures layout shift on every page at 1440 and 375 px (with and without a funded wallet) and checks
+that nothing scrolls sideways at 375 px. It takes one faucet grant.
 
 The other tests work on any deployment state: an empty book, orders only inside the band, and positions left over
 from earlier runs. They create fresh test wallets and fund them from the faucet.

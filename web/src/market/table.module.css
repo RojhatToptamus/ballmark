@@ -92,16 +92,8 @@
   line-height: var(--leading-xs);
 }
 
-.prose {
-  color: var(--text);
-}
-
 .muted {
   color: var(--text-2);
-}
-
-.count {
-  color: var(--text-3);
 }
 
 .more {
@@ -132,8 +124,15 @@
   padding: var(--space-2) 0;
 }
 
-.skeletonRow td {
-  color: transparent;
+/* A row that just appeared (an order placed): a tint that fades, so the result of the action is visible. */
+.fresh td {
+  animation: fresh var(--dur-flash) var(--ease) both;
+}
+
+@keyframes fresh {
+  from {
+    background-color: var(--accent-tint);
+  }
 }
 
 @container (width < 40rem) {
