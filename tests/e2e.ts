@@ -7,7 +7,8 @@
 //
 // Covers: market creation, the public API and the test faucet, opening auction, deposits, long/short through the
 // order book, internal oracle, withdrawal with an open position, official transfer fixing (5 → 10) with liquidation
-// and ADL, the market continuing at the new price, closing, withdrawal, conservation of money.
+// and ADL, the market continuing at the new price, closing, withdrawal, conservation of money, and the indexed
+// history (mark, trades, events, account activity) against what the run did on-chain.
 //
 // The API listens on GUARDIAN_HOST:GUARDIAN_PORT and the fixture document server on GUARDIAN_PORT + 1.
 import fs from "fs";
@@ -24,7 +25,7 @@ import { Guardian } from "../src/guardian/guardian.ts";
 import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
-import type { BookSnapshot, FaucetCooldown, FaucetResult, Health, MarketState, PublicConfig, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
+import type { Activity, BookSnapshot, FaucetCooldown, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, Page, PublicConfig, Trade, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
 import { Report, usd, Q, near, sleep, until } from "./harness.ts";
@@ -51,9 +52,9 @@ let mk = await c.market();
 check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, `market created 1x (imBps ${mk.imBps}) and closed (maxOi ${mk.maxOi}); placeholder price ${usd(mk.markPrice)}`);
 
 const ADMIN_TOKEN = "e2e-admin-token";
-const oracle = new AdminApprovalOracle(DATA);
+const oracle = new AdminApprovalOracle(DATA, d.market);
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
-const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA) });
+const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const DOCS = `http://127.0.0.1:${GUARDIAN.apiPort + 1}`;
@@ -204,15 +205,17 @@ mk = await c.market();
 const claim = oracle.get(id)!;
 // Premium left over from earlier trades keeps moving the mark after the carry, so compare against the
 // guardian's record of the carry and a consistent post-fixing reading rather than against F exactly.
-const reachedF = g.state.events.some((e) => e.kind === "fixing" && e.detail === `carry finished at ${F}; market open again`);
+const events = () => g.store.events({ limit: 500 }).items;
+const reachedF = events().some((e) => e.type === "fixing" && e.claimId === id && e.status === "DONE");
 const s3 = await snapshot();
 const markPost = s3.mark;
 check(reachedF && markPost >= F && markPost - F < F / 1000n && mk.status === L.STATUS.ACTIVE, `mark ${usd(markPre)} → ${usd(F)} in ${claim.execution?.steps} oracle updates (now ${usd(markPost)}); the market is open and positions were not closed`);
 check(near(mk.maxOi, Q(2500), Q(2.5)), `open-interest cap restored for the new mark: ${usd(mk.maxOi)} units`);
-const liq = g.state.events.filter((e) => e.kind === "liquidation");
+await until("the indexer records the liquidation", async () => events().some((e) => e.type === "liquidation"), 60_000);
+const liq = events().filter((e) => e.type === "liquidation");
 vc = await c.view(carol.portfolio);
-check(liq.length === 1 && vc.side === "flat", `carol (short with minimum collateral) was liquidated on the way: ${liq[0]?.detail.replace(/^\S+ /, "")}`);
-const liqMark = BigInt(/at mark (\d+)/.exec(liq[0]?.detail ?? "")?.[1] ?? "0");
+check(liq.length === 1 && liq[0].type === "liquidation" && liq[0].portfolio === carol.portfolio.toBase58() && vc.side === "flat", `carol (short with minimum collateral) was liquidated on the way: ${liq[0]?.message}`);
+const liqMark = liq[0]?.type === "liquidation" ? BigInt(liq[0].markPrice) : 0n;
 vb = await c.view(bob.portfolio);
 check(vb.side === "short" && vb.qty === Q(200), `bob (short with enough collateral) stayed open: short ${usd(vb.qty)}`);
 check(near(s3.totals.get("bob")! - pre.get("bob")!, -(Q(200) * (markPost - markPre)) / E6, 100n), `bob's loss = 200 × (${usd(markPost)} − ${usd(markPre)}) = ${usd((Q(200) * (markPost - markPre)) / E6)} · actual: ${usd(pre.get("bob")! - s3.totals.get("bob")!)}`);
@@ -220,6 +223,7 @@ va = await c.view(alice.portfolio);
 // ADL: carol's 100 units are removed from 330 short; every long shrinks by the same ratio
 const keep = (q: bigint) => (q * Q(230)) / Q(330);
 check(near(va.qty, keep(qtyPre.alice), 10n), `ADL: longs shrank to 230/330 — alice ${usd(qtyPre.alice)} → ${usd(va.qty)} (expected ${usd(keep(qtyPre.alice))})`);
+const aliceAfterAdl = va.qty;
 const expAlice = (qtyPre.alice * (liqMark - markPre)) / E6 + (keep(qtyPre.alice) * (markPost - liqMark)) / E6;
 const gotAlice = s3.totals.get("alice")! - pre.get("alice")!;
 check(near(gotAlice, expAlice, expAlice / 200n), `alice's profit = 300 × (${usd(liqMark)} − ${usd(markPre)}) + ${usd(keep(qtyPre.alice))} × (${usd(markPost)} − ${usd(liqMark)}) = ${usd(expAlice)} · actual: ${usd(gotAlice)} (full payment would be ${usd((qtyPre.alice * (markPost - markPre)) / E6)})`);
@@ -256,6 +260,36 @@ cons = await c.conservation();
 let sum = cons.vault + (await chain.tokenBalance(d.keeperToken)) + (await chain.tokenBalance(d.feeVault));
 for (const u of users) sum += await chain.tokenBalance(u.token);
 check(cons.ok && sum === WALLET * BigInt(users.length), `conservation of money: wallets + vault + liquidation fees = ${usd(sum)} = ${usd(WALLET * BigInt(users.length))} test USDC minted`);
+
+// ------------------------------------------------------------------ 11. indexed history
+out("\n## 11. Indexed history");
+const endSlot = Number(await chain.slot());
+await until("the indexer catches up", async () => (g.indexer.health.lastSlot ?? 0) >= endSlot, 60_000);
+const points = ((await call("GET", "/history/mark?limit=5000")).body as MarkHistory).points, kind = (k: string) => points.filter((p) => p.kind === k);
+check(kind("opening").length === 1 && kind("opening")[0].price === "5000000" && kind("carry").length === claim.execution?.steps && kind("carry").at(-1)?.price === F.toString()
+  && kind("follow").length > 0 && kind("unknown").length === 0 && points.every((p, i) => i === 0 || p.slot > points[i - 1].slot),
+  `mark history: the opening at 5, ${kind("follow").length} follower and ${kind("heartbeat").length} heartbeat updates, ${kind("carry").length} carry steps ending at ${usd(F)}; every point is a confirmed oracle update the guardian sent`);
+const trades = ((await call("GET", "/history/trades?limit=100")).body as Page<Trade>).items;
+// the first fill between two users (the list is newest first; the bilateral closes later repeat the same pairs)
+const tradeOf = (taker: User, maker: User) => trades.filter((t) => t.taker.owner === taker.kp.publicKey.toBase58() && t.maker.owner === maker.kp.publicKey.toBase58()).at(-1);
+const t1 = tradeOf(alice, bob), t3 = tradeOf(dave, maker);
+check(trades.length === 7 && t1?.qty === Q(200).toString() && t1.price === "5000000" && t1.fees?.trade === Q(2).toString() && t1.fees.impact === "0"
+  && t3?.qty === Q(40).toString() && t3.price === "5150000" && t3.fees === null,
+  `trade history: ${trades.length} fills (5 through the books, 2 bilateral closes); alice's 200 at 5.00 with fee 2.00 and no impact fee; dave's 40 at 5.15 with fees unknown to the indexer (he paid the spread, so an impact fee applies)`);
+const ev = ((await call("GET", "/events?limit=500")).body as Page<MarketEvent>).items, adl = ev.find((e) => e.type === "adl");
+const statuses = ev.filter((e) => e.type === "fixing" && e.claimId === id).map((e) => (e.type === "fixing" ? e.status : "")).reverse().join(" → ");
+check(ev.some((e) => e.type === "market_opened") && ev.some((e) => e.type === "oi_cap_changed" && e.maxOi === "1") && adl?.type === "adl" && adl.side === "long"
+  && statuses === "PROPOSED → UNDER_REVIEW → APPROVED → CARRYING → DONE",
+  `market events: opening, open-interest cap changes, fixing ${statuses}, liquidation, and ADL: "${adl?.message}"`);
+const activityOf = async (u: User) => ((await call("GET", `/accounts/${u.kp.publicKey.toBase58()}/activity?limit=200`)).body as Page<Activity>).items;
+const [carolAct, aliceAct] = [await activityOf(carol), await activityOf(alice)], aliceAdl = aliceAct.find((a) => a.type === "adl");
+check(carolAct.some((a) => a.type === "liquidation" && BigInt(a.fee) > 0n) && carolAct.some((a) => a.type === "deposit" && a.amount === Q(505).toString()) && carolAct.some((a) => a.type === "account_created"),
+  "carol's activity: account created, deposit 505, liquidation with its fee");
+check(aliceAdl?.type === "adl" && aliceAdl.qtyBefore === qtyPre.alice.toString() && aliceAdl.qtyAfter === aliceAfterAdl.toString() && aliceAct.filter((a) => a.type === "withdraw").length === 2
+  && aliceAct.some((a) => a.type === "order_placed") && aliceAct.some((a) => a.type === "order_cancelled") && aliceAct.some((a) => a.type === "trade" && a.role === "taker"),
+  `alice's activity: orders, trades, two withdrawals, and ADL ${usd(qtyPre.alice)} → ${usd(aliceAfterAdl)} units without a transaction of her own`);
+const visitorAct = ((await call("GET", `/accounts/${visitor.toBase58()}/activity`)).body as Page<Activity>).items;
+check(visitorAct.length === 1 && visitorAct[0].type === "faucet" && visitorAct[0].usdc === FAUCET.usdc.toString(), "the faucet grant appears in the visitor's activity");
 
 g.stop(); api.close(); docServer.close();
 out(`\n## Transfer claim record\n\n\`\`\`json\n${JSON.stringify({ ...claim, document: { ...claim.document, file: path.relative(ROOT, claim.document.file) } }, null, 1)}\n\`\`\``);

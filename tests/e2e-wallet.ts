@@ -1,15 +1,15 @@
 // Wallet path, end to end: two wallets that use only the browser SDK (src/sdk) and the guardian API client. They sign
 // with a Keypair-backed WalletSigner and pay their own fees, as the web app does. The operator side (deployment,
-// guardian, API) runs in this process; the guardian loop is paused while trades are compared with their previews, so
-// that no oracle update lands in between.
+// guardian, API, indexer) runs in this process; the guardian loop is paused while trades are compared with their
+// previews, so that no oracle update lands in between.
 //
 //   pnpm test:wallet      → results/e2e-wallet-<cluster>.md
 //
 // Covers: faucet, account creation at derived addresses, discovery, deposit, resting orders, the opening auction,
 // simulation previews against the confirmed result (fills, trade fee, spread, price-impact fee, account state), a
 // partial fill, long and short, a maker without margin dropped from a take, closing with a reduce-only order,
-// cancelling, withdrawing, and the failure kinds: insufficient collateral, rejected signature, expired blockhash,
-// RPC failure.
+// cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, expired blockhash, RPC
+// failure), and the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions.
 import fs from "fs";
 import path from "path";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
@@ -35,8 +35,8 @@ out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
 const ADMIN_TOKEN = "wallet-test-admin-token";
-const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA), DATA, () => {});
-const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA) });
+const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
 
 // ------------------------------------------------------------------ wallet side: API client and SDK only
@@ -52,6 +52,14 @@ const book = async () => (await api.book()).orders.map(sdk.orderFromWire);
 /** GET /book is refreshed at most once per second; wait until it shows the expected state. */
 const bookUntil = async (what: string, cond: (orders: sdk.RestingOrder[]) => boolean) => { await until(what, async () => cond(await book()), 10_000); return book(); };
 const txEvents = async (signature: string) => sdk.parseCoreEvents((await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.meta?.logMessages ?? [], cfg.percolator);
+/** Each take as the chain logged it, read right after confirmation (a local validator prunes history within minutes). */
+const takes: { signature: string; qty: bigint; price: bigint }[] = [];
+async function take(w: Wallet, plan: sdk.TakePlan): Promise<string> {
+  const { signature } = await send(w, await sdk.takeIxs(conn, cfg, w.owner, w, plan));
+  const ev = (await txEvents(signature)).filter((e) => e.type === "trade");
+  takes.push({ signature, qty: ev.reduce((q, e) => q + e.qty, 0n), price: ev[0]?.type === "trade" ? ev[0].execPrice : 0n });
+  return signature;
+}
 
 out("## 1. Onboarding");
 async function onboard(name: string, deposit: bigint): Promise<Wallet> {
@@ -91,12 +99,12 @@ const opened = await api.open(ADMIN_TOKEN);
 check(opened.phase === "OPEN" && opened.markPrice === "5000000", `the operator opened the market at ${usd(BigInt(opened.markPrice))}`);
 
 out("\n## 3. A take at the mark, previewed and executed");
-g.stop(); // no oracle update between preview and execution
+g.paused = true; // no oracle update between preview and execution; the indexer keeps running
 let p = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(100), excludeOwner: alice.owner }, await book());
 check(p.failure === null && p.fills.length === 1 && p.filledQty === Q(100) && p.averagePrice === Q(5) && p.fees.trade === Q(1) && p.fees.spread === 0n && p.fees.impact === 0n,
   `preview: buy ${usd(p.filledQty)} at ${usd(p.averagePrice ?? 0n)} (bob's ask 4.90 with PRICE_IMPROVE fills at the mark); trade fee ${usd(p.fees.trade)}, spread ${usd(p.fees.spread)}, impact ${usd(p.fees.impact)}`);
 let before = await snap(alice);
-let sig = (await send(alice, await sdk.takeIxs(conn, cfg, alice.owner, alice, p.plan))).signature;
+let sig = await take(alice, p.plan);
 let after = await snap(alice), ev = (await txEvents(sig)).filter((e) => e.type === "trade");
 check(after.portfolio?.equity === p.after?.equity && after.portfolio?.position?.qty === Q(100) && after.portfolio.position.side === "long" && before.portfolio!.equity - after.portfolio.equity === p.fees.trade,
   `confirmed: alice long ${usd(after.portfolio?.position?.qty ?? 0n)}, equity ${usd(after.portfolio?.equity ?? 0n)} = preview ${usd(p.after?.equity ?? 0n)}; paid exactly the previewed fee`);
@@ -107,7 +115,7 @@ out("\n## 4. A partial fill away from the mark");
 await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 1, side: "ask", price: Q(5.1), qty: Q(100) }));
 p = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(40), limitPrice: Q(5.1), excludeOwner: alice.owner }, await book());
 before = await snap(alice);
-sig = (await send(alice, await sdk.takeIxs(conn, cfg, alice.owner, alice, p.plan))).signature;
+sig = await take(alice, p.plan);
 after = await snap(alice);
 const paid = before.portfolio!.equity - after.portfolio!.equity;
 check(p.filledQty === Q(40) && p.averagePrice === Q(5.1) && p.fees.trade === Q(0.4) && p.fees.spread === Q(4) && p.fees.impact > 0n,
@@ -140,7 +148,7 @@ const plan = sdk.planClose(await book(), pos, { markPrice: mkt.markPrice, band: 
 p = await sdk.previewTake(conn, cfg, alice.owner, alice, plan.request, await book());
 check(plan.fills.length === 1 && plan.fills[0].mode === 1 && p.filledQty === pos.closeQty && p.fees.trade === 0n && p.after?.position === null,
   `alice's close plan fills bob's reduce-only bid in mode 1 (both sides reduce): ${usd(p.filledQty)} units, no trade fee, no position afterwards`);
-await send(alice, await sdk.takeIxs(conn, cfg, alice.owner, alice, p.plan));
+await take(alice, p.plan);
 const [ca, cb] = [await snap(alice), await snap(bob)];
 check(ca.portfolio?.position === null && cb.portfolio?.position === null && ca.market.oiLong === 0n, "confirmed: alice and bob are flat and the open interest is 0");
 await send(bob, sdk.cancelOrderIxs(cfg, bob.owner, bob, 1));
@@ -171,6 +179,26 @@ const slow: sdk.WalletSigner = {
 const usdcBefore = (await snap(alice)).usdc;
 const expired = await failureOf(sdk.sendAndConfirm(conn, slow, sdk.depositIxs(cfg, alice.owner, alice, Q(1))));
 check(expired?.kind === "expired" && (await snap(alice)).usdc === usdcBefore, `a transaction signed after its blockhash expired: kind ${expired?.kind}, nothing executed; "${expired ? sdk.describeFailure(expired) : ""}"`);
+
+out("\n## 10. Indexed history against the chain");
+const endSlot = await conn.getSlot("confirmed");
+await until("the indexer catches up", async () => ((await api.health()).indexer.lastSlot ?? 0) >= endSlot, 60_000);
+const trades = (await api.trades({ limit: 50 })).items;
+const same = takes.every((t) => trades.some((x) => x.signature === t.signature && BigInt(x.qty) === t.qty && BigInt(x.price) === t.price
+  && x.taker.owner === alice.owner.toBase58() && x.maker.owner === bob.owner.toBase58() && x.takerSide === (t === takes[2] ? "sell" : "buy")));
+check(trades.length === takes.length && same, `GET /history/trades lists exactly the ${takes.length} confirmed takes with the quantities and prices their transactions logged`);
+const [t3, t4, t7] = takes.map((t) => trades.find((x) => x.signature === t.signature)!);
+check(t3.fees?.trade === Q(1).toString() && t3.fees.impact === "0" && t4.fees === null && t7.fees?.trade === "0" && t7.fees.impact === "0",
+  "indexed fees: 1.00 and no impact fee at the mark; unknown when the taker paid a spread (the impact fee is in no event); none for the mode-1 close");
+const count = (items: sdk.Activity[], type: sdk.Activity["type"]) => items.filter((a) => a.type === type).length;
+const aliceAct = (await api.activity(alice.owner.toBase58(), { limit: 100 })).items, bobAct = (await api.activity(bob.owner.toBase58(), { limit: 100 })).items;
+check(count(aliceAct, "faucet") === 1 && count(aliceAct, "account_created") === 1 && count(aliceAct, "deposit") === 1 && count(aliceAct, "order_placed") === 1
+  && count(aliceAct, "order_cancelled") === 1 && count(aliceAct, "trade") === 3 && count(aliceAct, "withdraw") === 1 && aliceAct.length === 9,
+  "alice's activity: faucet, account, one deposit, one order and its cancellation, three trades, one withdrawal; the declined, offline and expired deposits left no trace");
+check(count(bobAct, "order_placed") === 5 && count(bobAct, "order_cancelled") === 3 && bobAct.filter((a) => a.type === "trade" && a.role === "maker").length === 3 && count(bobAct, "withdraw") === 1,
+  "bob's activity: five orders placed, three cancelled, three fills as maker, one withdrawal");
+const marks = (await api.markHistory()).points;
+check(marks.some((m) => m.kind === "opening" && m.price === "5000000") && marks.every((m) => m.kind !== "unknown"), `GET /history/mark: the oracle update after the auction at 5.00 is indexed with kind "opening" (${marks.length} update${marks.length === 1 ? "" : "s"} in all)`);
 
 g.stop();
 server.close();

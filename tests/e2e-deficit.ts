@@ -28,7 +28,7 @@ fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Deficit-mode exit — ${CLUSTER} — ${new Date().toISOString()}\n`);
 const d = await bootstrap(chain, { player: { name: "Demo Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
-const c = new Client(chain, d), oracle = new AdminApprovalOracle(DATA), g = new Guardian(chain, d, admin, oracle, DATA);
+const c = new Client(chain, d), oracle = new AdminApprovalOracle(DATA, d.market), g = new Guardian(chain, d, admin, oracle, DATA);
 g.start();
 const WALLET = Q(5000);
 const mk = async (n: string, dep: number) => { const u = await c.createUser(n, WALLET); await c.deposit(u, Q(dep)); return u; };
@@ -56,7 +56,13 @@ check(ra > 0n && rc > 0n && ra + rc < Q(600) && rb >= -Q(505), `winners were pai
 check((ra * 40n - rc * 60n < Q(60)) && (rc * 60n - ra * 40n < Q(60)), "the haircut is proportional between the two winners");
 const cons = await c.conservation();
 check(cons.ok, `vault balanced: ${usd(cons.vault)}`);
+const events = () => g.store.events({ limit: 500 }).items.reverse();
+await until("the indexer records the liquidation", async () => events().some((e) => e.type === "liquidation"), 60_000);
+const stages = events().filter((e) => e.type === "deficit").map((e) => (e.type === "deficit" ? e.stage : "")).join(" → ");
+const liq = events().find((e) => e.type === "liquidation");
+check(stages === "started → wind_down → reset_done" && liq?.type === "liquidation" && liq.portfolio === bob.portfolio.toBase58() && BigInt(liq.shortfall) > 0n,
+  `market events: bob's liquidation with an uncovered loss of ${liq?.type === "liquidation" ? usd(BigInt(liq.shortfall)) : "?"}, then the reset ${stages}`);
 out("\nGuardian events:\n");
-for (const e of g.state.events.filter((e) => e.kind !== "fixing")) out(`- ${e.kind}: ${e.detail}`);
+for (const e of events().filter((e) => e.type !== "fixing")) out(`- ${e.type}: ${e.message}`);
 g.stop();
 r.finish(`e2e-deficit-${CLUSTER}.md`);

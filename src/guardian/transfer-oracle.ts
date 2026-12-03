@@ -9,6 +9,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import type { PublicKey } from "@solana/web3.js";
 import { CLUSTER } from "../config.ts";
 import type { ClaimStatus, ProposalInput, TransferClaimView } from "../sdk/api-types.ts";
 import { RequestError } from "./request-error.ts";
@@ -37,6 +38,8 @@ export interface TransferOracle {
   active(): TransferClaim | undefined;
   /** Execution progress reported back by the guardian. */
   executed(id: string, status: "CARRYING" | "DONE", patch: NonNullable<TransferClaim["execution"]>): TransferClaim;
+  /** Called after every status change, including the proposal. */
+  onChange(listener: (claim: TransferClaim) => void): void;
 }
 
 /** The published form of a claim: the stored file path stays on the server. */
@@ -75,11 +78,18 @@ const text = (v: unknown, name: string): string => {
 export class AdminApprovalOracle implements TransferOracle {
   private claims: TransferClaim[] = [];
   private file: string; private docs: string;
-  constructor(dir: string) {
-    this.file = path.join(dir, `transfer-claims.${CLUSTER}.json`); this.docs = path.join(dir, "documents");
+  private listeners: ((c: TransferClaim) => void)[] = [];
+  /** Claims are kept per market. A claims file of the older per-cluster format belongs to the market that is
+   *  current when this version first starts, and is renamed to that market's file. */
+  constructor(dir: string, market: PublicKey) {
+    this.file = path.join(dir, `transfer-claims.${CLUSTER}.${market.toBase58()}.json`); this.docs = path.join(dir, "documents");
     fs.mkdirSync(this.docs, { recursive: true });
+    const legacy = path.join(dir, `transfer-claims.${CLUSTER}.json`);
+    if (!fs.existsSync(this.file) && fs.existsSync(legacy)) fs.renameSync(legacy, this.file);
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
   }
+  onChange(listener: (c: TransferClaim) => void) { this.listeners.push(listener); }
+  private changed(c: TransferClaim) { for (const l of this.listeners) l(c); }
   private save() { fs.writeFileSync(this.file, JSON.stringify(this.claims, null, 1)); }
   private must(id: string) { const c = this.get(id); if (!c) throw new RequestError(`unknown claim ${id}`, 404); return c; }
 
@@ -105,12 +115,17 @@ export class AdminApprovalOracle implements TransferOracle {
       document: { url: i.documentUrl ?? null, file, sha256, bytes: body.length, contentType, fetchedAt: now },
       status: "PROPOSED", history: [{ at: now, status: "PROPOSED", by: proposer }] };
     this.claims.push(c); this.save();
+    this.changed(c);
     return c;
   }
   get(id: string) { return this.claims.find((c) => c.id === id); }
   list() { return this.claims; }
   active() { return this.claims.find((c) => c.status === "UNDER_REVIEW" || c.status === "APPROVED" || c.status === "CARRYING"); }
-  private move(c: TransferClaim, status: ClaimStatus, by: string, note?: string) { c.status = status; c.history.push({ at: new Date().toISOString(), status, by, note }); this.save(); return c; }
+  private move(c: TransferClaim, status: ClaimStatus, by: string, note?: string) {
+    c.status = status; c.history.push({ at: new Date().toISOString(), status, by, note }); this.save();
+    this.changed(c);
+    return c;
+  }
   decide(id: string, decision: "REVIEW" | "APPROVE" | "REJECT", by: string, note?: string) {
     const c = this.must(id);
     if (decision === "REVIEW") {

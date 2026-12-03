@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { PublicKey } from "@solana/web3.js";
 import { CLUSTER, GUARDIAN } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { BookSnapshot, Health, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, BookSnapshot, Health, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -64,6 +64,13 @@ function walletParam(s: unknown, name: string): PublicKey {
   if (!PublicKey.isOnCurve(k.toBytes())) throw new RequestError(`${name} must be a wallet address (an on-curve public key)`);
   return k;
 }
+/** A non-negative integer query parameter, or undefined when absent. */
+function intParam(q: URLSearchParams, name: string): number | undefined {
+  const v = q.get(name);
+  if (v === null || v === "") return undefined;
+  if (!/^\d+$/.test(v)) throw new RequestError(`${name} must be a non-negative integer`);
+  return Number(v);
+}
 const optionalText = (v: unknown, name: string, max = 500): string | undefined => {
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "string" || v.length > max) throw new RequestError(`${name} must be a string of at most ${max} characters`);
@@ -83,9 +90,12 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
   async function health(): Promise<Health> {
     let slot = g.health.lastTickSlot ?? 0, rpcOk = true;
     try { slot = await g.chain.conn.getSlot("confirmed"); } catch { rpcOk = false; }
-    const t = g.health.lastTickAt;
-    const ticking = t !== null && Date.now() - Date.parse(t) < healthyWithinMs;
-    return { ok: rpcOk && ticking, cluster: CLUSTER, slot, guardian: { ...g.health }, indexer: { lastSlot: null, lagSlots: null, lastError: null } };
+    const recent = (t: string | null) => t !== null && Date.now() - Date.parse(t) < healthyWithinMs;
+    const ix = g.indexer.health;
+    return {
+      ok: rpcOk && recent(g.health.lastTickAt) && recent(ix.lastPollAt), cluster: CLUSTER, slot, guardian: { ...g.health },
+      indexer: { lastSlot: ix.lastSlot, lagSlots: ix.lastSlot === null ? null : Math.max(0, slot - ix.lastSlot), lastError: ix.lastError },
+    };
   }
 
   async function publicConfig(): Promise<PublicConfig> {
@@ -113,15 +123,18 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     return { slot, markPrice: mk.markPrice.toString(), band: { low: band.low.toString(), high: band.high.toString() }, orders: orders.map(orderToWire) };
   });
 
+  const auction = cached(2_000, (): Promise<AuctionState> => g.auction());
+
   async function tradingAccounts(owner: PublicKey): Promise<TradingAccounts> {
     const found = await findTradingAccounts(g.chain.conn, cfg, owner, { scan: true });
     return { owner: owner.toBase58(), portfolio: found.portfolio?.toBase58() ?? null, book: found.book?.toBase58() ?? null, usdcAccount: usdcAccount(cfg, owner).toBase58() };
   }
 
   async function route(req: http.IncomingMessage, res: http.ServerResponse, reply: (code: number, v: unknown) => void) {
-    let seg: string[];
-    try { seg = new URL(req.url ?? "/", "http://x").pathname.split("/").filter(Boolean).map(decodeURIComponent); }
+    let seg: string[], q: URLSearchParams;
+    try { const url = new URL(req.url ?? "/", "http://x"); seg = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); q = url.searchParams; }
     catch { throw new RequestError("malformed request path"); }
+    const pageQuery = () => ({ limit: intParam(q, "limit"), before: q.get("before") ?? undefined });
     const get = req.method === "GET", post = req.method === "POST";
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (get && seg.length === 1 && seg[0] === "health") return reply(200, await health());
@@ -129,12 +142,16 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     if (get && seg.length === 1 && seg[0] === "state") return reply(200, await g.marketState());
     if (get && seg.length === 1 && seg[0] === "book") return reply(200, await book());
     if (get && seg.length === 2 && seg[0] === "accounts") return reply(200, await tradingAccounts(walletParam(seg[1], "owner")));
+    if (get && seg.length === 3 && seg[0] === "accounts" && seg[2] === "activity") return reply(200, g.store.activity(walletParam(seg[1], "owner").toBase58(), pageQuery()));
+    if (get && seg.length === 2 && seg[0] === "history" && seg[1] === "mark") return reply(200, { points: g.store.marks({ since: intParam(q, "since"), limit: intParam(q, "limit") }) });
+    if (get && seg.length === 2 && seg[0] === "history" && seg[1] === "trades") return reply(200, g.store.trades(pageQuery()));
+    if (get && seg.length === 1 && seg[0] === "auction") return reply(200, await auction());
     if (get && seg.length === 2 && seg[0] === "portfolio") {
       let p: PublicKey;
       try { p = new PublicKey(seg[1]); } catch { throw new RequestError("not a valid public key"); }
       return reply(200, await g.client.view(p));
     }
-    if (get && seg.length === 1 && seg[0] === "events") return reply(200, g.state.events);
+    if (get && seg.length === 1 && seg[0] === "events") return reply(200, g.store.events(pageQuery()));
     if (seg[0] === "fixings") {
       if (get && seg.length === 1) return reply(200, g.oracle.list().map(claimView));
       if (post && seg.length === 1) return reply(201, claimView(await g.oracle.propose(await readJson(req) as unknown as ProposalInput)));
