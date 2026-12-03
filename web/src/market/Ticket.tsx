@@ -110,7 +110,9 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
   // ---- market preview: simulated on chain once the amount has settled
   const canPreview = kind === "market" && qty !== null && qty > 0n && !!keys?.portfolio && !!keys.book && !!status && (!status.openBlocked || reducing);
   const previewQty = useDebounced(canPreview ? qty : null, 400);
-  const request = (q: bigint): TakeRequest => ({ side: takerSide, qty: q, excludeOwner: publicKey! });
+  // A take that only reduces the position is a closing request: REDUCE_ONLY orders become eligible, and the SDK plans
+  // each fill as the core executes it, so a full close after auto-deleveraging ends at exactly zero.
+  const request = (q: bigint): TakeRequest => ({ side: takerSide, qty: q, excludeOwner: publicKey!, ...(reducing && position && q <= position.closeQty ? { reduce: true } : {}) });
   // The preview depends on the book, the mark and the account: a deposit, a withdrawal or a fill changes it.
   const accountKey = snap?.portfolio ? `${snap.portfolio.capital}:${snap.portfolio.lockedMm}:${position?.side ?? "flat"}:${position?.qty ?? 0n}` : null;
   const previewKey = ["preview", publicKey?.toBase58(), takerSide, previewQty?.toString() ?? null, ordersKey, mark?.toString() ?? null, accountKey];
@@ -211,7 +213,8 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
       }
       const plan = fresh.plan, portfolioKey = keys.portfolio;
       onSubmit?.();
-      const ok = await run({ title: `${sideWord} ${units(fresh.filledQty, "floor")} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
+      // The toast uses the button's words, so a close reads "Close 10 units of your long" throughout.
+      const ok = await run({ title: takeLabel(fresh.filledQty), count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
       if (ok) setAmount("");
     } catch (e) {
       setNotice(`The order could not be checked. ${e instanceof Error ? e.message : String(e)}`);
@@ -387,7 +390,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
       </div>
 
       {kind === "market" && preview.data && !preview.data.failure && preview.data.filledQty > 0n && previewQty === qty && (
-        <PreviewRows p={preview.data} requested={qty ?? 0n} />
+        <PreviewRows p={preview.data} />
       )}
       {kind === "limit" && ready && qty && limitPrice && mk && status && (
         <LimitNotes

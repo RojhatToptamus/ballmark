@@ -1,6 +1,6 @@
 import type { Activity } from "@ballmark/sdk/api-types";
 import { describe, expect, it } from "vitest";
-import { entryPrice, netDeposits, positionPnl, replay } from "./pnl";
+import { entryPrice, netDeposits, positionPnl, RAW_LIQUIDATION, replay } from "./pnl";
 
 let n = 0;
 const base = () => ({ id: String(n++), signature: null, slot: n, blockTime: null });
@@ -25,6 +25,14 @@ describe("replay", () => {
     ]);
     expect(r).toEqual({ qty: 9_000_000n, entry: 5_000_000n });
     expect(replay([fill("sell", "11000000", "5000000"), { ...base(), type: "liquidation", qty: "11000000", qtyKind: "units", fee: "1", shortfall: "0", markPrice: "9300000" }])).toEqual({ qty: 0n, entry: null });
+  });
+});
+
+describe("raw liquidations", () => {
+  it("a liquidation known only by its raw basis leaves the entry underived", () => {
+    const items = newestFirst(created(), deposit("1000000000"), fill("buy", "20000000", "5000000"), { ...base(), type: "liquidation", qty: "8000000", qtyKind: "raw", fee: "1", shortfall: "0", markPrice: "4100000" });
+    expect(replay([...items].reverse()).unknownSize).toBe(true);
+    expect(entryPrice({ items, complete: true }, { side: "long", qty: 16_000_000n })).toEqual({ ok: false, reason: RAW_LIQUIDATION });
   });
 });
 

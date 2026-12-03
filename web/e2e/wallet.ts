@@ -1,5 +1,5 @@
 // Steps shared by the browser tests that use a fresh test wallet with real transactions.
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { getTestFunds } from "./faucet";
 
 const E6 = 1_000_000n;
@@ -16,6 +16,28 @@ export async function confirmed(page: Page, title: string | RegExp) {
 
 export async function acknowledgeRisks(page: Page) {
   await page.getByRole("button", { name: "I understand the risks" }).click();
+}
+
+/**
+ * Submits a market take or a close and waits until its transaction toast appears. The app plans the take again just
+ * before signing. When an oracle update changed the preview since it was shown, the app sends nothing, shows the new
+ * preview and asks to submit again. A user clicks again, and so does this helper, at most three times. Each repeat is
+ * recorded in the test results. `afterFirstClick` handles a dialog that only the first click opens.
+ */
+export async function submitTake(page: Page, scope: Locator, button: Locator, title: string | RegExp, afterFirstClick?: () => Promise<void>) {
+  const changed = scope.getByText(/^The preview changed/);
+  const toasts = page.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: title });
+  const before = await toasts.count();
+  for (let attempt = 1; ; attempt++) {
+    await button.click();
+    if (attempt === 1) await afterFirstClick?.();
+    // The app clears its notice while it plans the take again (one RPC read or more).
+    await expect(changed).toBeHidden();
+    await expect.poll(async () => (await changed.isVisible()) || (await toasts.count()) > before, { timeout: 30_000 }).toBe(true);
+    if (!(await changed.isVisible())) return;
+    expect(attempt, "the preview kept changing").toBeLessThan(3);
+    test.info().annotations.push({ type: "preview changed", description: `${await changed.textContent()} Submitted again (attempt ${attempt + 1}).` });
+  }
 }
 
 /** Connect a fresh test wallet, fund it from the faucet, create its trading account and deposit. */

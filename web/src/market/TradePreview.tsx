@@ -18,7 +18,7 @@ export function PreviewRow({ label, children }: { label: ReactNode; children: Re
 }
 
 /** The simulated outcome of a market order. Every number comes from the simulation of the transactions. */
-export function TradePreviewRows({ p, requested }: { p: TradePreview; requested: bigint }) {
+export function TradePreviewRows({ p }: { p: TradePreview }) {
   const params = useNetwork().config.data?.market.params;
   const feeRate = params ? percentBps(params.tradeFeeBps) : "The trade fee";
   const impactRate = params ? percentBps(params.impactFeeBps) : "The rate";
@@ -29,10 +29,11 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
       <dl className={s.rows}>
         <PreviewRow label="Fills">
           {p.fills.length} {p.fills.length === 1 ? "order" : "orders"}, <Num>{units(p.filledQty, "floor")}</Num>
-          {p.filledQty < requested && (
+          {/* What the request still asks for and no resting order covers. A close counts only what the position still has. */}
+          {p.plan.unfilledQty > 0n && (
             <>
               {" "}
-              of <Num>{units(requested, "floor")}</Num>
+              of <Num>{units(p.filledQty + p.plan.unfilledQty, "floor")}</Num>
             </>
           )}{" "}
           units
@@ -91,7 +92,7 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
           </>
         )}
       </dl>
-      {p.filledQty < requested && <p className={s.hint}>Only part of the amount has resting orders within the trade band; the rest is not filled.</p>}
+      {p.plan.unfilledQty > 0n && <p className={s.hint}>Only part of the amount has resting orders within the trade band. The rest is not filled.</p>}
       {p.dropped.length > 0 && <p className={s.hint}>{p.dropped.length === 1 ? "One maker's order was" : `${p.dropped.length} makers' orders were`} skipped: the maker cannot fill now.</p>}
       {!p.exact && (
         <p className={s.hint}>
