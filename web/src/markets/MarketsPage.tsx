@@ -241,6 +241,17 @@ function Derived({ v, render }: { v: Covered<bigint>; render: (x: bigint) => Rea
 
 const Change = ({ value }: { value: bigint }) => <Num className={value > 0n ? s.up : value < 0n ? s.down : undefined}>{changePercentE6(value)}</Num>;
 
+/** The 24h change; when its reference is the opening (a market younger than 24 hours), it says so under the value. */
+function ChangeCell({ v }: { v: Covered<bigint> }) {
+  if (!v.ok || !v.note) return <Derived v={v} render={(x) => <Change value={x} />} />;
+  return (
+    <span className={s.stack} title={`${v.note} Derived from indexed history.`}>
+      <Change value={v.value} />
+      <span className={s.sub}>since opening</span>
+    </span>
+  );
+}
+
 interface ItemProps { m: MarketSummary; now: number; spark: SparkSeries | null; watched: boolean; onWatch: () => void }
 
 const NOT_OPEN: SparkSeries = { ok: false, reason: "The market has not opened yet." };
@@ -259,7 +270,7 @@ function Row({ m, now, spark, watched, onWatch }: ItemProps) {
         {pre ? DASH : <Num className={s.strong}>{eurMillions(mark)}</Num>}
       </td>
       <td className={s.numeric}>
-        <Derived v={change24h(m, now)} render={(x) => <Change value={x} />} />
+        <ChangeCell v={change24h(m, now)} />
       </td>
       <td className={s.numeric}>
         <span className={s.stack}>
@@ -295,7 +306,7 @@ function Card({ m, now, spark, watched, onWatch }: ItemProps) {
       </div>
       <div className={s.cardPrice}>
         <span className={s.cardMark}>{pre ? DASH : <Num>{eurMillions(mark)}</Num>}</span>
-        <Derived v={change24h(m, now)} render={(x) => <Change value={x} />} />
+        <ChangeCell v={change24h(m, now)} />
       </div>
       <dl className={s.cardStats}>
         <div>
