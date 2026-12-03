@@ -54,7 +54,8 @@ export function AdminPage() {
   const [name, setName] = useState(() => readSession(NAME_KEY) ?? "");
   const [draft, setDraft] = useState("");
   const fixings = useFixings();
-  const phase = useMarketState().data?.phase;
+  const marketState = useMarketState();
+  const phase = marketState.data?.phase;
 
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -124,6 +125,14 @@ export function AdminPage() {
         )}
       </section>
 
+      {/* The opening section exists only before the opening. Both sections render once the phase is known, so the
+          proposals do not move down when it arrives. */}
+      {!marketState.data && !marketState.isFetched ? (
+        <div className={s.section}>
+          <Loading />
+        </div>
+      ) : (
+        <>
       {phase === "PRE_OPENING" && <Opening token={token} />}
 
       <section className={s.section} aria-labelledby="pending-title">
@@ -142,6 +151,8 @@ export function AdminPage() {
           <Loading />
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

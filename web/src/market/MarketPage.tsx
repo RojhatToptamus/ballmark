@@ -54,7 +54,9 @@ export function MarketPage() {
 
   // The page's layout depends on the market phase (pre-opening has a limit-only ticket, an auction line and fewer
   // stats). It renders once the phase is known, all at once, so nothing moves when it arrives.
-  if (!marketState.data && !marketState.query.isError) return <MarketPageSkeleton />;
+  // isFetched, not isError: a failed query that retries when the page mounts is pending again, and the page must not
+  // fall back to the skeleton (and unmount itself) on every retry.
+  if (!marketState.data && !marketState.query.isFetched) return <MarketPageSkeleton />;
 
   const openSheet = (next: TicketSide) => {
     setSide(next);

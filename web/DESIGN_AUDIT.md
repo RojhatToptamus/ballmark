@@ -1,0 +1,83 @@
+# Design audit of the web app (before the redesign)
+
+Audit of `web/` at commit 5e44b47, 3 December 2026. The screenshots cover every page at 1440, 1024, 768 and 375 px
+in both themes, without a wallet and with a funded test wallet (one position, one resting order, five activity
+entries). Layout shift was measured in Chrome (largest session window of `layout-shift` entries, as web-vitals
+computes CLS) for the first 5 seconds after load. The screenshots are local and are not committed.
+
+Each row names the problem, where it is, and the fix. Rows 1 to 11 are the owner's list. The rows after them are
+additional findings.
+
+## The owner's list
+
+| # | Problem | Where | Fix |
+|---|---|---|---|
+| 1 | Decoration without meaning: a green dot in the logo, a dot in every state badge ("● Open"), a dot in the status bar ("● Live"), a dot legend in the chart header, a dot next to own orders in the book, dotted underlines on 29 terms and 11 info icons. The eye has no place to rest. | `ui/Wordmark`, `ui/Badge`, `app/AppShell` status bar, `market/ChartPanel`, `market/OrderBook`, `ui/Tip` | Remove the dots. A state is a word, colored only when it is not normal. Definitions stay in tooltips on labels, but a label gets a dotted underline only where the term is product-specific (mark, trade band, withdrawable, ADL). The own-order marker becomes a "You" column cell. |
+| 2 | The logo is a plain circle. It has no relation to a market and disappears at 16 px. | `ui/Wordmark`, `public/favicon.svg` | A new mark from two candles: a hollow rising candle and a filled falling candle (the chart convention for up and down). Drawn on a 16 px grid so that it stays sharp in the browser tab. Monochrome, color and wordmark lockup versions. |
+| 3 | The navbar has no hierarchy. A bright yellow "LOCALNET" pill is the loudest element on every page. The connection state lives in a fixed status bar at the bottom, which covers the last 32 px of every page (the faucet in the account panel is partly hidden). The wallet button shows an empty ring icon. There is no account summary. | `app/AppShell`, `ui/Badge` (`ClusterBadge`), `wallet/WalletButton` | A new navbar: logo, then navigation, then on the right a quiet network control ("Localnet" in secondary text, with a warning only when data is delayed or down), the theme toggle, the account equity when a trading account exists, and the wallet button. The network control opens a panel with the network, the slot, the market service and indexer state, and the configuration check. The fixed status bar goes away. A normal footer holds the test-network notice and the links. |
+| 4 | The theme menu has three options (System, Light, Dark) behind a dropdown. | `app/ThemeMenu`, `app/theme`, `index.html` | One toggle button between light and dark. The first visit follows the OS. A click stores the choice. |
+| 5 | Layout shift. Measured CLS: portfolio with a wallet 0.52 at 375 px, 0.35 at 768 px, 0.13 at 1024 px, 0.09 at 1440 px. Market page 0.12 to 0.14 at 375 px. Causes: the navbar tools render after the wallet connects, the account rows appear after the snapshot, the activity table replaces a 40 px skeleton, the chart's time axis appears after the first data, and the price headline changes width as digits change (proportional "1"). | `app/AppShell`, `pages/PortfolioPage`, `market/AccountPanel`, `market/ActivityList`, `market/ChartPanel` | Reserve every region's final height: fixed navbar slots, skeletons with the final row count and row height, fixed table column widths (`table-layout: fixed`), tabular numerals on every number, and no size change on hover, focus or loading. CLS is measured again for every page after the redesign. |
+| 6 | The primary button is a very dark green (`--brand-strong`, oklch 0.30 0.06 160, near #123a26) in light mode. It is used for "Connect wallet", "Propose a transfer", "Create trading account" and the skip link. Next to the Long button it reads as a second, heavier "buy" button. The book depth bars in dark mode are saturated and compete with the prices. | `ui/Button`, `app/AppShell`, `market/OrderBook` | Green and red only mean up and down (long and short). The primary button becomes ink: near-black in light mode, near-white in dark mode. Links, focus and selection use a blue accent. Depth bars use the low-chroma tints. Every color is a role token with measured contrast. |
+| 7 | `DESIGN.md` is a list of values more than a system. It has no neutral ramp (each gray is picked per use), no elevation scale, no z-index scale in the document, no motion tokens beyond three durations, and no component specs for states (hover, pressed, disabled, loading). The code has 290 raw pixel values in CSS modules. | `DESIGN.md`, all `*.module.css` | Rewrite `DESIGN.md` as a system: type scale, 4 px spacing scale, sizes, radius, elevation, a 12-step neutral ramp per theme, semantic roles, z-index layers, motion tokens, component specs and a glossary. Components use tokens only. A unit test fails on raw hex, `oklch()` or pixel values in CSS modules, and checks the contrast of the role pairs in both themes. |
+| 8 | Portfolio: the summary row repeats equity, withdrawable and P&L, and the account panel on the right repeats them again. The activity table has four loosely aligned columns, with slots and relative times mixed in one column, wide gaps, hashes as the only link, and no grouping by day. At 768 px the page scrolls 90 px sideways. | `pages/PortfolioPage`, `market/ActivityList`, `market/AccountPanel` | Redesign: one account overview (equity, withdrawable, P&L since deposit, wallet balances) with deposit and withdraw, then position, open orders and activity. Activity is grouped by day, each row has an icon-free type label, a one-line description, the signed amount in a right-aligned column, and the time. The transaction links to the explorer from its own column. Empty states say what will appear and what to do. |
+| 9 | There is no markets index. | `app/router` | A Markets page at `/` with a table on desktop and cards on mobile, with sort and search. It reads `GET /markets` (agreed with the lead during this work), which carries the indexer's 24-hour figures with known coverage. The 24 h change and the 24 h volume are shown only when indexed history covers the period. Otherwise the page shows "—" and the reason. |
+| 10 | A market has no visual identity. | everywhere the player is named | A deterministic avatar: a football-kit pattern (plain, stripes, hoops, halves, sash or quarters) in two tones derived from the club name, with the player's initials. The market id breaks ties. No club logos and no photos. |
+| 11 | Labels, colors, spacing, radii and feedback are chosen per screen. Examples: three button heights, two input styles, section titles at 20 px on Portfolio and 14 px on the market page, captions at 12 and 13 px, gaps of 6, 10, 14 and 18 px that are not on the 4 px scale. | all CSS modules | One system in `DESIGN.md` and `styles/tokens.css`, and components built only from it. |
+
+## Additional findings
+
+| # | Problem | Where | Fix |
+|---|---|---|---|
+| 12 | The chart draws a large gray circle for the opening marker, and the area fill is a flat gray block. The TradingView attribution logo overlaps the bottom of the plot. | `market/MarkChart`, `market/ChartPanel` | Small markers on the time axis with a label. A fading area fill in the accent color. Keep the attribution logo, placed clear of the plot (the license requires it). |
+| 13 | The ticket's amount input shows a large "0" placeholder that reads as a value. The selected Long segment is a green outline box that looks like a focus ring. | `market/Ticket`, `ui/AmountInput`, `ui/Segmented` | Placeholder "0.00" in tertiary text. Selected side: solid side color in the segment. |
+| 14 | Copy repeats itself. Example: "Test-network prototype. Test USDC has no value." in the status bar, the faucet text "Test funds have no value", the risk disclosure and the README text on one screen. Helper lines repeat labels ("Amount" / "Enter an amount"). | many | Rewrite all copy against the rules in `DESIGN.md` section 12. One test-network notice per screen. |
+| 15 | Units are named inconsistently: "units", "Size (units)" and "Units". "Value (USDC)", "Value at mark (USDC)" and "Total (USDC)". "P&L since deposit (derived)" and "P&L (USDC, derived)". | tables, account panel | One glossary term per concept and one column header pattern: name, then unit in the header only when the cells do not carry it. |
+| 16 | Every page title has a different size and position. Transfers has an h1 at 28 px, Portfolio hides its h1, the market page uses the player name. | pages | One page header pattern: title (24 px), one line of context, actions on the right. |
+| 17 | Disabled buttons use 45% opacity, so the label contrast is unknown. | `ui/Button` | Disabled uses fixed fill and text tokens. The reason stays next to the button. |
+| 18 | Transitions use one curve for everything (`cubic-bezier(0.2, 0.8, 0.2, 1)`) and the tab indicator animates `width`. There is no press feedback on buttons and no motion on toasts, dialogs or the mobile sheet. | `styles/tokens.css`, `ui/Tabs`, `ui/Button`, `tx/Toasts`, `ui/Dialog` | Motion tokens (`--ease-out`, `--ease-in-out`, `--ease-drawer`, durations 120 to 240 ms). Transform and opacity only. Press scale 0.97. Dialogs, sheets, menus and toasts enter and exit with transitions. Reduced motion keeps opacity only. |
+| 19 | The not-found page and the error page are bare text without navigation back. | `pages/NotFoundPage` | Page header pattern with a link to Markets. |
+
+## Measured layout shift before the redesign
+
+CLS per page and width, light theme (dark matches within 0.001). "Wallet" is the funded test wallet.
+
+| Page | 1440 | 1024 | 768 | 375 |
+|---|---|---|---|---|
+| Market (no wallet) | 0.000 | 0.000 | 0.000 | 0.118 |
+| Market (wallet) | 0.013 | 0.024 | 0.001 | 0.135 |
+| Portfolio (no wallet) | 0.000 | 0.001 | 0.001 | 0.000 |
+| Portfolio (wallet) | 0.094 | 0.132 | 0.354 | 0.518 |
+| Transfers | 0.000 | 0.000 | 0.000 | 0.000 |
+| Operator | 0.000 | 0.001 | 0.000 | 0.000 |
+| Not found | 0.000 | 0.000 | 0.001 | 0.000 |
+
+Horizontal overflow: with a wallet, the market page and the portfolio scroll 90 px sideways at 768 px, in both themes. No other page or width overflows.
+
+A CLS under 0.1 counts as good in Core Web Vitals. The phone portfolio at 0.52 is five times over that limit.
+
+## After the redesign
+
+Measured on the same deployment and wallet, at commit 0bbb3fb, with the same method. Each cell is the higher value of
+the light and dark theme.
+
+| Page | 1440 | 1024 | 768 | 375 |
+|---|---|---|---|---|
+| Markets (new) | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Market (no wallet) | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Market (wallet) | 0.0008 | 0.0015 | 0.0000 | 0.0002 |
+| Portfolio (no wallet) | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Portfolio (wallet) | 0.0000 | 0.0001 | 0.0000 | 0.0000 |
+| Transfers | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Operator | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Not found | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+
+No page scrolls sideways at any width. The remaining 0.0015 is the right-aligned account values changing width as
+their digits change. `web/e2e/layout.spec.ts` now fails above 0.02 on every page at 1440 and 375 px.
+
+Status of the findings:
+
+| # | Status |
+|---|---|
+| 1 to 11 | Fixed as described. |
+| 12 | Fixed, except that the TradingView attribution logo stays in the lower left of the plot. The license asks for it. It covers no data. |
+| 13 to 19 | Fixed as described. |

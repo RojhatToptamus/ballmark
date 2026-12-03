@@ -57,7 +57,7 @@ test("a proposal changes nothing until reviewed, and a review turns new position
     await review.getByRole("button", { name: "Approve" }).click();
     const confirm = page.getByRole("dialog", { name: "Approve this transfer?" });
     await expect(confirm).toContainText("Approval cannot be undone.");
-    await expect(confirm).toContainText(/Oracle updates\d+ steps of up to 3%/);
+    await expect(confirm).toContainText(/Oracle updates\d+ steps? of up to 3%/);
     const approve = confirm.getByRole("button", { name: "Approve and move the mark to €7.50m" });
     await expect(approve).toBeDisabled();
     await confirm.getByLabel(/I compared the official document/).check();

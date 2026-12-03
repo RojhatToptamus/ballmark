@@ -52,7 +52,9 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await buyer.getByRole("dialog", { name: "Open the market?" }).getByRole("button", { name: "Open the market" }).click();
   await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });
 
-  const after = (await (await request.get("/api/state")).json()) as MarketState;
+  // The guardian answers /state from a short cache, so the phase is read until it shows the opening.
+  let after = (await (await request.get("/api/state")).json()) as MarketState;
+  await expect.poll(async () => (after = (await (await request.get("/api/state")).json()) as MarketState).phase, { timeout: 10_000 }).toBe("OPEN");
   // The guardian caches the auction answer for 2 s.
   let opened = (await (await request.get("/api/auction")).json()) as AuctionState;
   await expect.poll(async () => (opened = (await (await request.get("/api/auction")).json()) as AuctionState).openingPrice, { timeout: 10_000 }).not.toBeNull();
