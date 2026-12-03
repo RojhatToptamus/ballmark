@@ -74,7 +74,7 @@ function useConnectionStatus(): Connection {
   if (config.isPending) return { tone: "idle", text: "Connecting" };
   if (!config.data) return { tone: "down", text: "Market service unavailable", detail: config.error?.message };
   if (rpcError) return { tone: "down", text: "Network unavailable", detail: rpcError.message };
-  if (state.isError) return state.data ? { tone: "warn", text: "Market data delayed", detail: state.error.message } : { tone: "down", text: "Market state unavailable", detail: state.error.message };
+  if (state.isError) return state.data ? { tone: "warn", text: "Market data delayed", detail: state.error.message } : { tone: "down", text: "Market data unavailable", detail: state.error.message };
   if (health.data && !health.data.ok) return { tone: "warn", text: "Market service degraded", detail: health.data.guardian.lastError ?? health.data.indexer.lastError ?? undefined };
   if (state.isPending) return { tone: "idle", text: "Connecting" };
   return { tone: "ok", text: "Live" };
