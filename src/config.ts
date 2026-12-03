@@ -55,6 +55,8 @@ export const GUARDIAN = {
   heartbeatSlots: 150n,          // otherwise re-send the mark every ~1 min (staleness limit is 9,000 slots)
   apiPort,
   apiHost: process.env.GUARDIAN_HOST || "127.0.0.1",
+  /** Indexer poll interval. A local validator keeps only minutes of history, so keep it short there. */
+  indexerPollMs: Number(envInt("INDEXER_POLL_MS", 2_000)),
 };
 
 /** Test-token faucet (POST /faucet). A test facility: it mints worthless test USDC from the admin key. */

@@ -83,8 +83,12 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |
 | `GET /book` | — | All live resting orders of the market, aggregated from the personal books (refreshed at most once per second) |
 | `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts (null when not created) and its test-USDC token account address |
+| `GET /accounts/:owner/activity` | — | The wallet's indexed history: account creation, faucet grants, deposits, withdrawals, orders, fills, liquidations, ADL reductions, forced closes |
 | `GET /portfolio/:address` | — | One portfolio: capital, locked margin, equity, margins, withdrawable, position |
-| `GET /events` | — | Guardian event log (opening, fixing steps, liquidations, deficit reset) |
+| `GET /history/mark?since&limit` | — | Confirmed oracle updates, oldest first, each with its kind (opening, follow, heartbeat, carry; unknown if the guardian did not send it) |
+| `GET /history/trades?limit&before` | — | Indexed fills, newest first |
+| `GET /events?limit&before` | — | Market events with a plain sentence each: opening, open-interest cap changes, fixing steps, liquidations, ADL, deficit reset, guardian warnings |
+| `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
 | `GET /fixings`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header) |
 | `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer, documentUrl}` or `documentBase64` |
@@ -93,6 +97,12 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
 | `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account (and SOL on localnet). One grant per wallet per cooldown; HTTP 429 with `retryAfterSeconds` otherwise |
+
+Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for the next page. The history comes
+from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new
+transactions and keeps what it derives in `data/store.<cluster>.<market>.sqlite`. A local validator keeps only a
+few minutes of transaction history, so history is complete only for periods in which the guardian ran. A gap is
+reported as a guardian warning in `GET /events`.
 
 The API sends `access-control-allow-origin: *`. It has no TLS and one shared admin token; keep it on 127.0.0.1
 unless a TLS proxy and access control sit in front of it.
@@ -126,17 +136,47 @@ covers any fall.
 
 ## Devnet
 
-The programs deploy and run on devnet with the same scripts. The public devnet RPC rate-limits parallel
-requests, so throttle the client:
+The programs deploy and run on devnet with the same scripts. The public devnet RPC endpoint rate-limits parallel
+requests, so the client spaces them. The settings below are for the public endpoint. A private RPC endpoint can
+use higher limits.
 
 ```bash
-export SOLANA_RPC_URL=https://api.devnet.solana.com RPC_MAX_RPS=3 DEPLOY_PARALLEL=1 GUARDIAN_TICK_MS=4000
-export ADMIN_KEYPAIR=/path/to/funded-keypair.json     # needs about 2 SOL for the first deployment
+export SOLANA_RPC_URL=https://api.devnet.solana.com RPC_MAX_RPS=3 DEPLOY_PARALLEL=1
+export GUARDIAN_TICK_MS=4000 INDEXER_POLL_MS=5000 E2E_POLL_MS=3000 E2E_TIMEOUT_MS=1800000
+export ADMIN_KEYPAIR=/path/to/funded-keypair.json     # about 2 SOL for a first program deployment
 pnpm bootstrap "Player name" 5000000
 ```
 
 An interrupted deployment resumes from `data/deploy-*.devnet.json`. `pnpm tsx scripts/close-buffers.ts`
 reclaims SOL from abandoned loader buffers.
+
+### How the code behaves on an unreliable endpoint
+
+- Every RPC request has a 30-second limit. Network errors, time-outs and HTTP 502, 503 and 504 are retried up to four
+  times with growing waits. web3.js retries HTTP 429 itself. `RPC_DEBUG=1` prints every answer that is not HTTP 200.
+- Transactions are confirmed by polling their signature status, not over a websocket. While a transaction is not
+  seen, the same signed bytes are sent again.
+- A transaction is signed again only after its blockhash expired without it, or when it was never sent. If its
+  outcome is unknown, the code reports `timeout` and the guardian decides again in its next step from chain state.
+- The guardian and the indexer retry a failed step in their next round. `GET /health` shows the last error of each.
+
+### Run plan
+
+Do not start this without the lead's go-ahead: it spends devnet SOL from the admin key.
+
+1. Use the admin key and the deployment record of the existing devnet deployment, or run `pnpm bootstrap` for a new
+   market on the deployed programs (`data/programs.devnet.json`). A new market costs about 0.03 SOL in rent and fees.
+2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. Set `FAUCET_SOL_LAMPORTS` (for
+   example `50000000`, 0.05 SOL) only if test wallets cannot get devnet SOL elsewhere; the admin key pays it.
+3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
+   the market's whole transaction history, in pages of 1,000 signatures.
+4. Make sure that `GET /health` answers `ok: true` and that `indexer.lagSlots` stays below a few hundred.
+5. Run `pnpm test:wallet` first, then `pnpm test:e2e`. Each test creates its own market and starts its own guardian
+   and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test needs
+   `FAUCET_SOL_LAMPORTS` of at least `30000000` (0.03 SOL), because its two wallets pay their own rent and fees; it
+   costs about 0.1 SOL. The full run costs about 0.4 SOL: its six users get 0.05 SOL each for rent.
+6. Keep the reports in `results/`. Record the cluster, the endpoint, the duration and every check that did not
+   match.
 
 ## Trust assumptions
 

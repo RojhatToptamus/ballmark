@@ -29,7 +29,7 @@
     "@solana/web3.js": "^1.95.4"
   },
   "devDependencies": {
-    "@types/node": "^20.17.10",
+    "@types/node": "^22.20.7",
     "buffer": "6.0.3",
     "tsx": "^4.21.0",
     "typescript": "^5.7.2"

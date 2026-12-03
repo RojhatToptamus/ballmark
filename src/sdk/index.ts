@@ -14,6 +14,7 @@ export { TxFailure, describeFailure, errorCodeName, failureFromError, type Failu
 export { parseCoreEvents, type CoreEvent } from "./events.ts";
 export { E6, mulDivCeil, priceBand, notional, marginFor, tradeFee, spreadAmount, liquidationMarks } from "./math.ts";
 export { createApiClient, ApiRequestError, type ApiClient, type PageQuery } from "./api-client.ts";
+export { rpcFetch, type RpcFetchOptions } from "./rpc.ts";
 export { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, associatedTokenAddress, createAssociatedTokenAccountIx, readTokenAccount } from "./token.ts";
 export { FLAG as ORDER_FLAG, MAX_ORDERS } from "../percolator/limit-matcher.ts";
 export { STATUS as MARKET_STATUS } from "../percolator/constants.ts";

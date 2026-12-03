@@ -12,6 +12,7 @@ import type { Deployment } from "../deployment.ts";
 import type { FaucetInfo, FaucetResult } from "../sdk/api-types.ts";
 import { associatedTokenAddress, createAssociatedTokenAccountIx } from "../sdk/token.ts";
 import { RequestError } from "./request-error.ts";
+import type { Store } from "./store.ts";
 
 export interface FaucetGrant { owner: string; mint: string; at: string; usdc: string; solLamports: string; signatures: string[] }
 const HOUR_MS = 3_600_000;
@@ -20,7 +21,8 @@ export class Faucet {
   private grants: FaucetGrant[];
   private pending = new Set<string>();
   private file: string;
-  constructor(private chain: Chain, private d: Deployment, private admin: Keypair, dataDir: string, private cfg = FAUCET) {
+  /** Grants are also recorded as account activity in the market's `store`. */
+  constructor(private chain: Chain, private d: Deployment, private admin: Keypair, dataDir: string, private store: Store, private cfg = FAUCET) {
     this.file = path.join(dataDir, `faucet.${CLUSTER}.json`);
     this.grants = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, "utf8")) : [];
   }
@@ -58,13 +60,15 @@ export class Faucet {
         createAssociatedTokenAccountIx(this.admin.publicKey, owner, this.d.mint),
         createMintToInstruction(this.d.mint, associatedTokenAddress(this.d.mint, owner), this.admin.publicKey, this.cfg.usdc),
       ];
-      const sol = this.cfg.solLamports, signatures: string[] = [];
+      const sol = this.cfg.solLamports, signatures: string[] = [], slot = Number(await this.chain.slot());
       if (sol > 0n && IS_LOCAL) signatures.push(await this.chain.airdrop(owner, sol));
       if (sol > 0n && !IS_LOCAL) ixs.push(SystemProgram.transfer({ fromPubkey: this.admin.publicKey, toPubkey: owner, lamports: sol }));
       signatures.push(await this.chain.send("faucet: test USDC", ixs, [this.admin]));
       const g: FaucetGrant = { owner: key, mint: this.d.mint.toBase58(), at: new Date().toISOString(), usdc: this.cfg.usdc.toString(), solLamports: sol.toString(), signatures };
       this.grants.push(g);
       fs.writeFileSync(this.file, JSON.stringify(this.grants, null, 1));
+      const signature = signatures[signatures.length - 1];
+      this.store.addActivity(key, { id: `faucet:${signature}`, type: "faucet", usdc: g.usdc, solLamports: g.solLamports, signature, slot, blockTime: null });
       return { signatures, usdc: g.usdc, solLamports: g.solLamports };
     } finally { this.pending.delete(key); }
   }
