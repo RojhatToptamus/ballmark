@@ -13,4 +13,6 @@ fi
 DATA="${BALLMARK_DATA:-$ROOT/data}"
 mkdir -p "$DATA"
 rm -f "$DATA/programs.localnet.json" "$DATA/deployment.localnet.json" "$DATA/guardian-state.localnet.json" "$DATA/transfer-claims.localnet.json"
-exec "$VALIDATOR" --reset --quiet --ledger "$DATA/ledger" --rpc-port 8899 --limit-ledger-size 10000
+# 1,000,000 shreds keep roughly 45 to 55 minutes of history under test load, so that an indexer a few minutes behind
+# loses nothing. 10,000 kept only about 30 seconds after each cleanup (measured 2026-12-03; see README).
+exec "$VALIDATOR" --reset --quiet --ledger "$DATA/ledger" --rpc-port 8899 --limit-ledger-size 1000000

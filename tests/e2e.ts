@@ -313,8 +313,9 @@ const [summary] = (await call("GET", "/markets")).body as MarketSummary[];
 const allTrades = ((await call("GET", "/history/trades?limit=500")).body as Page<Trade>).items;
 const volume = allTrades.reduce((s, t) => s + BigInt(t.qty) * BigInt(t.price), 0n) / 1_000_000n;
 check(summary?.address === d.market.toBase58() && summary.trades24h === allTrades.length && summary.volume24hUsdc === volume.toString()
-  && summary.opening?.price === "5000000" && summary.mark24hAgo === null && summary.indexedSince !== null && summary.indexedSince <= Math.floor(Date.parse(d.createdAt) / 1000),
-  `GET /markets: ${summary?.trades24h} trades and ${usd(BigInt(summary?.volume24hUsdc ?? "0"))} test USDC volume in 24 h, the sum of the indexed trades; opening at 5; no mark 24 h ago (the market is younger); history indexed from its creation`);
+  && summary.opening?.price === "5000000" && summary.mark24hAgo === null && summary.indexedSince !== null && summary.indexedSince <= Math.floor(Date.parse(d.createdAt) / 1000)
+  && summary.mark24h !== null && summary.mark24h[0]?.p === "5000000" && summary.mark24h.length >= 2 && summary.mark24h.length <= 48 && summary.mark24h.every((q, i, a) => i === 0 || q.t >= a[i - 1].t),
+  `GET /markets: ${summary?.trades24h} trades and ${usd(BigInt(summary?.volume24hUsdc ?? "0"))} test USDC volume in 24 h, the sum of the indexed trades; opening at 5; no mark 24 h ago (the market is younger); history indexed from its creation; mark series of ${summary?.mark24h?.length} points from the opening at 5 to ${usd(BigInt(summary?.mark24h?.at(-1)?.p ?? "0"))}`);
 
 g.stop(); api.close(); docServer.close();
 out(`\n## Transfer claim record\n\n\`\`\`json\n${JSON.stringify({ ...claim, document: { ...claim.document, file: path.relative(ROOT, claim.document.file) } }, null, 1)}\n\`\`\``);
