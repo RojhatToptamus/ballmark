@@ -13,11 +13,13 @@ export function NotDerived({ reason }: { reason: string }) {
   );
 }
 
-/** A signed USDC amount, colored by its sign. */
+/** A signed USDC amount, colored by its sign. An amount that rounds to 0.00 has no sign and no color. */
 export function Pnl({ value }: { value: bigint }) {
+  const text = usdc(value < 0n ? -value : value);
+  const zero = text === "0.00";
   return (
-    <span className={value > 0n ? t.long : value < 0n ? t.short : undefined}>
-      <Num>{value < 0n ? `${MINUS}${usdc(-value)}` : withSign(value, usdc(value))}</Num>
+    <span className={zero ? undefined : value > 0n ? t.long : value < 0n ? t.short : undefined}>
+      <Num>{zero ? text : value < 0n ? `${MINUS}${text}` : withSign(value, text)}</Num>
     </span>
   );
 }
