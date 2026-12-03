@@ -1,25 +1,38 @@
+// The app frame (DESIGN.md 10.1 to 10.3): navbar, page, footer. The navbar keeps the test network visible on every
+// page and every width; the network control explains the connection and turns into a warning only when data is
+// delayed or the service is down. Pages render only after the network is identified and the configuration is
+// checked against the chain.
+import { useWallet } from "@solana/wallet-adapter-react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
+import * as RadixDialog from "@radix-ui/react-dialog";
 import { DisclosureLink } from "../disclosure/RiskDisclosure";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import { Lockup } from "../identity/Logo";
 import { apiAddressProblem } from "../lib/api";
-import { integer } from "../lib/format";
-import { networkLabel } from "../lib/network";
-import { CONFIG_MISMATCH, useNetwork } from "../network/NetworkProvider";
-import { useHealth, useMarketState } from "../network/queries";
-import { ClusterBadge } from "../ui/Badge";
+import { usdc } from "../lib/format";
+import { useNetwork } from "../network/NetworkProvider";
+import { useTradingAccounts, useUserSnapshot } from "../network/queries";
+import { Button } from "../ui/Button";
+import { Close, MenuIcon } from "../ui/icons";
 import { Num } from "../ui/Num";
 import { RegionBoundary } from "../ui/RegionBoundary";
-import { Tip } from "../ui/Tip";
-import { Wordmark } from "../ui/Wordmark";
 import { WalletButton } from "../wallet/WalletButton";
 import { CreditsLink } from "./Credits";
-import { ThemeMenu } from "./ThemeMenu";
+import { NetworkControl } from "./NetworkControl";
+import { PageGate } from "./PageGate";
+import { ThemeToggle } from "./ThemeToggle";
 import s from "./AppShell.module.css";
 
-const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink);
+const NAV = [
+  { to: "/", label: "Markets", match: (p: string) => p === "/" || p.startsWith("/markets") },
+  { to: "/portfolio", label: "Portfolio", match: (p: string) => p.startsWith("/portfolio") },
+  { to: "/transfers", label: "Transfers", match: (p: string) => p.startsWith("/transfers") },
+];
 
 export function AppShell() {
-  const { network, config, rpcError, mismatch, chainCheck, chainCheckError } = useNetwork();
   const { pathname } = useLocation();
+  const phone = useMediaQuery("(width < 48rem)");
   return (
     <div className={s.shell}>
       <a href="#content" className={s.skip}>
@@ -27,147 +40,117 @@ export function AppShell() {
       </a>
       <header className={s.header}>
         <div className={s.headerInner}>
-          <Link to="/" className={s.brand} aria-label="Ballmark market">
-            <Wordmark />
+          <Link to="/" className={s.brand} aria-label="Ballmark, markets">
+            <Lockup />
           </Link>
-          <nav className={s.nav} aria-label="Main">
-            <NavLink to="/" end className={navClass}>
-              Market
-            </NavLink>
-            <NavLink to="/portfolio" className={navClass}>
-              Portfolio
-            </NavLink>
-            <NavLink to="/transfers" className={navClass}>
-              Transfers
-            </NavLink>
-          </nav>
-          <div className={s.badge}>{network?.kind === "test" && <ClusterBadge>{networkLabel[network.name]}</ClusterBadge>}</div>
+          {!phone && (
+            <nav className={s.nav} aria-label="Main">
+              {NAV.map((n) => (
+                <NavLink key={n.to} to={n.to} className={s.navLink} aria-current={n.match(pathname) ? "page" : undefined} data-active={n.match(pathname)}>
+                  {n.label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
           <div className={s.tools}>
-            <ThemeMenu />
-            <WalletButton />
+            {!phone && <AccountSummary />}
+            <NetworkControl />
+            {!phone && <ThemeToggle />}
+            <WalletButton compact={phone} />
+            {phone && <MobileMenu pathname={pathname} />}
           </div>
         </div>
       </header>
       <main id="content" className={s.main} tabIndex={-1}>
-        {network?.kind === "mainnet" ? (
-          <MainnetRefusal />
-        ) : apiAddressProblem || mismatch ? (
-          <div className={s.refusal}>
-            <h1>This deployment is refused</h1>
-            <p>{apiAddressProblem ?? mismatch}</p>
-          </div>
-        ) : chainCheck && !chainCheck.ok ? (
-          <div className={s.refusal}>
-            <h1>{CONFIG_MISMATCH}</h1>
-            <p>The market service names accounts that the chain does not confirm, so this app shows no market data and signs nothing. The check found:</p>
-            <ul className={s.problems}>
-              {chainCheck.problems.map((p) => (
-                <li key={p}>{p.charAt(0).toUpperCase() + p.slice(1)}.</li>
-              ))}
-            </ul>
-          </div>
-        ) : config.data && (network === null || (network.kind === "test" && chainCheck === null)) ? (
-          // The pages and signing wait until the RPC endpoint's genesis hash identifies the network and the
-          // configuration's accounts are checked against the chain. Without the configuration there is no endpoint and
-          // nothing can be signed; the pages show their own unavailable state.
-          <NetworkCheck failed={network === null ? rpcError !== null : chainCheckError !== null} step={network === null ? "network" : "deployment"} />
-        ) : (
+        <PageGate apiProblem={apiAddressProblem}>
           <RegionBoundary key={pathname} name="This page">
             <Outlet />
           </RegionBoundary>
-        )}
+        </PageGate>
       </main>
-      <StatusBar />
-    </div>
-  );
-}
-
-function NetworkCheck({ failed, step }: { failed: boolean; step: "network" | "deployment" }) {
-  if (step === "deployment")
-    return failed ? (
-      <div className={s.refusal}>
-        <h1>Deployment not checked</h1>
-        <p>
-          The RPC node did not answer the check of this deployment's accounts against the chain. Trading stays off
-          until the node answers. This page updates by itself.
-        </p>
-      </div>
-    ) : (
-      <div className={s.refusal} aria-busy="true">
-        <p>Checking this deployment against the chain.</p>
-      </div>
-    );
-  return failed ? (
-    <div className={s.refusal}>
-      <h1>Network not identified</h1>
-      <p>
-        The RPC node did not answer, so this app cannot confirm that it is connected to a test network. Trading stays
-        off until the node answers. This page updates by itself.
-      </p>
-    </div>
-  ) : (
-    <div className={s.refusal} aria-busy="true">
-      <p>Checking which network this is.</p>
-    </div>
-  );
-}
-
-function MainnetRefusal() {
-  return (
-    <div className={s.refusal}>
-      <h1>This app runs only on test networks</h1>
-      <p>
-        This deployment is configured for Solana mainnet. Ballmark is a test-network prototype with a
-        test token and unaudited programs, so the app does not connect to mainnet.
-      </p>
-    </div>
-  );
-}
-
-type Connection = { tone: "ok" | "warn" | "down" | "idle"; text: string; detail?: string };
-
-function useConnectionStatus(): Connection {
-  const { config, rpcError } = useNetwork();
-  const state = useMarketState();
-  const health = useHealth();
-  if (config.isPending) return { tone: "idle", text: "Connecting" };
-  if (!config.data) return { tone: "down", text: "Market service unavailable", detail: config.error?.message };
-  if (rpcError) return { tone: "down", text: "Network unavailable", detail: rpcError.message };
-  if (state.isError) return state.data ? { tone: "warn", text: "Market data delayed", detail: state.error.message } : { tone: "down", text: "Market data unavailable", detail: state.error.message };
-  if (health.data && !health.data.ok) return { tone: "warn", text: "Market service degraded", detail: health.data.guardian.lastError ?? health.data.indexer.lastError ?? undefined };
-  if (state.isPending) return { tone: "idle", text: "Connecting" };
-  return { tone: "ok", text: "Live" };
-}
-
-function StatusBar() {
-  const status = useConnectionStatus();
-  const slot = useMarketState().data?.slot;
-  const indicator = (
-    <span className={s.status} data-tone={status.tone} tabIndex={status.detail ? 0 : undefined}>
-      <span className={s.statusDot} aria-hidden="true" />
-      {status.text}
-    </span>
-  );
-  return (
-    <footer className={s.statusBar}>
-      <div className={s.statusInner}>
-        <div className={s.statusLeft}>
-          <span aria-live="polite">{status.detail ? <Tip content={status.detail}>{indicator}</Tip> : indicator}</span>
-          {slot !== undefined && (
-            <span className={s.slot}>
-              Slot <Num>{integer(slot)}</Num>
-            </span>
-          )}
+      <footer className={s.footer}>
+        <div className={s.footerInner}>
+          <p>Test network. Test USDC has no value.</p>
+          <FooterLinks />
         </div>
-        <div className={s.statusRight}>
-          <span>Test-network prototype. Test USDC has no value.</span>
-          <DisclosureLink />
-          <CreditsLink />
-          <Link to="/admin" className={s.operator}>
-            Operator
-          </Link>
-        </div>
-      </div>
-    </footer>
+      </footer>
+    </div>
+  );
+}
+
+function FooterLinks() {
+  return (
+    <ul className={s.footerLinks}>
+      <li>
+        <DisclosureLink />
+      </li>
+      <li>
+        <CreditsLink />
+      </li>
+      <li>
+        <Link to="/admin" className={s.quietLink}>
+          Operator
+        </Link>
+      </li>
+    </ul>
+  );
+}
+
+/** Equity of the connected wallet's trading account, from the chain snapshot. Hidden without a trading account. */
+function AccountSummary() {
+  const { publicKey } = useWallet();
+  const accounts = useTradingAccounts(publicKey).data;
+  const snap = useUserSnapshot(publicKey).data;
+  const wide = useMediaQuery("(width >= 64rem)");
+  if (!wide || !publicKey || !accounts?.portfolio) return null;
+  const pf = snap?.portfolio;
+  return (
+    <Link to="/portfolio" className={s.equity} aria-label={pf ? `Equity ${usdc(pf.equity)} USDC, open portfolio` : "Open portfolio"}>
+      <span className={s.equityLabel}>Equity</span>
+      <span className={s.equityValue}>{pf ? <Num>{usdc(pf.equity)}</Num> : <span className={s.equityPending}>—</span>} USDC</span>
+    </Link>
+  );
+}
+
+/** Phones: navigation, theme and the footer links in a drawer from the right. */
+function MobileMenu({ pathname }: { pathname: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  return (
+    <RadixDialog.Root open={open} onOpenChange={setOpen}>
+      <RadixDialog.Trigger asChild>
+        <Button variant="ghost" icon aria-label="Menu">
+          <MenuIcon />
+        </Button>
+      </RadixDialog.Trigger>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className={s.drawerScrim} />
+        <RadixDialog.Content className={s.drawer} aria-describedby={undefined}>
+          <div className={s.drawerHead}>
+            <RadixDialog.Title className={s.drawerTitle}>Menu</RadixDialog.Title>
+            <RadixDialog.Close asChild>
+              <Button variant="ghost" icon aria-label="Close menu">
+                <Close />
+              </Button>
+            </RadixDialog.Close>
+          </div>
+          <nav aria-label="Main" className={s.drawerNav}>
+            {NAV.map((n) => (
+              <NavLink key={n.to} to={n.to} className={s.drawerLink} aria-current={n.match(pathname) ? "page" : undefined} data-active={n.match(pathname)}>
+                {n.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className={s.drawerRow}>
+            <span>Theme</span>
+            <ThemeToggle />
+          </div>
+          <div className={s.drawerFoot}>
+            <p>Test network. Test USDC has no value.</p>
+            <FooterLinks />
+          </div>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
   );
 }

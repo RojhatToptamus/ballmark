@@ -10,10 +10,11 @@ import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useEvents } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Loading } from "../ui/states";
 import { Term } from "../ui/Tip";
 import { RAW_BASIS } from "./rawBasis";
 import { ListMore } from "./ListMore";
+import a from "./ActivityList.module.css";
 import t from "./table.module.css";
 
 const qty = (v: string) => units(BigInt(v), "floor");
@@ -91,20 +92,20 @@ export function EventsList() {
   const events = useEvents();
   const { network, config } = useNetwork();
   const now = useNow(5_000);
-  if (!events.data) return events.isError ? <Failure title="Market events unavailable">{describeFailure(events.error)}</Failure> : <Skeleton width="100%" height={40} />;
+  if (!events.data) return events.isError ? <Failure title="Market events unavailable">{describeFailure(events.error)}</Failure> : <Loading />;
   const items = events.data.pages.flatMap((p) => p.items);
   if (items.length === 0) return <Empty title="No market events yet">The opening, liquidations, auto-deleveraging and transfer fixings appear here.</Empty>;
   return (
     <>
       {events.isError && <Delayed>Not updated: {describeFailure(events.error)}</Delayed>}
       <div className={t.scroll}>
-        <table role="table" className={`${t.table} ${t.stack} ${t.events}`}>
+        <table role="table" className={`${t.table} ${t.stack}`}>
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader" scope="col">Time</th>
-              <th role="columnheader" scope="col">Event</th>
+              <th role="columnheader" scope="col" className={t.time}>Time</th>
+              <th role="columnheader" scope="col" className={a.colEvent}>Event</th>
               <th role="columnheader" scope="col">Details</th>
-              <th role="columnheader" scope="col" className={t.num}>Transaction</th>
+              <th role="columnheader" scope="col" className={`${t.num} ${a.colTx}`}>Transaction</th>
             </tr>
           </thead>
           <tbody role="rowgroup">
@@ -115,11 +116,11 @@ export function EventsList() {
                 <tr role="row" key={e.id}>
                   <td role="cell" data-label="Time">
                     <time dateTime={e.at} title={fullTime(at)}>
-                      <Num>{ago(at, now)}</Num>
+                      {ago(at, now)}
                     </time>
                   </td>
-                  <td role="cell" data-label="Event">{title(e)}</td>
-                  <td role="cell" data-label="Details" className={`${t.wrap} ${t.prose}`}>
+                  <td role="cell" data-label="Event" className={t.strong}>{title(e)}</td>
+                  <td role="cell" data-label="Details" className={t.muted}>
                     {sentence(e)}
                     {e.type === "fixing" && (
                       <>

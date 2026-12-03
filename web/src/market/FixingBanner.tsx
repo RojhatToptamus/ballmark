@@ -52,7 +52,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
           </div>
           {progress !== null && (
             <div className={s.track} role="progressbar" aria-label="Move of the mark to the fee" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(progress / 10_000n)}>
-              <div className={s.fill} style={{ width: `${Number(progress) / 10_000}%` }} />
+              <div className={s.fill} style={{ transform: `scaleX(${Number(progress) / 1_000_000})` }} />
             </div>
           )}
           {done !== null && total !== null && (

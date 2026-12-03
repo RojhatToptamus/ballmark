@@ -1,28 +1,25 @@
+/* Non-data states of a region (DESIGN.md 9). Skeletons are static blocks of the final size: one text line high
+   (1lh) and as wide as the value they stand for, so data replaces them without a shift. */
 .skeleton {
   display: inline-block;
-  vertical-align: middle;
-  border-radius: 4px;
-  background: var(--surface-2);
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.55;
-  }
+  height: calc(1lh * var(--lines, 1));
+  max-width: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--fill-subtle);
+  vertical-align: top;
 }
 
 .empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--sp-1);
-  padding: var(--sp-8) 0;
-  max-width: 52ch;
+  gap: var(--space-1);
+  padding: var(--space-6) 0;
+  max-width: var(--w-prose);
 }
 
 .compact {
-  padding: var(--sp-4) 0;
+  padding: var(--space-3) 0;
 }
 
 .fill {
@@ -30,59 +27,47 @@
   justify-content: center;
   height: 100%;
   max-width: none;
-  padding: var(--sp-6);
+  padding: var(--space-6);
   text-align: center;
-}
-
-.fill > p {
-  max-width: 40ch;
 }
 
 .emptyTitle {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .emptyBody {
   color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
-.failure .emptyTitle::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: var(--sp-2);
-  border-radius: 50%;
-  background: var(--short);
-  vertical-align: 2px;
+.fill .emptyBody {
+  max-width: var(--w-field);
 }
 
 .action {
-  margin-top: var(--sp-3);
+  margin-top: var(--space-3);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
+.failure .emptyTitle {
+  color: var(--negative);
 }
 
 .delayed {
   display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
-.delayed::before {
-  content: "";
+.delayed svg {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--caution);
-  transform: translateY(-1px);
+  margin-top: var(--space-0-5);
+  color: var(--warning);
 }

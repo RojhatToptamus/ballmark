@@ -1,4 +1,4 @@
-// A labelled numeric input with an inline suffix (a unit or a unit switch). Proportional figures while typing.
+// A labelled numeric input with an inline suffix (a unit or a unit switch). Tabular figures, so digits do not shift.
 import type { ReactNode, Ref } from "react";
 import s from "./AmountInput.module.css";
 
@@ -18,7 +18,7 @@ interface AmountInputProps {
   inputRef?: Ref<HTMLInputElement>;
 }
 
-export function AmountInput({ id, label, value, onChange, suffix, aside, size = "md", invalid = false, describedBy, placeholder = "0", inputRef }: AmountInputProps) {
+export function AmountInput({ id, label, value, onChange, suffix, aside, size = "md", invalid = false, describedBy, placeholder = "0.00", inputRef }: AmountInputProps) {
   return (
     <div className={s.field}>
       <div className={s.labelRow}>

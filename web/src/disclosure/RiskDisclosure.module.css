@@ -1,40 +1,54 @@
 .text {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
-  max-width: 68ch;
-  font-size: var(--fs-ui);
-  line-height: 22px;
+  gap: var(--space-5);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.text section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .text h3 {
-  margin-bottom: var(--sp-1);
-  font-size: var(--fs-ui);
-  line-height: 20px;
-}
-
-.text p,
-.text li {
   color: var(--text);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-semibold);
 }
 
 .text ul {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding-left: var(--sp-4);
+  gap: var(--space-1);
+  padding-left: var(--space-4);
   list-style: disc;
 }
 
 .actions {
   position: sticky;
-  bottom: calc(-1 * var(--sp-6));
+  bottom: calc(-1 * var(--space-6));
   display: flex;
   justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  margin: var(--sp-6) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6));
-  padding: var(--sp-4) var(--sp-6) var(--sp-6);
-  border-top: 1px solid var(--line);
+  gap: var(--space-2);
+  margin: var(--space-5) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--hairline) solid var(--line);
   background: var(--surface);
+}
+
+@media (width < 48rem) {
+  .actions {
+    margin-left: calc(-1 * var(--gutter));
+    margin-right: calc(-1 * var(--gutter));
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+    flex-direction: column-reverse;
+  }
+  .actions > * {
+    width: 100%;
+  }
 }

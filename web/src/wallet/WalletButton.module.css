@@ -1,21 +1,37 @@
+.wide {
+  width: var(--w-wallet);
+}
+
+.compact {
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  height: 40px;
-  padding: 0 var(--sp-3) 0 var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: var(--hairline) solid var(--line-control);
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
-  font-weight: 500;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: background-color var(--dur-press) var(--ease), border-color var(--dur-press) var(--ease);
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
 }
 
-@media (hover: hover) {
+.trigger:active {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
   .trigger:hover {
-    background: var(--surface-2);
+    background: var(--fill);
   }
 }
 
@@ -23,48 +39,69 @@
   border-color: var(--line-strong);
 }
 
-.icon {
-  border-radius: 4px;
+.trigger.compact {
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.trigger.compact .chevron {
+  display: none;
 }
 
 .address {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-@media (max-width: 767px) {
-  .icon {
-    display: none;
-  }
+.chevron {
+  color: var(--icon);
+}
+
+.menu {
+  width: var(--w-menu);
 }
 
 .full {
-  padding: 0 var(--sp-3) var(--sp-2);
+  padding: 0 var(--space-3) var(--space-2);
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-  word-break: break-all;
-  user-select: all;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  overflow-wrap: anywhere;
 }
 
 .warn {
-  max-width: 280px;
-  padding: 0 var(--sp-3) var(--sp-2);
-  color: var(--caution-strong);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  margin: 0 var(--space-3) var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--warning-tint);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.balances {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.balances > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.balances dt {
+  color: var(--text-2);
+}
+
+.balances dd {
+  text-align: right;
 }
 
 .actions {
   display: flex;
   justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-
-/* Touch: every target is at least 44 px (DESIGN.md). */
-@media (pointer: coarse) {
-  .trigger {
-    height: 44px;
-  }
+  gap: var(--space-2);
 }

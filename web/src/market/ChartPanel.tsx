@@ -1,4 +1,4 @@
-// Mark price over time from indexed oracle updates (GET /history/mark). Every point is a confirmed
+// The mark over time from indexed oracle updates (GET /history/mark). Every point is a confirmed
 // UpdateOracle; nothing is interpolated or seeded. Without history the chart says why it is empty. The opening and
 // each transfer fixing are marked on the oracle update that carried them, and linked to their claim.
 import type { MarkPoint, TransferClaimView } from "@ballmark/sdk/api-types";
@@ -10,7 +10,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
 import { claimLabel } from "../pages/claims";
 import { Segmented } from "../ui/Segmented";
-import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure } from "../ui/states";
 import { InfoTip } from "../ui/Tip";
 import { usePrecision } from "./precision";
 import s from "./ChartPanel.module.css";
@@ -57,19 +57,12 @@ export function ChartPanel() {
   const legend = markers.length > 0 && (
     <ul className={s.legend} aria-label="Events marked on the chart">
       {markers.map((m) => {
-        if (m.kind === "opening")
-          return (
-            <li key={m.id}>
-              <span className={s.legendDot} aria-hidden="true" />
-              {m.text}
-            </li>
-          );
+        if (m.kind === "opening") return <li key={m.id}>{m.text}</li>;
         const c = claimsById.get(m.id);
         return (
           <li key={m.id}>
-            <span className={s.legendMark} aria-hidden="true" />
             <Link to={`/transfers/${encodeURIComponent(m.id)}`}>{m.text}</Link>
-            {c && <span className={s.legendNote}>{claimLabel[c.status]}</span>}
+            {c && <span className={s.legendNote}> ({claimLabel[c.status].toLowerCase()})</span>}
           </li>
         );
       })}
@@ -80,9 +73,9 @@ export function ChartPanel() {
     <div className={s.root}>
       <div className={s.top}>
         <div className={s.heading}>
-          <h2 className={s.title}>Mark price</h2>
+          <h2 className={s.title}>Mark</h2>
           <InfoTip label="About the price history">
-            Every point is a confirmed oracle update, shown in your time zone.
+            Every point is a confirmed oracle update, in your time zone.
             {network?.kind === "test" && network.name === "localnet" && " On a local validator, history starts when the operator began indexing, and the validator keeps only recent transactions."}
           </InfoTip>
         </div>
@@ -97,7 +90,7 @@ export function ChartPanel() {
       </div>
       <div className={s.canvas}>
         {points.length > 0 ? (
-          <Suspense fallback={<Skeleton width="100%" height={240} className={s.skeleton} />}>
+          <Suspense fallback={<div className={s.skeleton} aria-hidden="true" />}>
             <MarkChart
               points={points}
               range={range}
@@ -112,7 +105,7 @@ export function ChartPanel() {
             {describeFailure(history.error)}
           </Failure>
         ) : history.isPending ? (
-          <Skeleton width="100%" height={240} className={s.skeleton} />
+          <div className={s.skeleton} aria-busy="true" />
         ) : (
           <Empty title="No price history yet" fill>
             {phase === "PRE_OPENING"
@@ -121,8 +114,10 @@ export function ChartPanel() {
           </Empty>
         )}
       </div>
-      {history.data && history.isError && <Delayed>Not updated: {describeFailure(history.error)}</Delayed>}
-      {history.data && !history.isError && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
+      <div className={s.status}>
+        {history.data && history.isError && <Delayed>Not updated: {describeFailure(history.error)}</Delayed>}
+        {history.data && !history.isError && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
+      </div>
     </div>
   );
 }

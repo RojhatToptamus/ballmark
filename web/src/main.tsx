@@ -1,5 +1,5 @@
 import "./polyfills";
-import "@fontsource-variable/schibsted-grotesk/wght.css";
+import "@fontsource-variable/inter/opsz.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import { StrictMode } from "react";

@@ -1,168 +1,175 @@
 .header {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--space-4);
+  padding: var(--space-6) 0 var(--space-5);
+}
+
+.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+  flex-wrap: wrap;
 }
 
 .identity {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.avatarSkeleton {
+  flex: none;
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
+  border-radius: var(--radius-full);
+  background: var(--fill-subtle);
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .name {
-  font-size: var(--fs-section);
-  line-height: 26px;
-  letter-spacing: -0.01em;
-  font-weight: 600;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  letter-spacing: var(--tracking-2xl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.meta {
+.facts {
   color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
-/* The price and the stats share one row on wide screens and wrap below each other on narrow ones. */
-.priceLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--sp-3) var(--sp-6);
-  margin-top: var(--sp-2);
-}
-
-/* The price, with its label and change on a small line below it. */
-.priceRow {
+/* ---- price block: right-aligned on wide screens */
+.price {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
 }
 
-.priceLine2 {
+.priceValue {
+  font-size: var(--text-4xl);
+  line-height: var(--leading-4xl);
+  letter-spacing: var(--tracking-4xl);
+  font-weight: var(--weight-semibold);
+}
+
+.priceLine {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  column-gap: var(--sp-3);
-  font-size: var(--fs-dense);
-  line-height: 20px;
-}
-
-.price {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: 0 calc(-1 * var(--sp-1));
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-sm);
-  font-size: var(--fs-price);
-  line-height: 44px;
-  letter-spacing: -0.02em;
-  font-weight: 600;
-}
-
-/* The change sits after the label, so the label does not move when it appears. */
-.change {
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-}
-
-.change[data-direction="up"] > span:first-child {
-  color: var(--long);
-}
-
-.change[data-direction="down"] > span:first-child {
-  color: var(--short);
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .priceLabel {
   color: var(--text-2);
 }
 
+.exact {
+  color: var(--text-2);
+}
+
+.change {
+  min-width: 8ch;
+  color: var(--text-2);
+  text-align: right;
+}
+
+.change[data-direction="up"] { color: var(--positive); }
+.change[data-direction="down"] { color: var(--negative); }
+
+/* ---- stats */
 .stats {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--sp-6);
-  row-gap: var(--sp-3);
-  margin: 0;
+  gap: var(--space-3) var(--space-8);
 }
 
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 .stat dt {
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
 }
 
 .stat dd {
-  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.loading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  margin-top: var(--sp-3);
+/* ---- one-line state notes */
+.note {
+  max-width: var(--w-prose);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
-.note {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  max-width: 80ch;
-  margin-top: var(--sp-4);
+.note[data-tone="caution"],
+.note[data-tone="negative"] {
+  max-width: none;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
   color: var(--text);
 }
 
-.note::before {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-3);
-  transform: translateY(-2px);
+.note[data-tone="negative"] {
+  background: var(--negative-tint);
 }
 
-.note[data-tone="caution"]::before {
-  background: var(--caution);
-}
-
-.note[data-tone="negative"]::before {
-  background: var(--short);
-}
-
-.delayed {
-  margin-top: var(--sp-2);
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-}
-
-@media (max-width: 767px) {
+@media (width < 48rem) {
+  .header {
+    padding: var(--space-4) 0;
+  }
+  .top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .price {
-    font-size: var(--fs-title);
-    line-height: 32px;
+    align-items: flex-start;
+  }
+  .priceValue {
+    font-size: var(--text-3xl);
+    line-height: var(--leading-3xl);
+    letter-spacing: var(--tracking-3xl);
+  }
+  .name {
+    font-size: var(--text-xl);
+    line-height: var(--leading-xl);
+    letter-spacing: var(--tracking-xl);
   }
   .stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--sp-3);
-    width: 100%;
-    font-size: var(--fs-dense);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
   }
-}
-
-.auction {
-  margin-top: var(--sp-2);
-  color: var(--text-2);
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  .change {
+    text-align: left;
+  }
 }

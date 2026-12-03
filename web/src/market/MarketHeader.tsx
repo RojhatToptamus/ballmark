@@ -1,16 +1,18 @@
-// Price and market state, top left: player, state badge, the mark as an implied transfer value, and the
-// numbers that explain it. Every value comes from GET /state, indexed history and the market's on-chain parameters.
+// The market header (DESIGN.md 10.5): the market's identity and state, the mark as a transfer fee, and the numbers
+// that explain it. Every value comes from GET /state, indexed history and the market's on-chain parameters.
 import { ORDER_FLAG } from "@ballmark/sdk";
 import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { useNow } from "../hooks/useNow";
+import { Avatar } from "../identity/Avatar";
 import { describeFailure } from "../lib/failure";
 import { ago, changePercentE6, DASH, eurMillions, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useBlockTime, useBook, useLiveMarketState, useMarkHistory } from "../network/queries";
-import { StateBadge } from "../ui/Badge";
 import { Eur, Num } from "../ui/Num";
-import { Failure, Skeleton } from "../ui/states";
+import { Delayed, Skeleton } from "../ui/states";
+import { Tag } from "../ui/Tag";
+import { Tick } from "../ui/Tick";
 import { Term } from "../ui/Tip";
 import { FixingBanner } from "./FixingBanner";
 import s from "./MarketHeader.module.css";
@@ -20,33 +22,26 @@ export function MarketHeader() {
   const { query: state, data: st, fromChain } = useLiveMarketState();
   const c = config.data;
   const status = c && st ? marketStatus(st, c.market.params) : null;
-  // The deployment marks a made-up player of a test market as fictional; the meta line says so.
-  const facts = c ? [c.market.player.club, c.market.player.position].filter(Boolean).join(", ") : "";
-  const meta = c?.market.player.fictional ? (facts ? `${facts}. Fictional player for the test network` : "Fictional player for the test network") : facts;
+  const player = c?.market.player;
+  const facts = player ? [player.club, player.position, player.fictional ? "Fictional player" : null].filter(Boolean).join(" · ") : null;
 
   return (
     <div className={s.header}>
-      <div className={s.identity}>
-        <h1 className={s.name}>{c ? c.market.player.name : <Skeleton width={200} height={24} />}</h1>
-        {meta && <span className={s.meta}>{meta}</span>}
-        {status && <StateBadge tone={status.tone}>{status.label}</StateBadge>}
+      <div className={s.top}>
+        <div className={s.identity}>
+          {c && player ? <Avatar club={player.club} player={player.name} marketId={c.market.id} size="lg" /> : <span className={s.avatarSkeleton} />}
+          <div className={s.names}>
+            <div className={s.nameRow}>
+              <h1 className={s.name}>{player ? player.name : <Skeleton width="14ch" />}</h1>
+              {status && (status.label === "Open" ? null : <Tag tone={status.tone === "caution" ? "warning" : status.tone === "negative" ? "negative" : "neutral"}>{status.label}</Tag>)}
+            </div>
+            <p className={s.facts}>{facts ?? <Skeleton width="28ch" />}</p>
+          </div>
+        </div>
+        <div className={s.price}>{st && c ? st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} /> : <HeadlineSkeleton failed={state.isError} />}</div>
       </div>
 
-      {st && c ? (
-        <div className={s.priceLine}>
-          {st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} />}
-          <Stats state={st} config={c} />
-        </div>
-      ) : state.isError ? (
-        <Failure title="Market state unavailable" compact>
-          {describeFailure(state.error)}
-        </Failure>
-      ) : (
-        <div className={s.loading} aria-busy="true">
-          <Skeleton width={180} height={40} />
-          <Skeleton width={420} height={36} />
-        </div>
-      )}
+      {st && c ? <Stats state={st} config={c} /> : state.isError ? null : <StatsSkeleton />}
 
       {st && c && st.phase.startsWith("FIXING_") ? (
         <FixingBanner state={st} maxMoveBps={c.market.params.maxMoveBps} />
@@ -59,13 +54,12 @@ export function MarketHeader() {
       )}
       {st?.phase === "PRE_OPENING" && <AuctionLine />}
       {st?.phase === "OPEN" && <OpeningNote mark={st.markPrice} />}
-      {st && state.isError && (
-        <p className={s.delayed} role="status">
+      {state.isError && (
+        <Delayed>
+          {!st && "Market state unavailable. "}
           {describeFailure(state.error)}{" "}
-          {fromChain
-            ? "The mark, the band, open interest and the oracle age are read from the chain. The market phase is from the last successful read."
-            : "The values shown are from the last successful read."}
-        </p>
+          {st && (fromChain ? "The mark, the band, open interest and the oracle age are read from the chain. The market phase is from the last successful read." : "The values shown are from the last successful read.")}
+        </Delayed>
       )}
     </div>
   );
@@ -95,27 +89,67 @@ function useMarkChange(mark: bigint): { ratio: bigint; label: string; reference:
   return reference > 0n ? { ratio: ((mark - reference) * 1_000_000n) / reference, label, reference } : null;
 }
 
+const MARK_DEFINITION = (mark: bigint) =>
+  `The price every position is valued at, as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`;
+
 function Headline({ mark }: { mark: bigint }) {
   const change = useMarkChange(mark);
   const direction = change ? (change.ratio > 0n ? "up" : change.ratio < 0n ? "down" : null) : null;
   return (
-    <div className={s.priceRow}>
-      <span className={s.price} title={`${price(mark)} (€m)`}>
-        <Num>{eurMillions(mark)}</Num>
-      </span>
-      <span className={s.priceLine2}>
+    <>
+      <p className={s.priceValue} title={`${price(mark)} (€m)`}>
+        <Tick value={mark}>
+          <Num>{eurMillions(mark)}</Num>
+        </Tick>
+      </p>
+      <p className={s.priceLine}>
         <span className={s.priceLabel}>
-          <Term definition={`The mark as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`}>
-            Implied transfer value
+          <Term definition={MARK_DEFINITION(mark)}>Mark</Term>
+        </span>
+        <span className={s.exact}>
+          <Num>{price(mark)}</Num>
+        </span>
+        <span className={s.change} data-direction={direction ?? undefined} title={change ? `Against ${price(change.reference)} (€m), from indexed oracle updates.` : undefined}>
+          {change ? (
+            <>
+              <Num>{changePercentE6(change.ratio)}</Num> {change.label}
+            </>
+          ) : (
+            " "
+          )}
+        </span>
+      </p>
+    </>
+  );
+}
+
+/** Before the opening the headline is the auction's indicative price; the market has no traded price yet. */
+function OpeningHeadline() {
+  const indicative = useAuction().data?.indicativePrice ?? null;
+  return (
+    <>
+      <p className={s.priceValue} title={indicative ? price(BigInt(indicative)) : undefined}>
+        <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>
+      </p>
+      <p className={s.priceLine}>
+        <span className={s.priceLabel}>
+          <Term definition="The price at which the opening auction matches the most size now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
+            Indicative opening price
           </Term>
         </span>
-        {change && (
-          <span className={s.change} data-direction={direction ?? undefined} title={`Against ${price(change.reference)} (€m), from the indexed oracle updates.`}>
-            <Num>{changePercentE6(change.ratio)}</Num> {change.label}
-          </span>
-        )}
-      </span>
-    </div>
+      </p>
+    </>
+  );
+}
+
+function HeadlineSkeleton({ failed }: { failed: boolean }) {
+  return (
+    <>
+      <p className={s.priceValue}>{failed ? DASH : <Skeleton width="5ch" />}</p>
+      <p className={s.priceLine}>
+        <Skeleton width="12ch" />
+      </p>
+    </>
   );
 }
 
@@ -132,25 +166,17 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
         <>
           <div className={s.stat}>
             <dt>
-              <Term definition="The price every position is valued at. 1.000000 is €1 million of transfer fee.">Mark</Term>
+              <Term definition={`Trades execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
             </dt>
             <dd>
-              <Num>{price(BigInt(st.markPrice))}</Num>
-            </dd>
-          </div>
-          <div className={s.stat}>
-            <dt>
-              <Term definition={`Trades in this app execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
-            </dt>
-            <dd>
-              <Eur value={BigInt(st.band.low)} />–<Eur value={BigInt(st.band.high)} />
+              <Eur value={BigInt(st.band.low)} /> – <Eur value={BigInt(st.band.high)} />
             </dd>
           </div>
         </>
       )}
       <div className={s.stat}>
         <dt>
-          <Term definition="Total size of open long positions, which equals the open short size.">Open interest</Term>
+          <Term definition="Total size of open long positions. It equals the total size of open shorts.">Open interest</Term>
         </dt>
         <dd>
           <Num>{units(oi)}</Num> units
@@ -158,7 +184,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
       </div>
       <div className={s.stat}>
         <dt>
-          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The guardian, the operator's service that runs the oracle, turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
+          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The operator's service turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
             Cap
           </Term>
         </dt>
@@ -175,7 +201,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
       {traded && (
         <div className={s.stat}>
           <dt>
-            <Term definition="How far recent opening trades executed from the mark, on average. The guardian moves the mark toward it gradually.">Premium</Term>
+            <Term definition="How far recent opening trades executed from the mark, on average. The oracle moves the mark toward it gradually.">Premium</Term>
           </dt>
           <dd>
             <Num>{withSign(premium, percentE6(premium))}</Num>
@@ -183,13 +209,26 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
         </div>
       )}
       <div className={s.stat}>
-        <dt>
-          <Term definition={`Slot ${integer(st.lastOracleSlot)}. New positions and liquidations pause after ${integer(p.maxStalenessSlots)} slots without an update.`}>Oracle update</Term>
-        </dt>
-        <dd>
+        <dt>Last update</dt>
+        <dd title={`Oracle update at slot ${integer(st.lastOracleSlot)}. New positions and liquidations pause after ${integer(p.maxStalenessSlots)} slots without an update.`}>
           <OracleAge slot={st.lastOracleSlot} ageSlots={st.oracleAgeSlots} />
         </dd>
       </div>
+    </dl>
+  );
+}
+
+function StatsSkeleton() {
+  return (
+    <dl className={s.stats} aria-hidden="true">
+      {["Trade band", "Open interest", "Cap", "Premium", "Last update"].map((l) => (
+        <div key={l} className={s.stat}>
+          <dt>{l}</dt>
+          <dd>
+            <Skeleton width="9ch" />
+          </dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -205,27 +244,8 @@ function OracleAge({ slot, ageSlots }: { slot: number; ageSlots: number }) {
     );
   return (
     <time dateTime={new Date(time * 1000).toISOString()} title={fullTime(time * 1000)}>
-      <Num>{ago(time * 1000, now)}</Num>
+      {ago(time * 1000, now)}
     </time>
-  );
-}
-
-/** Before the opening the headline is the auction's indicative price; the market has no traded price yet. */
-function OpeningHeadline() {
-  const indicative = useAuction().data?.indicativePrice ?? null;
-  return (
-    <div className={s.priceRow}>
-      <span className={s.price} title={indicative ? price(BigInt(indicative)) : undefined}>
-        <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>
-      </span>
-      <span className={s.priceLine2}>
-        <span className={s.priceLabel}>
-          <Term definition="The price at which the opening auction matches the most quantity now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
-            Indicative opening price
-          </Term>
-        </span>
-      </span>
-    </div>
   );
 }
 
@@ -234,7 +254,7 @@ function AuctionLine() {
   const auction = useAuction().data;
   if (!auction?.preOpening) return null;
   return (
-    <p className={s.auction}>
+    <p className={s.note}>
       {auction.indicativePrice ? (
         <>
           At the indicative opening price, <Num>{units(BigInt(auction.matchedQty), "floor")}</Num> units of resting orders match.
@@ -260,7 +280,7 @@ function OpeningNote({ mark }: { mark: string }) {
     .reduce((sum, o) => sum + BigInt(o.qty), 0n);
   if (qty === 0n) return null;
   return (
-    <p className={s.auction}>
+    <p className={s.note}>
       The market opened at <Eur value={m} />. Auction orders do not fill by themselves: resting orders for{" "}
       <Num>{units(qty, "floor")}</Num> units fill at this price now, and a market order takes them.
     </p>

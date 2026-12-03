@@ -1,5 +1,5 @@
 import type { ClaimStatus } from "@ballmark/sdk/api-types";
-import s from "./claims.module.css";
+import { Tag, type TagTone } from "../ui/Tag";
 
 export const claimLabel: Record<ClaimStatus, string> = {
   PROPOSED: "Proposed",
@@ -10,20 +10,16 @@ export const claimLabel: Record<ClaimStatus, string> = {
   REJECTED: "Rejected",
 };
 
-const tone: Record<ClaimStatus, "neutral" | "caution" | "positive" | "muted"> = {
+const tone: Record<ClaimStatus, TagTone> = {
   PROPOSED: "neutral",
-  UNDER_REVIEW: "caution",
-  APPROVED: "caution",
-  CARRYING: "caution",
-  DONE: "positive",
-  REJECTED: "muted",
+  UNDER_REVIEW: "warning",
+  APPROVED: "warning",
+  CARRYING: "warning",
+  DONE: "accent",
+  REJECTED: "neutral",
 };
 
-/** A claim's status as text with a marker; badges are reserved for the market state and the cluster. */
+/** A proposal's status as a tag: a word, colored only while it affects the market. */
 export function ClaimStatusText({ status }: { status: ClaimStatus }) {
-  return (
-    <span className={s.status} data-tone={tone[status]}>
-      {claimLabel[status]}
-    </span>
-  );
+  return <Tag tone={tone[status]}>{claimLabel[status]}</Tag>;
 }

@@ -1,11 +1,11 @@
-// Tooltips for definitions: 13 px on the inverse surface, 150 ms delay. The trigger must be focusable.
+// Tooltips for definitions (DESIGN.md 9): ink surface, 300 ms delay, neighbors open at once. The trigger must be focusable.
 import * as T from "@radix-ui/react-tooltip";
 import type { ReactNode } from "react";
 import { Info } from "./icons";
 import s from "./Tip.module.css";
 
 export const TipProvider = ({ children }: { children: ReactNode }) => (
-  <T.Provider delayDuration={150} skipDelayDuration={300}>
+  <T.Provider delayDuration={300} skipDelayDuration={400}>
     {children}
   </T.Provider>
 );
@@ -46,7 +46,7 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
   return (
     <Tip content={children}>
       <button type="button" className={s.info} aria-label={label}>
-        <Info size={14} />
+        <Info />
       </button>
     </Tip>
   );

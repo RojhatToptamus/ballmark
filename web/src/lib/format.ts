@@ -80,8 +80,16 @@ export const integer = (n: number) => group(String(Math.trunc(n)));
 
 export const shortAddress = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
 
-/** A wait in seconds as "45 s", "52 min" or "1 h 5 min". */
-export function duration(seconds: number): string {
+/** A wait in seconds as "45 s", "52 min" or "1 h 5 min", rounded up. With "floor" (elapsed time that must not be
+ *  overstated, such as history coverage) it rounds down instead. */
+export function duration(seconds: number, rounding: "ceil" | "floor" = "ceil"): string {
+  if (rounding === "floor") {
+    const t = Math.max(0, Math.floor(seconds));
+    if (t < 60) return `${t} s`;
+    if (t < 3600) return `${Math.floor(t / 60)} min`;
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  }
   const s = Math.max(0, Math.ceil(seconds));
   if (s < 60) return `${s} s`;
   if (s < 3600) return `${Math.ceil(s / 60)} min`;

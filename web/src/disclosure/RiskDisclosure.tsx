@@ -49,14 +49,14 @@ export function DisclosureProvider({ children }: { children: ReactNode }) {
   return (
     <DisclosureContext.Provider value={value}>
       {children}
-      <Dialog open={open} onOpenChange={setOpen} title="Risks of this market" description="Ballmark is a prototype on a Solana test network. Read this before you trade." width="wide">
+      <Dialog open={open} onOpenChange={setOpen} title="Risks of this market" description="Ballmark is a prototype on a Solana test network with test USDC. Read this before you trade." width="wide">
         <RiskText />
       </Dialog>
       <Dialog
         open={pending !== null}
         onOpenChange={(o) => !o && finish(false)}
         title="Before your first trade"
-        description="Ballmark is a prototype on a Solana test network. Please read the risks once before you trade."
+        description="Ballmark is a prototype on a Solana test network with test USDC. Read the risks once before you trade."
         width="wide"
       >
         <RiskText />
@@ -169,6 +169,7 @@ function RiskText() {
           <li>The deficit reset is only partly tested.</li>
           <li>The operator&rsquo;s service keeps its state in files and its oracle key in plain text, and its API has no TLS.</li>
           <li>One deployment holds one market.</li>
+          <li>Two browser tabs of one wallet can overwrite each other&rsquo;s limit order: the order program reuses an occupied slot.</li>
           <li>The legal classification of this product has not been examined.</li>
         </ul>
       </section>

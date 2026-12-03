@@ -1,32 +1,22 @@
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
-import s from "./pages.module.css";
+import { Button } from "../ui/Button";
+import { PageMessage } from "../ui/PageMessage";
 
 export function NotFoundPage() {
   return (
-    <div className={s.page}>
-      <header className={s.head}>
-        <h1 className={s.title}>Page not found</h1>
-        <p className={s.lead}>
-          There is nothing at this address. <Link to="/">Go to the market</Link>
-        </p>
-      </header>
-    </div>
+    <PageMessage title="Page not found" action={<Link to="/">Go to markets</Link>}>
+      There is nothing at this address.
+    </PageMessage>
   );
 }
 
-/** Shown when a page fails to render. */
+/** Shown when a page fails to render. RouteErrorPage replaces the whole app frame, so it offers a reload. */
 export function RouteErrorPage() {
   const error = useRouteError();
   const message = isRouteErrorResponse(error) ? `${error.status} ${error.statusText}` : error instanceof Error ? error.message : String(error);
   return (
-    <div className={s.page}>
-      <header className={s.head}>
-        <h1 className={s.title}>This page could not be shown</h1>
-        <p className={s.lead}>{message}</p>
-        <p className={s.lead}>
-          <a href="/">Reload the market</a>
-        </p>
-      </header>
-    </div>
+    <PageMessage title="This page could not be shown" action={<Button variant="primary" onClick={() => window.location.assign("/")}>Reload Ballmark</Button>}>
+      {message}
+    </PageMessage>
   );
 }

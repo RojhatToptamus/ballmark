@@ -1,118 +1,314 @@
-/* Design tokens (DESIGN.md). Colors are OKLCH inside the sRGB gamut. Lightness values differ from the first
-   draft where WCAG 2.2 AA required it: --text-3, --long, --long-solid, --short-solid and --line-strong. */
+/* Design tokens. DESIGN.md sections 3 to 7 define every value here, and components use only the role tokens below
+   (never the ramp steps, never literals). tokens.test.ts checks the contrast of the role pairs in both themes and
+   rejects literal colors and pixel values in CSS modules. */
 
 :root {
   color-scheme: light;
 
-  --bg: oklch(0.985 0.004 155);
-  --surface: oklch(0.997 0.002 155);
-  --surface-2: oklch(0.958 0.007 155);
-  --line: oklch(0.905 0.008 155);
-  /* 3:1 against --bg, --surface and --surface-2: the edge of inputs and selected segments. */
-  --line-strong: oklch(0.635 0.010 155);
-  --text: oklch(0.215 0.020 160);
-  --text-2: oklch(0.455 0.016 160);
-  --text-3: oklch(0.535 0.012 160);
-  --brand: oklch(0.470 0.110 156);
-  --brand-strong: oklch(0.300 0.060 160);
-  --on-brand-strong: oklch(0.975 0.010 150);
-  --brand-tint: oklch(0.950 0.035 152);
-  --long: oklch(0.520 0.137 152);
-  --long-solid: oklch(0.540 0.142 152);
-  --long-tint: oklch(0.950 0.040 152);
-  --short: oklch(0.550 0.190 27);
-  --short-solid: oklch(0.575 0.190 27);
-  --short-tint: oklch(0.955 0.022 25);
-  /* Text on --long-solid and --short-solid. */
-  --on-solid: oklch(0.985 0.004 155);
-  --caution: oklch(0.640 0.139 70);
-  /* Caution as text or a thin fill on light surfaces: 5:1 on --bg. */
-  --caution-strong: oklch(0.540 0.120 65);
-  --caution-tint: oklch(0.965 0.037 85);
+  /* ---- neutral ramp, light (DESIGN.md 3.1). Private: components use the roles. */
+  --gray-0: oklch(1 0 0);
+  --gray-1: oklch(0.985 0.002 255);
+  --gray-2: oklch(0.970 0.003 255);
+  --gray-3: oklch(0.955 0.004 255);
+  --gray-4: oklch(0.935 0.005 255);
+  --gray-5: oklch(0.915 0.006 255);
+  --gray-6: oklch(0.915 0.005 255);
+  --gray-7: oklch(0.870 0.007 255);
+  --gray-8: oklch(0.650 0.010 255);
+  --gray-9: oklch(0.600 0.012 255);
+  --gray-10: oklch(0.520 0.013 255);
+  --gray-11: oklch(0.440 0.014 255);
+  --gray-12: oklch(0.200 0.012 255);
 
-  /* Floating layers only (popovers, dialogs, sheets); dark mode uses lighter surfaces instead. */
-  --shadow-float: 0 12px 32px oklch(0.215 0.020 160 / 0.12), 0 1px 3px oklch(0.215 0.020 160 / 0.08);
-  --scrim: oklch(0.215 0.020 160 / 0.36);
-  /* Fill of a selected segment: raised above the --surface-2 track. */
-  --control-selected: var(--surface);
+  /* ---- neutral roles (3.2) */
+  --bg: var(--gray-1);
+  --surface: var(--gray-0);
+  --fill-subtle: var(--gray-2);
+  --fill: var(--gray-3);
+  --fill-hover: var(--gray-4);
+  --fill-active: var(--gray-5);
+  --line: var(--gray-6);
+  --line-control: var(--gray-7);
+  --line-strong: var(--gray-8);
+  --icon: var(--gray-9);
+  --text-3: var(--gray-10);
+  --text-2: var(--gray-11);
+  --text: var(--gray-12);
+  --ink: var(--gray-12);
+  --ink-hover: oklch(0.300 0.012 255);
+  --on-ink: var(--gray-0);
 
-  /* Tabular figures are set per component on numbers (prices, tables, stats, inputs), never on running text:
-     the font's tabular feature also widens periods, commas and colons. */
-  --font: "Schibsted Grotesk Variable", "Schibsted Grotesk Fallback", system-ui, sans-serif;
-  --fs-caption: 0.75rem;   /* 12 / 16 */
-  --fs-dense: 0.8125rem;   /* 13 / 20 */
-  --fs-ui: 0.875rem;       /* 14 / 20 */
-  --fs-body: 1rem;         /* 16 / 24 */
-  --fs-section: 1.25rem;   /* 20 / 26 */
-  --fs-title: 1.75rem;     /* 28 / 32 */
-  --fs-price: 2.5rem;      /* 40 / 44 */
+  /* ---- semantic roles (3.3) */
+  --accent: oklch(0.530 0.180 262);
+  --accent-hover: oklch(0.480 0.180 262);
+  --accent-tint: oklch(0.960 0.018 262);
+  --positive: oklch(0.520 0.130 152);
+  --positive-solid: oklch(0.520 0.130 152);
+  --positive-solid-hover: oklch(0.480 0.125 152);
+  --positive-tint: oklch(0.955 0.035 152);
+  --negative: oklch(0.550 0.195 25);
+  --negative-solid: oklch(0.550 0.195 25);
+  --negative-solid-hover: oklch(0.500 0.190 25);
+  --negative-tint: oklch(0.960 0.018 25);
+  --warning: oklch(0.550 0.115 65);
+  --warning-tint: oklch(0.965 0.034 85);
+  --warning-line: oklch(0.860 0.080 85);
+  --on-solid: oklch(1 0 0);
 
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-8: 32px;
-  --sp-12: 48px;
-  --sp-16: 64px;
+  /* ---- kit colors for market avatars (3.4), the same in both themes */
+  --kit-1: oklch(0.360 0.100 262);
+  --kit-2: oklch(0.470 0.160 262);
+  --kit-3: oklch(0.400 0.120 345);
+  --kit-4: oklch(0.420 0.130 300);
+  --kit-5: oklch(0.440 0.070 215);
+  --kit-6: oklch(0.300 0.012 255);
+  --kit-7: oklch(0.480 0.110 55);
+  --kit-8: oklch(0.430 0.060 85);
+  --kit-9: oklch(0.400 0.090 240);
+  --kit-1-alt: oklch(0.450 0.080 262);
+  --kit-2-alt: oklch(0.560 0.140 262);
+  --kit-3-alt: oklch(0.490 0.100 345);
+  --kit-4-alt: oklch(0.510 0.110 300);
+  --kit-5-alt: oklch(0.530 0.050 215);
+  --kit-6-alt: oklch(0.390 0.000 255);
+  --kit-7-alt: oklch(0.570 0.090 55);
+  --kit-8-alt: oklch(0.520 0.040 85);
+  --kit-9-alt: oklch(0.490 0.070 240);
+  --avatar-ring: oklch(0.200 0.012 255 / 0.12);
+  --on-kit: oklch(1 0 0);
 
-  --r-sm: 6px;   /* small controls, chips */
-  --r-md: 8px;   /* buttons, inputs */
-  --r-lg: 12px;  /* ticket, popovers */
-  --r-xl: 16px;  /* dialogs, sheets */
+  /* ---- chart (read at run time by the chart and passed to Lightweight Charts) */
+  --chart-line: var(--accent);
+  --chart-area-top: oklch(0.530 0.180 262 / 0.14);
+  --chart-area-bottom: oklch(0.530 0.180 262 / 0);
+  --chart-grid: var(--gray-6);
+  --chart-text: var(--gray-10);
+  --chart-crosshair: var(--gray-8);
+  --chart-label-bg: var(--gray-12);
+  --chart-label-text: var(--gray-0);
 
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-press: 120ms;
-  --dur-pop: 180ms;
-  --dur-layer: 240ms;
+  /* ---- depth (6.2) */
+  --shadow-overlay: 0 1px 2px oklch(0.200 0.012 255 / 0.06), 0 8px 24px oklch(0.200 0.012 255 / 0.10);
+  --shadow-modal: 0 2px 4px oklch(0.200 0.012 255 / 0.06), 0 16px 48px oklch(0.200 0.012 255 / 0.16);
+  --shadow-selected: 0 1px 2px oklch(0.200 0.012 255 / 0.10), 0 0 0 1px oklch(0.200 0.012 255 / 0.04);
+  --line-overlay: transparent;
+  --scrim: oklch(0.200 0.012 255 / 0.32);
 
+  /* ---- type (4) */
+  --font: "Inter Variable", "Inter Fallback", system-ui, sans-serif;
+  --text-logo: 1.125rem;
+  --text-xs: 0.75rem;
+  --leading-xs: 1rem;
+  --text-sm: 0.8125rem;
+  --leading-sm: 1.125rem;
+  --text-md: 0.875rem;
+  --leading-md: 1.25rem;
+  --text-lg: 1rem;
+  --leading-lg: 1.5rem;
+  --text-xl: 1.25rem;
+  --leading-xl: 1.75rem;
+  --text-2xl: 1.5rem;
+  --leading-2xl: 2rem;
+  --text-3xl: 2rem;
+  --leading-3xl: 2.5rem;
+  --text-4xl: 2.5rem;
+  --leading-4xl: 3rem;
+  --tracking-xl: -0.01em;
+  --tracking-2xl: -0.015em;
+  --tracking-3xl: -0.02em;
+  --tracking-4xl: -0.022em;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* ---- space (5.1) */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --hairline: 1px;
+  --underline-offset: 0.2em;
+  --rule: 2px;
+
+  /* ---- sizes (5.2) */
+  --control-xs: 24px;
+  --control-sm: 28px;
+  --control-md: 36px;
+  --control-lg: 44px;
+  --control-xl: 56px;
+  --row-dense: 28px;
+  --row-head: 32px;
+  --row: 44px;
+  --row-tall: 56px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --touch-min: 44px;
   --header-h: 56px;
-  --status-h: 32px;
-  --content-max: 1440px;
+  --avatar-xs: 20px;
+  --avatar-sm: 24px;
+  --avatar-md: 32px;
+  --avatar-lg: 40px;
+  --avatar-xl: 48px;
+  --logo-mark: 24px;
+  --page-max: 1440px;
+  --page-max-narrow: 1120px;
   --gutter: 24px;
+  --w-book: 296px;
+  --w-book-narrow: 256px;
+  --w-ticket: 344px;
+  --w-ticket-narrow: 320px;
+  --w-toast: 360px;
+  --w-dialog-sm: 440px;
+  --w-dialog-md: 560px;
+  --w-menu: 280px;
+  --w-tooltip: 280px;
+  --w-drawer: 320px;
+  --w-prose: 640px;
+  --w-field: 360px;
+  --w-fact: 256px;
+  --w-search: 280px;
+  --w-equity: 120px;
+  --w-wallet: 148px;
+  --w-address: 120px;
+  --col-price: 112px;
+  --col-change: 112px;
+  --col-amount: 152px;
+  --col-amount-wide: 168px;
+  --col-state: 160px;
+  --col-time: 96px;
+  --col-side: 88px;
+  --col-action: 96px;
+  --col-event: 152px;
+  --col-date: 160px;
+  --col-status: 144px;
+  --col-timeline: 200px;
+  --col-tx: 136px;
+  --h-chart: 360px;
+  --h-document: 640px;
+  --h-document-mobile: 480px;
+  --h-document-text: 240px;
+  --w-document: 820px;
+  --h-chart-mobile: 240px;
+  --h-book-side: 196px;
+  --h-sheet-max: 90dvh;
+  --grabber-w: 36px;
+  --grabber-h: 4px;
 
+  /* ---- shape (6.1) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* ---- layers (6.3) */
+  --z-base: 0;
+  --z-raised: 1;
   --z-sticky: 10;
   --z-header: 20;
-  --z-overlay: 40;
-  --z-dialog: 50;
+  --z-scrim: 30;
+  --z-dialog: 40;
+  --z-popover: 50;
   --z-toast: 60;
-  --z-tooltip: 70;
+  --z-skip: 70;
+
+  /* ---- motion (7) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease: ease;
+  --dur-1: 120ms;
+  --dur-2: 160ms;
+  --dur-3: 200ms;
+  --dur-4: 240ms;
+  --dur-flash: 800ms;
+  --press-scale: 0.97;
+  --enter-scale: 0.97;
+  --enter-shift: 8px;
+  --exit-shift: 4px;
+  --dim: 0.6;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: oklch(0.165 0.006 160);
-  --surface: oklch(0.198 0.013 160);
-  --surface-2: oklch(0.238 0.014 160);
-  --line: oklch(0.285 0.014 160);
-  --line-strong: oklch(0.520 0.016 160);
-  --text: oklch(0.950 0.008 155);
-  --text-2: oklch(0.740 0.012 155);
-  --text-3: oklch(0.620 0.012 155);
-  --brand: oklch(0.800 0.130 152);
-  --brand-strong: oklch(0.780 0.110 152);
-  --on-brand-strong: oklch(0.200 0.030 160);
-  --brand-tint: oklch(0.280 0.040 155);
-  --long: oklch(0.760 0.150 152);
-  --long-solid: oklch(0.700 0.150 152);
-  --long-tint: oklch(0.270 0.050 152);
-  --short: oklch(0.720 0.160 25);
-  --short-solid: oklch(0.650 0.180 27);
-  --short-tint: oklch(0.280 0.050 25);
-  --on-solid: oklch(0.165 0.006 160);
-  --caution: oklch(0.800 0.130 80);
-  --caution-strong: oklch(0.800 0.130 80);
-  --caution-tint: oklch(0.280 0.045 75);
+  --gray-0: oklch(0.195 0.006 255);
+  --gray-1: oklch(0.165 0.005 255);
+  --gray-2: oklch(0.205 0.006 255);
+  --gray-3: oklch(0.230 0.007 255);
+  --gray-4: oklch(0.255 0.008 255);
+  --gray-5: oklch(0.280 0.009 255);
+  --gray-6: oklch(0.270 0.007 255);
+  --gray-7: oklch(0.320 0.008 255);
+  --gray-8: oklch(0.500 0.010 255);
+  --gray-9: oklch(0.580 0.011 255);
+  --gray-10: oklch(0.650 0.011 255);
+  --gray-11: oklch(0.770 0.009 255);
+  --gray-12: oklch(0.960 0.004 255);
 
-  --shadow-float: none;
-  --scrim: oklch(0.100 0.010 160 / 0.60);
-  --control-selected: oklch(0.300 0.015 160);
+  --ink-hover: oklch(0.880 0.006 255);
+  --on-ink: oklch(0.165 0.005 255);
+
+  --accent: oklch(0.720 0.135 262);
+  --accent-hover: oklch(0.780 0.105 262);
+  --accent-tint: oklch(0.275 0.055 262);
+  --positive: oklch(0.760 0.150 152);
+  --positive-solid: oklch(0.720 0.150 152);
+  --positive-solid-hover: oklch(0.770 0.150 152);
+  --positive-tint: oklch(0.265 0.045 152);
+  --negative: oklch(0.700 0.165 22);
+  --negative-solid: oklch(0.680 0.175 22);
+  --negative-solid-hover: oklch(0.730 0.165 22);
+  --negative-tint: oklch(0.275 0.055 22);
+  --warning: oklch(0.820 0.130 80);
+  --warning-tint: oklch(0.275 0.045 75);
+  --warning-line: oklch(0.420 0.070 75);
+  --on-solid: oklch(0.165 0.020 255);
+
+  --avatar-ring: oklch(0.960 0.004 255 / 0.12);
+
+  --chart-area-top: oklch(0.720 0.135 262 / 0.16);
+  --chart-area-bottom: oklch(0.720 0.135 262 / 0);
+
+  --shadow-overlay: 0 1px 2px oklch(0 0 0 / 0.40), 0 8px 24px oklch(0 0 0 / 0.40);
+  --shadow-modal: 0 2px 4px oklch(0 0 0 / 0.40), 0 16px 48px oklch(0 0 0 / 0.60);
+  --shadow-selected: 0 1px 2px oklch(0 0 0 / 0.40), 0 0 0 1px oklch(1 0 0 / 0.04);
+  --line-overlay: var(--gray-7);
+  --scrim: oklch(0 0 0 / 0.56);
 }
 
-@media (max-width: 767px) {
+@media (width < 48rem) {
   :root {
     --gutter: 16px;
+  }
+}
+
+/* Coarse pointers: every target is at least 44 px (DESIGN.md 13). */
+@media (pointer: coarse) {
+  :root {
+    --control-sm: 36px;
+    --control-md: 44px;
+    --control-lg: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press-scale: 1;
+    --enter-scale: 1;
+    --enter-shift: 0px;
+    --exit-shift: 0px;
+    --dur-2: 120ms;
+    --dur-3: 120ms;
+    --dur-4: 120ms;
   }
 }

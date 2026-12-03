@@ -1,0 +1,17 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-5);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.neutral { background: var(--fill); color: var(--text-2); }
+.positive { background: var(--positive-tint); color: var(--positive); }
+.negative { background: var(--negative-tint); color: var(--negative); }
+.warning { background: var(--warning-tint); color: var(--text); }
+.accent { background: var(--accent-tint); color: var(--accent); }

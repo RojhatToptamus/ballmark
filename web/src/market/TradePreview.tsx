@@ -18,14 +18,14 @@ export function PreviewRow({ label, children }: { label: ReactNode; children: Re
 }
 
 /** The simulated outcome of a market order. Every number comes from the simulation of the transactions. */
-export function TradePreviewRows({ p }: { p: TradePreview }) {
+export function TradePreviewRows({ p, stale = false }: { p: TradePreview; stale?: boolean }) {
   const params = useNetwork().config.data?.market.params;
   const feeRate = params ? percentBps(params.tradeFeeBps) : "The trade fee";
   const impactRate = params ? percentBps(params.impactFeeBps) : "The rate";
   const spread = p.fees.spread;
   const after = p.after;
   return (
-    <div className={s.preview}>
+    <div className={s.preview} data-stale={stale} aria-busy={stale || undefined}>
       <dl className={s.rows}>
         <PreviewRow label="Fills">
           {p.fills.length} {p.fills.length === 1 ? "order" : "orders"}, <Num>{units(p.filledQty, "floor")}</Num>

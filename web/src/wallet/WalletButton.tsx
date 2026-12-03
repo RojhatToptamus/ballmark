@@ -1,22 +1,31 @@
-// Header wallet control: "Connect wallet" when disconnected; the address and a menu when connected.
+// The navbar's wallet control (DESIGN.md 10.1). Disconnected: "Connect wallet". Connected: the short address, which
+// opens the account menu with balances read from chain, the funds actions, the test faucet and the wallet settings.
+// Both states have the same width, so connecting moves nothing.
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useReducer, useState } from "react";
+import { shortAddress, sol, usdc } from "../lib/format";
 import { explorerUrl } from "../lib/network";
-import { shortAddress } from "../lib/format";
+import { useFaucet } from "../market/faucet";
+import { useFunds } from "../market/Funds";
 import { useNetwork } from "../network/NetworkProvider";
+import { useTradingAccounts, useUserSnapshot } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
+import { Num } from "../ui/Num";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
-import { TestWalletIcon } from "./TestWalletIcon";
 import { useWalletUi } from "./walletUi";
 import s from "./WalletButton.module.css";
 
-export function WalletButton() {
+export function WalletButton({ compact = false }: { compact?: boolean }) {
   const { publicKey, wallet, connecting, disconnect } = useWallet();
   const { openConnect, testWallet } = useWalletUi();
   const { network, config } = useNetwork();
+  const accounts = useTradingAccounts(publicKey).data;
+  const snap = useUserSnapshot(publicKey).data;
+  const openFunds = useFunds();
+  const faucet = useFaucet(publicKey);
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   // The setting lives in the adapter; re-render after changing it.
@@ -24,8 +33,8 @@ export function WalletButton() {
 
   if (!publicKey || !wallet) {
     return (
-      <Button variant="primary" onClick={openConnect} loading={connecting}>
-        Connect wallet
+      <Button variant="primary" className={compact ? s.compact : s.wide} onClick={openConnect} loading={connecting} aria-label="Connect wallet">
+        {compact ? "Connect" : "Connect wallet"}
       </Button>
     );
   }
@@ -33,6 +42,8 @@ export function WalletButton() {
   const address = publicKey.toBase58();
   const isTest = wallet.adapter.name === TEST_WALLET_NAME;
   const explorer = explorerUrl("address", address, network, config.data?.rpcUrl);
+  const pf = snap?.portfolio ?? null;
+  const faucetOn = config.data?.faucet.enabled === true;
 
   const copy = async (e: Event) => {
     e.preventDefault();
@@ -45,28 +56,43 @@ export function WalletButton() {
     }
   };
 
-  const resetTestWallet = () => {
-    setConfirmReset(false);
-    testWallet?.renewKey();
-  };
-
   return (
     <>
       <Menu>
         <MenuTrigger asChild>
-          <button type="button" className={s.trigger} aria-label={`Wallet ${address}`}>
-            {isTest ? <TestWalletIcon size={20} /> : <img src={wallet.adapter.icon} alt="" width={20} height={20} className={s.icon} />}
+          <button type="button" className={`${s.trigger} ${compact ? s.compact : s.wide}`} aria-label={`Wallet ${address}`}>
             <span className={s.address}>{shortAddress(address)}</span>
-            <ChevronDown />
+            <ChevronDown className={s.chevron} />
           </button>
         </MenuTrigger>
-        <MenuContent>
+        <MenuContent className={s.menu}>
           <MenuLabel>{isTest ? "Test wallet for this browser" : wallet.adapter.name}</MenuLabel>
           <p className={s.full}>{address}</p>
-          {isTest && testWallet && !testWallet.persistent && (
-            <p className={s.warn}>This browser does not keep the key: it is lost when you close this tab, with access to its test funds.</p>
-          )}
+          {isTest && testWallet && !testWallet.persistent && <p className={s.warn}>This browser does not keep the key. It is lost when you close this tab, with its test funds.</p>}
           {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored key could not be read. It was kept aside, not overwritten, and a new key was created.</p>}
+          <dl className={s.balances}>
+            <div>
+              <dt>Equity</dt>
+              <dd>{pf ? <><Num>{usdc(pf.equity)}</Num> USDC</> : accounts && !accounts.portfolio ? "No trading account" : "—"}</dd>
+            </div>
+            <div>
+              <dt>Withdrawable</dt>
+              <dd>{pf ? <><Num>{usdc(pf.withdrawable, "floor")}</Num> USDC</> : "—"}</dd>
+            </div>
+            <div>
+              <dt>Wallet</dt>
+              <dd>{snap ? <><Num>{usdc(snap.usdc, "floor")}</Num> test USDC</> : "—"}</dd>
+            </div>
+            <div>
+              <dt>SOL</dt>
+              <dd>{snap ? <><Num>{sol(snap.lamports)}</Num> SOL</> : "—"}</dd>
+            </div>
+          </dl>
+          <MenuSeparator />
+          <MenuItem disabled={!pf} onSelect={() => openFunds("deposit")}>Deposit test USDC</MenuItem>
+          <MenuItem disabled={!pf || pf.withdrawable === 0n} onSelect={() => openFunds("withdraw")}>Withdraw test USDC</MenuItem>
+          {faucetOn && <MenuItem disabled={faucet.isPending} onSelect={() => faucet.mutate()}>{faucet.isPending ? "Requesting test funds" : "Get test funds"}</MenuItem>}
+          <MenuSeparator />
           <MenuItem onSelect={copy}>{copied ? "Address copied" : "Copy address"}</MenuItem>
           {explorer && (
             <MenuItem asChild>
@@ -87,7 +113,9 @@ export function WalletButton() {
               >
                 Ask before signing
               </MenuCheckboxItem>
-              <MenuItem onSelect={() => setConfirmReset(true)}>Delete test wallet key</MenuItem>
+              <MenuItem danger onSelect={() => setConfirmReset(true)}>
+                Delete test wallet key
+              </MenuItem>
             </>
           )}
           <MenuItem onSelect={() => void disconnect()}>Disconnect</MenuItem>
@@ -97,13 +125,19 @@ export function WalletButton() {
         open={confirmReset}
         onOpenChange={setConfirmReset}
         title="Delete the test wallet key?"
-        description="A new test wallet replaces it. The current key, and the test funds and trading account it holds, can no longer be used from this browser. This cannot be undone."
+        description="A new test wallet replaces it. This browser can no longer use the current key, its test funds or its trading account. This cannot be undone."
       >
         <div className={s.actions}>
           <Button variant="secondary" onClick={() => setConfirmReset(false)}>
             Keep this wallet
           </Button>
-          <Button variant="short" onClick={() => void resetTestWallet()}>
+          <Button
+            variant="short"
+            onClick={() => {
+              setConfirmReset(false);
+              testWallet?.renewKey();
+            }}
+          >
             Delete key
           </Button>
         </div>

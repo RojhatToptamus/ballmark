@@ -1,0 +1,40 @@
+.colTime { width: var(--col-time); }
+.colEvent { width: var(--col-event); }
+.colAmount { width: var(--col-amount); }
+.colTx { width: var(--col-tx); }
+
+.time {
+  color: var(--text-2);
+}
+
+.day th {
+  height: auto;
+  padding: var(--space-4) 0 var(--space-1);
+  border-bottom: var(--hairline) solid var(--line);
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+}
+
+.tx {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx svg {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+@container (width < 40rem) {
+  .day,
+  .day th {
+    display: block;
+    width: 100%;
+  }
+}

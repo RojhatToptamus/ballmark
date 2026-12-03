@@ -1,5 +1,6 @@
 // Order book from GET /book: asks above, bids below, depth bars from the right, the mark and spread between.
-// Levels outside the trade band are dimmed behind a labelled boundary. The wallet's own orders carry a dot.
+// Levels outside the trade band are dimmed behind a labelled boundary. Levels with the wallet's own orders carry a
+// marker bar and say so to screen readers. The book is as tall as the chart in every state.
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useId, useMemo } from "react";
 import { aggregate, type Level } from "../lib/book";
@@ -7,7 +8,7 @@ import { describeFailure } from "../lib/failure";
 import { fixed, percentE6, price, units, usdc } from "../lib/format";
 import { useMarketState, useBook } from "../network/queries";
 import { Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure } from "../ui/states";
 import { type Precision, usePrecision } from "./precision";
 import { ChevronDown } from "../ui/icons";
 import { InfoTip } from "../ui/Tip";
@@ -35,9 +36,9 @@ export function OrderBook() {
       <div className={s.top}>
         <h2 className={s.title}>Order book</h2>
         <InfoTip label="About the order book">
-          Orders are personal: each trader keeps up to 8 orders in their own book, and a taker fills one book at a
-          time. An order does not reserve collateral, so a fill can fail when the maker no longer has the margin.
-          Orders that fill at the mark are shown at the price they fill at now.
+          Each trader keeps up to 8 orders in their own book, and a taker fills one book at a time. An order does not
+          reserve collateral, so a fill fails when the maker no longer has the margin. Orders that fill at the mark
+          show the price they fill at now.
         </InfoTip>
         <label htmlFor={precisionId} className="visually-hidden">
           Price precision
@@ -66,7 +67,7 @@ export function OrderBook() {
           <div className={s.table} role="table" aria-label="Order book" aria-describedby="book-mid">
             <div className={s.head} role="row">
               <span role="columnheader">Price (€m)</span>
-              <span role="columnheader">Units</span>
+              <span role="columnheader">Size</span>
               <span role="columnheader">Total (USDC)</span>
             </div>
             {/* Before the opening the mark is a placeholder nobody traded: no mark row and no band boundary. */}
@@ -83,8 +84,8 @@ export function OrderBook() {
         </div>
       ) : (
         <div className={`${s.area} ${s.loading}`} aria-busy="true">
-          {Array.from({ length: 12 }, (_, i) => (
-            <Skeleton key={i} width="100%" height={14} />
+          {Array.from({ length: 13 }, (_, i) => (
+            <span key={i} className={s.skeletonRow} />
           ))}
         </div>
       )}
@@ -118,9 +119,9 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
             </div>
           )}
           <div className={s.row} role="row" data-out={(band !== null && !l.inBand) || undefined}>
-            <span className={s.depth} style={{ width: `${max ? Number((l.cumulative * 1000n) / max) / 10 : 0}%` }} aria-hidden="true" />
+            <span className={s.depth} style={{ transform: `scaleX(${max ? Number((l.cumulative * 1000n) / max) / 1000 : 0})` }} aria-hidden="true" />
+            {l.own && <span className={s.own} title="Includes your order" aria-hidden="true" />}
             <span role="cell" className={s.price}>
-              {l.own && <span className={s.own} title="Includes your order" />}
               <Num>{fixed(l.price, decimals)}</Num>
               {l.own && <span className="visually-hidden">, includes your order</span>}
             </span>

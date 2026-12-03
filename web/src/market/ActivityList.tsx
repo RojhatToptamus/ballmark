@@ -1,25 +1,28 @@
-// The wallet's own history from the indexer (GET /accounts/:owner/activity), each entry with its transaction.
-// Fees are shown only when the indexer derived them exactly; otherwise a dash and the reason, never an estimate.
+// The wallet's own history from the indexer (GET /accounts/:owner/activity), newest first and grouped by day. Each
+// row: what happened, the details, the collateral it moved, the time and the transaction. Fees are shown only when the
+// indexer derived them exactly; otherwise a dash and the reason, never an estimate.
 import type { Activity } from "@ballmark/sdk/api-types";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
-import { ago, DASH, fullTime, shortAddress, units, usdc } from "../lib/format";
+import { DASH, fullTime, shortAddress, units, usdc } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useActivity } from "../network/queries";
+import { External } from "../ui/icons";
 import { Eur, Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Loading } from "../ui/states";
 import { InfoTip, Term } from "../ui/Tip";
 import { ConnectFirst } from "./ConnectFirst";
 import { ListMore } from "./ListMore";
 import { RAW_BASIS } from "./rawBasis";
 import t from "./table.module.css";
+import s from "./ActivityList.module.css";
 
 const activityLabel: Record<Activity["type"], string> = {
-  account_created: "Trading account created",
-  faucet: "Test funds received",
+  account_created: "Account created",
+  faucet: "Test funds",
   deposit: "Deposit",
   withdraw: "Withdrawal",
   order_placed: "Order placed",
@@ -30,8 +33,7 @@ const activityLabel: Record<Activity["type"], string> = {
   force_close: "Closed by wind-down",
 };
 
-export const FEES_UNKNOWN =
-  "This fill paid a spread, so its price-impact fee cannot be derived exactly from the chain. Ballmark does not estimate it.";
+export const FEES_UNKNOWN = "This fill paid a spread, so its impact fee cannot be derived exactly from the chain. Ballmark does not estimate it.";
 
 /** Fees of an indexed fill, or a dash with the reason when the indexer could not derive them exactly. */
 export function Fees({ fees }: { fees: { trade: string; impact: string } | null }) {
@@ -43,29 +45,30 @@ export function Fees({ fees }: { fees: { trade: string; impact: string } | null 
     );
   return (
     <>
-      Fee <Num>{usdc(BigInt(fees.trade))}</Num>, impact fee <Num>{usdc(BigInt(fees.impact))}</Num> USDC
+      Trade fee <Num>{usdc(BigInt(fees.trade))}</Num> · impact fee <Num>{usdc(BigInt(fees.impact))}</Num>
     </>
   );
 }
 
-function activityDetail(a: Activity): ReactNode {
+function details(a: Activity): ReactNode {
   switch (a.type) {
     case "account_created":
-      return `Portfolio ${shortAddress(a.portfolio)}`;
+      return <>Portfolio {shortAddress(a.portfolio)}</>;
     case "faucet":
-      return <><Num>{usdc(BigInt(a.usdc))}</Num> test USDC</>;
+      return <>To your wallet{BigInt(a.solLamports) > 0n ? ", with SOL for fees" : ""}</>;
     case "deposit":
+      return "Wallet to trading account";
     case "withdraw":
-      return <><Num>{usdc(BigInt(a.amount))}</Num> USDC</>;
+      return "Trading account to wallet";
     case "order_placed":
       return <>{a.side === "bid" ? "Buy" : "Sell"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Eur value={BigInt(a.price)} /></>;
     case "order_cancelled":
-      return a.index === null ? "All orders" : `Slot ${a.index + 1} of 8`;
+      return a.index === null ? "All orders" : `Order in slot ${a.index + 1} of 8`;
     case "trade":
       return (
         <>
           {a.side === "buy" ? "Bought" : "Sold"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Eur value={BigInt(a.price)} />
-          {a.role === "maker" ? " (your order)" : ""}
+          {a.role === "maker" ? ", your order" : ""}
           <span className={t.sub}>
             <Fees fees={a.fees} />
           </span>
@@ -84,7 +87,7 @@ function activityDetail(a: Activity): ReactNode {
               <Num>{units(BigInt(a.qty), "floor")}</Num> units
             </>
           )}{" "}
-          at mark <Eur value={BigInt(a.markPrice)} />, fee <Num>{usdc(BigInt(a.fee))}</Num> USDC
+          at mark <Eur value={BigInt(a.markPrice)} />
         </>
       );
     case "adl":
@@ -94,13 +97,44 @@ function activityDetail(a: Activity): ReactNode {
   }
 }
 
+/** Collateral the entry moved, signed, in test USDC; the faucet's grant goes to the wallet. Null when it moved none. */
+function amount(a: Activity): { value: string; sub?: string; tone?: "positive" | "negative" } | null {
+  switch (a.type) {
+    case "faucet":
+      return { value: `+${usdc(BigInt(a.usdc))}`, sub: "test USDC to wallet" };
+    case "deposit":
+      return { value: `+${usdc(BigInt(a.amount))}` };
+    case "withdraw":
+      return { value: `−${usdc(BigInt(a.amount))}` };
+    case "trade":
+      return { value: usdc((BigInt(a.qty) * BigInt(a.price)) / 1_000_000n), sub: "value" };
+    case "liquidation":
+      return { value: `−${usdc(BigInt(a.fee))}`, sub: "fee", tone: "negative" };
+    default:
+      return null;
+  }
+}
+
+const dayKey = (sec: number | null) => (sec === null ? "unknown" : new Date(sec * 1000).toDateString());
+
+function dayLabel(sec: number | null, now: number): string {
+  if (sec === null) return "Time not known";
+  const d = new Date(sec * 1000), today = new Date(now);
+  const yesterday = new Date(now - 86_400_000);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" }).format(d);
+}
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
 export function ActivityList() {
   const { publicKey } = useWallet();
   const activity = useActivity(publicKey);
   const { network, config } = useNetwork();
-  const now = useNow(5_000);
+  const now = useNow(60_000);
   if (!publicKey) return <ConnectFirst what="your activity" />;
-  if (!activity.data) return activity.isError ? <Failure title="Activity unavailable">{describeFailure(activity.error)}</Failure> : <Skeleton width="100%" height={40} />;
+  if (!activity.data) return activity.isError ? <Failure title="Activity unavailable">{describeFailure(activity.error)}</Failure> : <Loading />;
   const items = activity.data.pages.flatMap((p) => p.items);
   // With every page loaded and no account creation in it, the indexer did not see the start of this wallet.
   const incomplete = !activity.hasNextPage && !items.some((a) => a.type === "account_created");
@@ -113,60 +147,83 @@ export function ActivityList() {
   if (items.length === 0)
     return (
       <>
-        <Empty title="No activity yet">Deposits, trades and withdrawals of this wallet appear here with their transactions.</Empty>
+        <Empty title="No activity yet">Deposits, trades and withdrawals of this wallet appear here, each with its transaction.</Empty>
         {notes}
       </>
     );
+
+  const groups: { key: string; label: string; items: Activity[] }[] = [];
+  for (const a of items) {
+    const key = dayKey(a.blockTime);
+    const last = groups.at(-1);
+    if (last && last.key === key) last.items.push(a);
+    else groups.push({ key, label: dayLabel(a.blockTime, now), items: [a] });
+  }
+
   return (
     <>
       {activity.isError && <Delayed>Not updated: {describeFailure(activity.error)}</Delayed>}
       <div className={t.scroll}>
-        <table role="table" className={`${t.table} ${t.stack}`}>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader" scope="col">Time</th>
-              <th role="columnheader" scope="col">Event</th>
-              <th role="columnheader" scope="col">Details</th>
-              <th role="columnheader" scope="col" className={t.num}>Transaction</th>
+        <table className={`${t.table} ${t.stack} ${s.table}`}>
+          <thead>
+            <tr>
+              <th scope="col" className={s.colTime}>Time</th>
+              <th scope="col" className={s.colEvent}>Event</th>
+              <th scope="col">Details</th>
+              <th scope="col" className={`${t.num} ${s.colAmount}`}>Amount (USDC)</th>
+              <th scope="col" className={`${t.num} ${s.colTx}`}>Transaction</th>
             </tr>
           </thead>
-          <tbody role="rowgroup">
-            {items.map((a) => {
-              const link = a.signature ? explorerUrl("tx", a.signature, network, config.data?.rpcUrl) : null;
-              return (
-                <tr role="row" key={a.id}>
-                  <td role="cell" data-label="Time">
-                    {a.blockTime ? (
-                      <time title={fullTime(a.blockTime * 1000)}>
-                        <Num>{ago(a.blockTime * 1000, now)}</Num>
-                      </time>
-                    ) : (
-                      <>
-                        Slot <Num>{String(a.slot)}</Num>
-                      </>
-                    )}
-                  </td>
-                  <td role="cell" data-label="Event">{activityLabel[a.type]}</td>
-                  <td role="cell" data-label="Details" className={t.prose}>
-                    {activityDetail(a)}
-                  </td>
-                  <td role="cell" data-label="Transaction" className={t.num}>
-                    {a.signature ? (
-                      link ? (
-                        <a href={link} target="_blank" rel="noopener noreferrer">
-                          {shortAddress(a.signature)}
-                        </a>
+          {groups.map((g) => (
+            <tbody key={g.key}>
+              <tr className={s.day}>
+                <th scope="colgroup" colSpan={5}>
+                  {g.label}
+                </th>
+              </tr>
+              {g.items.map((a) => {
+                const link = a.signature ? explorerUrl("tx", a.signature, network, config.data?.rpcUrl) : null;
+                const amt = amount(a);
+                return (
+                  <tr key={a.id}>
+                    <td data-label="Time" className={s.time}>
+                      {a.blockTime ? <time dateTime={new Date(a.blockTime * 1000).toISOString()} title={fullTime(a.blockTime * 1000)}>{clock.format(a.blockTime * 1000)}</time> : <>Slot <Num>{String(a.slot)}</Num></>}
+                    </td>
+                    <td data-label="Event" className={t.strong}>
+                      {activityLabel[a.type]}
+                    </td>
+                    <td data-label="Details" className={t.muted}>
+                      {details(a)}
+                    </td>
+                    <td data-label="Amount (USDC)" className={t.num}>
+                      {amt ? (
+                        <>
+                          <Num className={amt.tone === "negative" ? t.short : undefined}>{amt.value}</Num>
+                          {amt.sub && <span className={t.sub}>{amt.sub}</span>}
+                        </>
                       ) : (
-                        shortAddress(a.signature)
-                      )
-                    ) : (
-                      DASH
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
+                        <span className={t.muted}>{DASH}</span>
+                      )}
+                    </td>
+                    <td data-label="Transaction" className={t.num}>
+                      {a.signature ? (
+                        link ? (
+                          <a href={link} target="_blank" rel="noopener noreferrer" className={s.tx} aria-label={`Transaction ${a.signature} on Solana Explorer`}>
+                            {shortAddress(a.signature)}
+                            <External />
+                          </a>
+                        ) : (
+                          shortAddress(a.signature)
+                        )
+                      ) : (
+                        <span className={t.muted}>None of its own</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
         </table>
       </div>
       <ListMore query={activity} />

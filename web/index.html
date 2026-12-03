@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="A perpetual market on one football player's transfer value. Test-network prototype on Solana." />
+    <meta name="description" content="Perpetual markets on football players' transfer values. A prototype on a Solana test network with test USDC." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Ballmark</title>
     <script>
-      // Apply the saved or system theme before the first paint.
+      // Apply the stored theme, or the OS preference on a first visit, before the first paint.
       (function () {
-        var pref = "system";
-        try { pref = localStorage.getItem("ballmark.theme") || "system"; } catch (e) {}
-        var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var pref = null;
+        try { pref = localStorage.getItem("ballmark.theme"); } catch (e) {}
+        var dark = pref === "dark" || (pref !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
       })();
     </script>

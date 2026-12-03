@@ -1,134 +1,165 @@
+/* Toasts (DESIGN.md 8 and 9): bottom right, bottom center on phones, at most three. Enter 240 ms, leave by unmount. */
 .region {
   position: fixed;
   right: var(--gutter);
-  bottom: calc(var(--status-h) + var(--sp-4));
+  bottom: var(--space-6);
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  width: min(360px, calc(100vw - 2 * var(--gutter)));
+  gap: var(--space-2);
+  width: min(var(--w-toast), calc(100vw - 2 * var(--gutter)));
   pointer-events: none;
 }
 
 .toast {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  gap: var(--space-0-5);
+  padding: var(--space-3) var(--space-3) var(--space-4) var(--space-4);
+  overflow: hidden;
+  border: var(--hairline) solid var(--line-overlay);
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-modal);
   pointer-events: auto;
-  animation: enter var(--dur-layer) var(--ease);
+  animation: toast-in var(--dur-4) var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--enter-shift));
+  }
 }
 
 .head {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--space-2);
 }
 
-.marker {
+.icon {
+  display: inline-grid;
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-3);
-  animation: pulse 1.2s ease-in-out infinite;
+  place-items: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--icon);
 }
 
-.toast[data-step="confirmed"] .marker {
-  background: var(--long);
-  animation: none;
+.toast[data-tone="positive"] .icon {
+  color: var(--positive);
 }
 
-.toast[data-step="failed"] .marker {
-  background: var(--short);
-  animation: none;
+.toast[data-tone="negative"] .icon {
+  color: var(--negative);
+}
+
+.spinner {
+  width: var(--space-3);
+  height: var(--space-3);
+  border: var(--rule) solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  animation: spin var(--dur-flash) linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(1turn); }
 }
 
 .title {
   flex: 1;
   min-width: 0;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .close {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  margin: calc(-1 * var(--space-1)) 0;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-2);
+  color: var(--icon);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .close:hover {
-    background: var(--surface-2);
+    background: var(--fill);
     color: var(--text);
   }
 }
 
 .step,
+.body,
 .links {
-  padding-left: calc(8px + var(--sp-2));
+  padding-left: calc(var(--icon-sm) + var(--space-2));
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.step {
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+}
+
+.toast[data-tone="positive"] .step {
+  color: var(--positive);
+}
+
+.toast[data-tone="negative"] .step {
+  color: var(--negative);
+}
+
+.body {
+  color: var(--text-2);
 }
 
 .links {
   display: flex;
-  gap: var(--sp-3);
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
 }
 
-.error {
-  padding-left: calc(8px + var(--sp-2));
-  color: var(--text);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+/* Four segments: checked, signed, sent, confirmed. */
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-0-5);
+  height: var(--rule);
 }
 
-@keyframes enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+.progress span {
+  background: var(--line);
+  transition: background-color var(--dur-3) var(--ease);
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
+.progress span[data-on="true"] {
+  background: var(--accent);
 }
 
-@media (max-width: 767px) {
+.toast[data-tone="positive"] .progress span[data-on="true"] {
+  background: var(--positive);
+}
+
+.toast[data-tone="negative"] .progress span[data-on="true"] {
+  background: var(--negative);
+}
+
+@media (width < 48rem) {
   .region {
-    bottom: calc(96px + env(safe-area-inset-bottom));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation-name: fade;
-  }
-  .marker {
-    animation: none;
-  }
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
-  }
-}
-
-/* Touch: every target is at least 44 px (DESIGN.md). */
-@media (pointer: coarse) {
-  .close {
-    width: 44px;
-    height: 44px;
+    left: var(--gutter);
+    right: var(--gutter);
+    bottom: calc(var(--control-lg) + var(--space-8) + env(safe-area-inset-bottom));
+    width: auto;
   }
 }

@@ -7,18 +7,18 @@ import s from "./Menu.module.css";
 export const Menu = M.Root;
 export const MenuTrigger = M.Trigger;
 
-export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" }) {
+export function MenuContent({ children, align = "end", className }: { children: ReactNode; align?: "start" | "end"; className?: string }) {
   return (
     <M.Portal>
-      <M.Content align={align} sideOffset={6} collisionPadding={12} className={s.content}>
+      <M.Content align={align} sideOffset={6} collisionPadding={12} className={className ? `${s.content} ${className}` : s.content}>
         {children}
       </M.Content>
     </M.Portal>
   );
 }
 
-export function MenuItem({ className, ...p }: ComponentProps<typeof M.Item>) {
-  return <M.Item className={[s.item, className].filter(Boolean).join(" ")} {...p} />;
+export function MenuItem({ className, danger = false, ...p }: ComponentProps<typeof M.Item> & { danger?: boolean }) {
+  return <M.Item className={[s.item, danger && s.danger, className].filter(Boolean).join(" ")} {...p} />;
 }
 
 export const MenuRadioGroup = M.RadioGroup;

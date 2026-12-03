@@ -1,32 +1,30 @@
-// Theme: follows the system unless the user picks light or dark; the choice is kept in localStorage.
-// index.html applies the same rule before the first paint.
+// Theme: light or dark. The first visit follows the OS; a click on the toggle stores the choice in localStorage and it
+// wins from then on. index.html applies the same rule before the first paint.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 
-export type ThemePreference = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
 
 const KEY = "ballmark.theme";
 const QUERY = "(prefers-color-scheme: dark)";
 
 interface ThemeValue {
-  preference: ThemePreference;
   theme: Theme;
-  setPreference: (p: ThemePreference) => void;
+  toggle: () => void;
 }
 
 const ThemeContext = createContext<ThemeValue | null>(null);
 
-function stored(): ThemePreference {
+function stored(): Theme | null {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    return v === "light" || v === "dark" ? v : null;
   } catch {
-    return "system";
+    return null;
   }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(stored);
+  const [choice, setChoice] = useState<Theme | null>(stored);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia(QUERY).matches);
 
   useEffect(() => {
@@ -36,24 +34,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const theme: Theme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
+  const theme: Theme = choice ?? (systemDark ? "dark" : "light");
 
   // A layout effect, so the tokens have switched before any component's passive effect reads them (the chart).
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const setPreference = useCallback((p: ThemePreference) => {
-    setPreferenceState(p);
+  const toggle = useCallback(() => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    setChoice(next);
     try {
-      if (p === "system") localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, p);
+      localStorage.setItem(KEY, next);
     } catch {
       // Storage can be unavailable (private mode); the choice then lasts for this page only.
     }
-  }, []);
+  }, [theme]);
 
-  const value = useMemo(() => ({ preference, theme, setPreference }), [preference, theme, setPreference]);
+  const value = useMemo(() => ({ theme, toggle }), [theme, toggle]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

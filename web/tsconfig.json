@@ -19,5 +19,7 @@
       "@ballmark/sdk/*": ["../src/sdk/*"]
     }
   },
-  "include": ["src", "../src/sdk", "../types/browser-globals.d.ts"]
+  "include": ["src", "../src/sdk", "../types/browser-globals.d.ts"],
+  // Reads files with Node's fs: checked by tsconfig.node.json.
+  "exclude": ["src/styles/tokens.test.ts"]
 }

@@ -1,14 +1,15 @@
-// Transactions the user signs. Each runs through the SDK's sendAndConfirm (simulate, sign, send, confirm by polling)
-// and shows its progress in a toast. After a confirmation the affected reads are fetched again from chain; nothing
-// is applied optimistically.
+// Transactions the user signs, and short notices. Each transaction runs through the SDK's sendAndConfirm (simulate,
+// sign, send, confirm by polling) and shows its progress in a toast: what happens now, a four-step progress line, and
+// the result with its explorer link or the failure with what to do. After a confirmation the affected reads are fetched
+// again from chain; nothing is applied optimistically. DESIGN.md section 8.
 import { describeFailure, sendAndConfirm, TxFailure, type TxStatus, type WalletSigner } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { TransactionInstruction } from "@solana/web3.js";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { explorerUrl } from "../lib/network";
 import { CONFIG_MISMATCH, useNetwork } from "../network/NetworkProvider";
-import { Close } from "../ui/icons";
+import { Check, Close, Warning } from "../ui/icons";
 import s from "./Toasts.module.css";
 
 export interface TxJob {
@@ -20,22 +21,36 @@ export interface TxJob {
   build: (i: number) => Promise<TransactionInstruction[]> | TransactionInstruction[];
 }
 
-type Step = "preparing" | TxStatus | "failed";
+export interface Notice {
+  title: string;
+  body?: ReactNode;
+  tone?: "positive" | "negative";
+  links?: { href: string; label: string }[];
+}
+
+type Step = "preparing" | TxStatus | "failed" | "expired";
 /** `failed` is the signature of a transaction that was signed but did not confirm; it may have run on chain. */
-interface Toast { id: number; title: string; step: Step; index: number; count: number; signatures: string[]; failed: string | null; error: string | null }
+interface TxToast { kind: "tx"; id: number; title: string; step: Step; index: number; count: number; signatures: string[]; failed: string | null; error: string | null }
+interface NoticeToast extends Notice { kind: "notice"; id: number }
+type Toast = TxToast | NoticeToast;
 
 const STEP_TEXT: Record<Step, string> = {
-  preparing: "Preparing", simulating: "Checking", signing: "Waiting for signature", sending: "Sending", confirming: "Confirming",
-  confirmed: "Confirmed", failed: "Failed",
+  preparing: "Preparing", simulating: "Checking the transaction", signing: "Waiting for your signature", sending: "Sending", confirming: "Confirming",
+  confirmed: "Confirmed", failed: "Failed", expired: "Expired",
 };
+/** Position of each step on the four-segment progress line. */
+const STEP_PROGRESS: Record<Step, number> = { preparing: 0, simulating: 1, signing: 2, sending: 3, confirming: 4, confirmed: 4, failed: 4, expired: 4 };
+const DONE: Step[] = ["confirmed", "failed", "expired"];
+const DISMISS_MS = 6_000;
+const MAX_TOASTS = 3;
 
 /** Runs a job and resolves true when every transaction is confirmed. */
 type Run = (job: TxJob) => Promise<boolean>;
-const TxContext = createContext<Run | null>(null);
+const TxContext = createContext<{ run: Run; notify: (n: Notice) => void } | null>(null);
 
 function failureText(e: unknown): string {
   if (e instanceof TxFailure) return describeFailure(e);
-  return `The transaction could not be prepared. ${e instanceof Error ? e.message : String(e)}`;
+  return `The transaction was not sent. ${e instanceof Error ? e.message : String(e)}`;
 }
 
 export function TxProvider({ children }: { children: ReactNode }) {
@@ -45,25 +60,37 @@ export function TxProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
 
-  const update = useCallback((id: number, patch: Partial<Toast>) => setToasts((all) => all.map((t) => (t.id === id ? { ...t, ...patch } : t))), []);
+  const update = useCallback((id: number, patch: Partial<TxToast>) => setToasts((all) => all.map((t) => (t.id === id && t.kind === "tx" ? { ...t, ...patch } : t))), []);
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  // At most three toasts: the oldest finished one leaves first; running transactions always stay.
+  const add = useCallback((t: Toast) => setToasts((all) => {
+    const next = [...all, t];
+    while (next.length > MAX_TOASTS) {
+      const i = next.findIndex((x) => x.kind === "notice" || DONE.includes(x.step));
+      if (i < 0 || i === next.length - 1) break;
+      next.splice(i, 1);
+    }
+    return next;
+  }), []);
+
+  const notify = useCallback((n: Notice) => add({ ...n, kind: "notice", id: nextId.current++ }), [add]);
 
   const run = useCallback<Run>(async (job) => {
     const id = nextId.current++, count = job.count ?? 1;
-    setToasts((all) => [...all, { id, title: job.title, step: "preparing", index: 0, count, signatures: [], failed: null, error: null }]);
+    add({ kind: "tx", id, title: job.title, step: "preparing", index: 0, count, signatures: [], failed: null, error: null });
     const signatures: string[] = [];
     // The signature of the transaction in flight, known once the wallet signed it.
     let signed: string | null = null;
     try {
       // Ballmark is a test-network prototype: nothing is signed until the RPC endpoint's genesis hash identifies a
       // test network. A failed or pending check fails closed.
-      if (network?.kind !== "test") throw new Error("The network is not identified as a test network, so nothing is signed.");
+      if (network?.kind !== "test") throw new Error("The network is not identified as a test network.");
       if (mismatch) throw new Error(mismatch);
       // The configuration's accounts must match the chain (verifyChainConfig) before anything is built or signed.
-      if (!chainCheck?.ok) throw new Error(chainCheck ? `${CONFIG_MISMATCH}, so nothing is signed.` : "The deployment's configuration has not been checked against the chain yet, so nothing is signed.");
+      if (!chainCheck?.ok) throw new Error(chainCheck ? `${CONFIG_MISMATCH}.` : "The deployment has not been checked against the chain yet. Try again in a moment.");
       if (!connection || !publicKey) throw new Error("Connect a wallet first.");
       if (!signTransaction) throw new Error("This wallet cannot sign transactions.");
-      if (wallet && !wallet.adapter.supportedTransactionVersions?.has(0)) throw new Error("This wallet cannot sign version 0 transactions, which Ballmark uses.");
+      if (wallet && !wallet.adapter.supportedTransactionVersions?.has(0)) throw new Error("This wallet cannot sign version 0 transactions, which Ballmark uses. Use another wallet.");
       const signer: WalletSigner = { publicKey, signTransaction };
       for (let i = 0; i < count; i++) {
         update(id, { index: i, step: "preparing" });
@@ -78,61 +105,115 @@ export function TxProvider({ children }: { children: ReactNode }) {
         for (const k of ["snapshot", "tradingAccounts", "book", "state", "preview", "closePreview", "activity"]) void queryClient.invalidateQueries({ queryKey: [k] });
       }
       update(id, { step: "confirmed" });
-      setTimeout(() => dismiss(id), 8_000);
       return true;
     } catch (e) {
-      const partial = signatures.length ? ` ${signatures.length} of ${count} transactions were confirmed before this one.` : "";
+      const partial = signatures.length ? ` ${signatures.length} of ${count} transactions confirmed before this one.` : "";
       // Link the failed transaction only when it may have reached the chain: a refusal or a failed simulation sent nothing.
       const reached = e instanceof TxFailure && (e.kind === "program" || e.kind === "timeout" || e.kind === "expired" || (e.kind === "rpc" && !!e.signature));
-      update(id, { step: "failed", error: failureText(e) + partial, failed: reached ? ((e as TxFailure).signature ?? signed) : null });
+      update(id, { step: e instanceof TxFailure && e.kind === "expired" ? "expired" : "failed", error: failureText(e) + partial, failed: reached ? ((e as TxFailure).signature ?? signed) : null });
       return false;
     }
-  }, [connection, network, mismatch, chainCheck, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
+  }, [connection, network, mismatch, chainCheck, publicKey, signTransaction, wallet, queryClient, update, add]);
+
+  const value = useMemo(() => ({ run, notify }), [run, notify]);
+  const link = (sig: string) => explorerUrl("tx", sig, network, config.data?.rpcUrl);
 
   return (
-    <TxContext.Provider value={run}>
+    <TxContext.Provider value={value}>
       {children}
-      <section className={s.region} aria-label="Transactions" aria-live="polite">
+      <section className={s.region} aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={s.toast} data-step={t.step}>
-            <div className={s.head}>
-              <span className={s.marker} aria-hidden="true" />
-              <p className={s.title}>{t.title}</p>
-              <button type="button" className={s.close} onClick={() => dismiss(t.id)} aria-label="Dismiss">
-                <Close size={14} />
-              </button>
-            </div>
-            <p className={s.step}>
-              {STEP_TEXT[t.step]}
-              {t.count > 1 && t.step !== "confirmed" && t.step !== "failed" && `, transaction ${t.index + 1} of ${t.count}`}
-            </p>
-            {t.error && <p className={s.error}>{t.error}</p>}
-            {(t.signatures.length > 0 || t.failed) && (
-              <p className={s.links}>
-                {t.signatures.map((sig, i) => {
-                  const link = explorerUrl("tx", sig, network, config.data?.rpcUrl);
-                  return link ? (
-                    <a key={sig} href={link} target="_blank" rel="noopener noreferrer">
-                      {t.signatures.length > 1 || t.failed ? `Transaction ${i + 1}` : "View transaction"}
-                    </a>
-                  ) : null;
-                })}
-                {t.failed && explorerUrl("tx", t.failed, network, config.data?.rpcUrl) && (
-                  <a href={explorerUrl("tx", t.failed, network, config.data?.rpcUrl)!} target="_blank" rel="noopener noreferrer">
-                    The transaction that failed
-                  </a>
-                )}
-              </p>
-            )}
-          </div>
+          <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} link={link} />
         ))}
       </section>
     </TxContext.Provider>
   );
 }
 
+/** One toast. A finished success leaves after six seconds, paused while the pointer or focus is on it. */
+function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () => void; link: (sig: string) => string | null }) {
+  const [held, setHeld] = useState(false);
+  const autoDismiss = t.kind === "notice" ? t.tone !== "negative" : t.step === "confirmed";
+  useEffect(() => {
+    if (!autoDismiss || held) return;
+    const timer = setTimeout(onDismiss, DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [autoDismiss, held, onDismiss]);
+  const hold = { onPointerEnter: () => setHeld(true), onPointerLeave: () => setHeld(false), onFocus: () => setHeld(true), onBlur: () => setHeld(false) };
+
+  if (t.kind === "notice")
+    return (
+      <div className={s.toast} data-tone={t.tone} role={t.tone === "negative" ? "alert" : undefined} {...hold}>
+        <div className={s.head}>
+          <span className={s.icon} aria-hidden="true">{t.tone === "negative" ? <Warning /> : <Check />}</span>
+          <p className={s.title}>{t.title}</p>
+          <button type="button" className={s.close} onClick={onDismiss} aria-label="Dismiss">
+            <Close />
+          </button>
+        </div>
+        {t.body && <p className={s.body}>{t.body}</p>}
+        {t.links && t.links.length > 0 && (
+          <p className={s.links}>
+            {t.links.map((l) => (
+              <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer">
+                {l.label}
+              </a>
+            ))}
+          </p>
+        )}
+      </div>
+    );
+
+  const done = DONE.includes(t.step);
+  const bad = t.step === "failed" || t.step === "expired";
+  return (
+    <div className={s.toast} data-step={t.step} data-tone={t.step === "confirmed" ? "positive" : bad ? "negative" : undefined} role={bad ? "alert" : undefined} {...hold}>
+      <div className={s.head}>
+        <span className={s.icon} aria-hidden="true">{t.step === "confirmed" ? <Check /> : bad ? <Warning /> : <span className={s.spinner} />}</span>
+        <p className={s.title}>{t.title}</p>
+        <button type="button" className={s.close} onClick={onDismiss} aria-label="Dismiss">
+          <Close />
+        </button>
+      </div>
+      <p className={s.step}>
+        {STEP_TEXT[t.step]}
+        {t.count > 1 && !done && `, transaction ${t.index + 1} of ${t.count}`}
+      </p>
+      {t.error && <p className={s.body}>{t.error}</p>}
+      {(t.signatures.length > 0 || t.failed) && (
+        <p className={s.links}>
+          {t.signatures.map((sig, i) => {
+            const href = link(sig);
+            return href ? (
+              <a key={sig} href={href} target="_blank" rel="noopener noreferrer">
+                {t.signatures.length > 1 || t.failed ? `Transaction ${i + 1}` : "View transaction"}
+              </a>
+            ) : null;
+          })}
+          {t.failed && link(t.failed) && (
+            <a href={link(t.failed)!} target="_blank" rel="noopener noreferrer">
+              The transaction that failed
+            </a>
+          )}
+        </p>
+      )}
+      <div className={s.progress} aria-hidden="true">
+        {[1, 2, 3, 4].map((n) => (
+          <span key={n} data-on={STEP_PROGRESS[t.step] >= n} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function useTx(): Run {
   const v = useContext(TxContext);
   if (!v) throw new Error("useTx outside TxProvider");
-  return v;
+  return v.run;
+}
+
+export function useNotify(): (n: Notice) => void {
+  const v = useContext(TxContext);
+  if (!v) throw new Error("useNotify outside TxProvider");
+  return v.notify;
 }

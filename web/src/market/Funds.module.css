@@ -1,22 +1,22 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--space-3);
 }
 
 .suffix {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding-right: var(--sp-2);
-  color: var(--text-2);
+  gap: var(--space-3);
+  padding-right: var(--space-2);
+  color: var(--text-3);
 }
 
 .note,
 .problem {
-  min-height: 16px;
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  min-height: calc(2 * var(--leading-sm));
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .note {
@@ -24,5 +24,5 @@
 }
 
 .problem {
-  color: var(--short);
+  color: var(--negative);
 }

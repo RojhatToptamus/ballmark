@@ -42,6 +42,7 @@ export function Dialog({ open, onOpenChange, title, description, children, width
             }
           }}
         >
+          <div className={s.grabber} aria-hidden="true" />
           <header className={s.header}>
             <D.Title className={s.title}>{title}</D.Title>
             <D.Close className={s.close} aria-label="Close">

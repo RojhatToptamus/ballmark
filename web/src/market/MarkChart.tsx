@@ -56,7 +56,7 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
     if (!el.current) return;
     const c = createChart(el.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 12 },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 12, attributionLogo: true },
       grid: { vertLines: { visible: false } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.18 } },
       timeScale: {
@@ -122,24 +122,25 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
         time: m.time as UTCTimestamp,
         position: "aboveBar",
         shape: m.kind === "fixing" ? "square" : "circle",
-        color: tokenColor(m.kind === "fixing" ? "--caution-strong" : "--text-2"),
+        size: 0.6,
+        color: tokenColor(m.kind === "fixing" ? "--warning" : "--chart-text"),
       })),
     );
   }, [markers, theme]);
 
-  // Colors follow the theme: an ink line in both themes, and a last-price label in the line color with the
-  // surface color as text. The area fill fades from 8% to 0%.
+  // Colors follow the theme and come from the chart tokens (tokens.test.ts checks their contrast): an accent line with
+  // an area fill that fades to nothing, and an ink label for the last price and the crosshair.
   useEffect(() => {
-    const line = tokenColor("--text");
+    const line = tokenColor("--chart-line");
     chart.current?.applyOptions({
-      layout: { textColor: tokenColor("--text-2") },
-      grid: { horzLines: { color: tokenColor("--line") } },
+      layout: { textColor: tokenColor("--chart-text") },
+      grid: { horzLines: { color: tokenColor("--chart-grid") } },
       crosshair: {
-        vertLine: { color: tokenColor("--line-strong"), labelBackgroundColor: tokenColor("--text") },
-        horzLine: { color: tokenColor("--line-strong"), labelBackgroundColor: tokenColor("--text") },
+        vertLine: { color: tokenColor("--chart-crosshair"), labelBackgroundColor: tokenColor("--chart-label-bg") },
+        horzLine: { color: tokenColor("--chart-crosshair"), labelBackgroundColor: tokenColor("--chart-label-bg") },
       },
     });
-    series.current?.applyOptions({ lineColor: line, topColor: tokenColor("--text", 0.08), bottomColor: tokenColor("--text", 0), priceLineColor: line });
+    series.current?.applyOptions({ lineColor: line, topColor: tokenColor("--chart-area-top"), bottomColor: tokenColor("--chart-area-bottom"), priceLineColor: line });
   }, [theme]);
 
   useEffect(() => {

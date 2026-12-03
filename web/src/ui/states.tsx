@@ -1,9 +1,14 @@
-// The non-data states of a region: loading (skeleton sized like the content), empty and error.
+// The non-data states of a region: loading (a skeleton of the final size), empty, error and delayed.
 import type { CSSProperties, ReactNode } from "react";
+import { Warning } from "./icons";
 import s from "./states.module.css";
 
-export function Skeleton({ width, height = 16, className }: { width: CSSProperties["width"]; height?: number; className?: string }) {
-  return <span className={[s.skeleton, className].filter(Boolean).join(" ")} style={{ width, height }} aria-hidden="true" />;
+/**
+ * A placeholder of the final size. `width` is any CSS length: "8ch" for an eight-digit number (tabular digits are
+ * one ch wide), "100%" for a line. It is `lines` text lines high, so a value that replaces it does not move anything.
+ */
+export function Skeleton({ width = "100%", lines = 1, className }: { width?: string; lines?: number; className?: string }) {
+  return <span className={[s.skeleton, className].filter(Boolean).join(" ")} style={{ width, "--lines": lines } as CSSProperties} aria-hidden="true" />;
 }
 
 interface StateProps {
@@ -42,7 +47,18 @@ export function Failure({ title, children, compact, fill }: StateProps) {
 export function Delayed({ children }: { children: ReactNode }) {
   return (
     <p className={s.delayed} role="status">
-      {children}
+      <Warning />
+      <span>{children}</span>
     </p>
+  );
+}
+
+/** The loading state of a region whose empty state is a title and one sentence: the same block, as skeletons. */
+export function Loading({ compact }: { compact?: boolean }) {
+  return (
+    <div className={cls(s.empty, compact && s.compact)} aria-busy="true">
+      <Skeleton width="16ch" />
+      <Skeleton width="min(48ch, 100%)" className={s.emptyBody} />
+    </div>
   );
 }

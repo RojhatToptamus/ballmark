@@ -1,89 +1,84 @@
+/* Menus scale from their trigger (DESIGN.md 7 and 9). */
 .content {
-  z-index: var(--z-dialog);
-  min-width: 220px;
-  max-width: min(320px, calc(100vw - 24px));
-  padding: var(--sp-1);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  z-index: var(--z-popover);
+  min-width: var(--w-menu);
+  padding: var(--space-1);
+  border: var(--hairline) solid var(--line-overlay);
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-overlay);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
-  animation: pop var(--dur-pop) var(--ease);
+  animation: menu-in var(--dur-3) var(--ease-out);
 }
 
 .content[data-state="closed"] {
-  animation: fade-out 120ms var(--ease) forwards;
+  animation: menu-out var(--dur-2) var(--ease-out) forwards;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--enter-scale));
+  }
+}
+
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: scale(var(--enter-scale));
+  }
 }
 
 .item {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  min-height: 40px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-md);
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
   color: var(--text);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
   outline: none;
-  cursor: pointer;
+  cursor: default;
   user-select: none;
 }
 
 .item[data-highlighted] {
-  background: var(--surface-2);
+  background: var(--fill);
 }
 
 .item[data-disabled] {
-  opacity: 0.45;
-  cursor: not-allowed;
+  color: var(--icon);
+}
+
+.danger {
+  color: var(--negative);
 }
 
 .indicator {
-  margin-left: auto;
   display: inline-flex;
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .separator {
-  height: 1px;
-  margin: var(--sp-1) calc(-1 * var(--sp-1));
+  height: var(--hairline);
+  margin: var(--space-1) calc(-1 * var(--space-1));
   background: var(--line);
 }
 
 .label {
-  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
 }
 
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .content {
-    animation-name: fade-in;
-  }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-}
-
-/* Touch: every target is at least 44 px (DESIGN.md). */
 @media (pointer: coarse) {
   .item {
-    min-height: 44px;
+    min-height: var(--touch-min);
   }
 }

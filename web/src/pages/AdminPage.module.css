@@ -1,17 +1,23 @@
-/* A pending claim: title, status, the facts beside the stored document, the note, the decisions. */
+/* A pending proposal: title, status, the facts beside the stored document, the note, the decisions. */
 .review {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--sp-3);
-  padding: var(--sp-5) 0;
-  border-top: 1px solid var(--line);
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.review + .review {
+  margin-top: var(--space-3);
 }
 
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--sp-6);
+  gap: var(--space-6);
   align-self: stretch;
 }
 
@@ -22,40 +28,39 @@
 .decisions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-3);
+  gap: var(--space-2);
 }
 
 .claimTitle {
-  font-size: var(--fs-section);
-  line-height: 26px;
-  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  letter-spacing: var(--tracking-xl);
 }
 
 .note {
   align-self: stretch;
-  max-width: 820px;
-  min-height: 64px;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
+  max-width: var(--w-prose);
+  min-height: calc(3 * var(--leading-md) + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--fill);
   color: var(--text);
-  font-size: var(--fs-ui);
-  line-height: 20px;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
   resize: vertical;
 }
 
-.note:focus {
+.note:focus-visible {
   outline: none;
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
+  border-color: var(--accent);
+  background: var(--surface);
 }
 
 .hint,
 .problem {
-  margin: 0;
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }
 
 .hint {
@@ -63,16 +68,16 @@
 }
 
 .problem {
-  color: var(--short);
+  color: var(--negative);
 }
 
 .summary {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: var(--sp-1) var(--sp-4);
-  margin: 0 0 var(--sp-4);
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .summary dt {
@@ -80,51 +85,55 @@
 }
 
 .summary dd {
-  margin: 0;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .warning {
-  margin: 0 0 var(--sp-4);
-  padding: var(--sp-3);
-  border-radius: var(--r-md);
-  background: var(--caution-tint);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
   color: var(--text);
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .check {
   display: flex;
   align-items: flex-start;
-  gap: var(--sp-2);
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .check input {
-  width: 18px;
-  height: 18px;
-  margin: 1px 0 0;
-  accent-color: var(--brand);
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin: var(--space-0-5) 0 0;
+  accent-color: var(--accent);
 }
 
 .actions {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: var(--sp-3);
-  margin-top: var(--sp-5);
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
-@media (max-width: 1023px) {
+@media (width < 64rem) {
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* Phone sheet: full-width buttons, the primary action first. */
-@media (max-width: 767px) {
+@media (width < 48rem) {
+  .review {
+    padding: var(--space-4);
+  }
   .actions {
     flex-direction: column-reverse;
   }

@@ -1,9 +1,10 @@
-// The market page: price and state at the top left, a dominant chart, a narrow order book, the ticket on the
-// right, and the user's positions, orders and history below. Below 768 px the regions stack in this order: header,
-// the chart, book and trades switch, a position summary, the tabs, the account and faucet. The ticket opens as a
-// bottom sheet from a sticky trade bar.
+// The market page (DESIGN.md 10.5): the header with the mark, then chart, order book and ticket, and the trader's
+// positions, orders and history below. Every region reserves its final size. Below 768 px the regions stack: header,
+// a Chart | Book | Trades switch, the position summary, the tabs and the account; the ticket opens as a bottom sheet
+// from a sticky trade bar.
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useState } from "react";
+import { Link, useParams } from "react-router";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { describeFailure } from "../lib/failure";
 import { units, usdc } from "../lib/format";
@@ -14,9 +15,9 @@ import { useLiveMarketState, useUserSnapshot, useWalletHistory } from "../networ
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Num } from "../ui/Num";
-import { Segmented } from "../ui/Segmented";
+import { PageMessage } from "../ui/PageMessage";
 import { RegionBoundary } from "../ui/RegionBoundary";
-import { Failure } from "../ui/states";
+import { Segmented } from "../ui/Segmented";
 import { AccountPanel } from "./AccountPanel";
 import { ChartPanel } from "./ChartPanel";
 import { ClosePositionDialog } from "./ClosePosition";
@@ -33,19 +34,21 @@ type Panel = "chart" | "book" | "trades";
 
 export function MarketPage() {
   const { config } = useNetwork();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const { marketId } = useParams();
+  const mobile = useMediaQuery("(width < 48rem)");
   const [panel, setPanel] = useState<Panel>("chart");
   const [side, setSide] = useState<TicketSide>("long");
   const [sheet, setSheet] = useState(false);
 
-  if (config.isError && !config.data) {
+  if (config.isError && !config.data)
+    return <PageMessage title="Market unavailable">The market's configuration could not be read. {describeFailure(config.error)}</PageMessage>;
+  // One deployment serves one market. Another id is not a market this app can show.
+  if (config.data && marketId !== config.data.market.id)
     return (
-      <div className={s.unavailable}>
-        <h1>Market unavailable</h1>
-        <Failure title="The market's configuration could not be read.">{describeFailure(config.error)}</Failure>
-      </div>
+      <PageMessage title="Market not found" action={<Link to="/">Go to markets</Link>}>
+        This deployment has no market with the id {marketId}.
+      </PageMessage>
     );
-  }
 
   const openSheet = (next: TicketSide) => {
     setSide(next);
@@ -60,25 +63,27 @@ export function MarketPage() {
             <MarketHeader />
           </RegionBoundary>
         </div>
-        <div className={s.switch}>
-          <Segmented<Panel>
-            label="Market view"
-            value={panel}
-            onChange={setPanel}
-            block
-            options={[
-              { value: "chart", label: "Chart" },
-              { value: "book", label: "Book" },
-              { value: "trades", label: "Trades" },
-            ]}
-          />
-        </div>
-        <section className={s.chart} data-active={panel === "chart"} aria-label="Price chart">
+        {mobile && (
+          <div className={s.switch}>
+            <Segmented<Panel>
+              label="Market view"
+              value={panel}
+              onChange={setPanel}
+              block
+              options={[
+                { value: "chart", label: "Chart" },
+                { value: "book", label: "Book" },
+                { value: "trades", label: "Trades" },
+              ]}
+            />
+          </div>
+        )}
+        <section className={s.chart} data-active={!mobile || panel === "chart"} aria-label="Price chart">
           <RegionBoundary name="The price chart">
             <ChartPanel />
           </RegionBoundary>
         </section>
-        <section className={s.book} data-active={panel === "book"} aria-label="Order book">
+        <section className={s.book} data-active={!mobile || panel === "book"} aria-label="Order book">
           <RegionBoundary name="The order book">
             <OrderBook />
           </RegionBoundary>
@@ -88,6 +93,11 @@ export function MarketPage() {
             <RegionBoundary name="The trades">
               <TradesTape />
             </RegionBoundary>
+          </section>
+        )}
+        {mobile && (
+          <section className={s.summary} aria-label="Your position">
+            <PositionSummary />
           </section>
         )}
         <aside className={s.side} aria-label="Trade">
@@ -105,11 +115,6 @@ export function MarketPage() {
             <MarketTabs showTrades={!mobile} />
           </RegionBoundary>
         </section>
-        {mobile && (
-          <section className={s.summary} aria-label="Your position">
-            <PositionSummary />
-          </section>
-        )}
         {mobile && (
           <>
             <TradeBar onOpen={openSheet} />
@@ -143,13 +148,13 @@ function PositionSummary() {
           </dd>
         </div>
         <div>
-          <dt>Value (USDC)</dt>
+          <dt>Value</dt>
           <dd>
             <Num>{usdc((pos.qty * snap.market.markPrice) / 1_000_000n)}</Num>
           </dd>
         </div>
         <div>
-          <dt>P&L (derived)</dt>
+          <dt>P&L</dt>
           <dd>{entry.ok ? <Pnl value={positionPnl(pos.side, pos.qty, entry.value, snap.market.markPrice)} /> : <NotDerived reason={entry.reason} />}</dd>
         </div>
       </dl>
@@ -173,7 +178,7 @@ function TradeBar({ onOpen }: { onOpen: (side: TicketSide) => void }) {
   const [closing, setClosing] = useState(false);
   const status = st && config.data ? marketStatus(st, config.data.market.params) : null;
   const pre = status?.phase === "PRE_OPENING";
-  const paused = !pre && status?.openBlocked ? (status.phase === "FIXING_UNDER_REVIEW" ? "New positions are paused during the transfer review" : status.openBlocked) : null;
+  const paused = !pre && status?.openBlocked ? status.openBlocked : null;
 
   if (paused && position)
     return (
@@ -187,7 +192,7 @@ function TradeBar({ onOpen }: { onOpen: (side: TicketSide) => void }) {
     );
   return (
     <div className={s.tradeBar}>
-      {(pre || paused) && <p className={s.barNote}>{pre ? "Opening auction · limit orders only" : paused}</p>}
+      {(pre || paused) && <p className={s.barNote}>{pre ? "Opening auction: limit orders only" : paused}</p>}
       <Button variant="long" size="lg" block disabled={!!paused} onClick={() => onOpen("long")}>
         Long
       </Button>

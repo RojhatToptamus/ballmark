@@ -14,7 +14,8 @@ import { useAuction, useFixings, useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Eur, Num } from "../ui/Num";
-import { Empty, Failure, Skeleton } from "../ui/states";
+import { PageHeader } from "../ui/PageHeader";
+import { Empty, Failure, Loading, Skeleton } from "../ui/states";
 import a from "./AdminPage.module.css";
 import { ClaimStatusText } from "./claims";
 import { DocumentView } from "./DocumentView";
@@ -89,13 +90,7 @@ export function AdminPage() {
 
   return (
     <div className={s.page}>
-      <header className={s.head}>
-        <h1 className={s.title}>Operator</h1>
-        <p className={s.lead}>
-          Review transfer proposals and open the market. These actions need the admin token of this deployment. The
-          token is kept in this browser tab only and sent with each decision.
-        </p>
-      </header>
+      <PageHeader title="Operator" meta="Review transfer proposals and open the market. Each decision needs this deployment's admin token, which stays in this browser tab and goes with each request." />
 
       <section className={s.section} aria-labelledby="token-title">
         <h2 id="token-title" className={s.sectionTitle}>
@@ -144,7 +139,7 @@ export function AdminPage() {
         ) : fixings.isError ? (
           <Failure title="Proposals unavailable">{describeFailure(fixings.error)}</Failure>
         ) : (
-          <Skeleton width="100%" height={80} />
+          <Loading />
         )}
       </section>
     </div>
@@ -198,8 +193,8 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
           <Fact label="Target mark (fee)">
             <Eur value={fee} />
           </Fact>
-          <Fact label="Current mark">{mark !== null ? <Eur value={mark} /> : <Skeleton width={72} />}</Fact>
-          <Fact label="Move">{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width={56} />}</Fact>
+          <Fact label="Current mark">{mark !== null ? <Eur value={mark} /> : <Skeleton width="7ch" />}</Fact>
+          <Fact label="Move">{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width="6ch" />}</Fact>
           <Fact label="Source">{c.source}</Fact>
           <Fact label="Proposed by">{c.proposer}</Fact>
           <Fact label="SHA-256">
@@ -410,7 +405,7 @@ function Opening({ token }: { token: string | null }) {
       ) : auction.isError ? (
         <Failure title="Auction unavailable">{describeFailure(auction.error)}</Failure>
       ) : (
-        <Skeleton width="100%" height={80} />
+        <Loading />
       )}
       <Dialog
         open={confirming}

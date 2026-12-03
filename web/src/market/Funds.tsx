@@ -37,12 +37,12 @@ export function useFunds(): (mode: FundsMode) => void {
 const TEXT = {
   deposit: {
     title: "Deposit test USDC",
-    description: "Moves test USDC from your wallet into your trading account, where it is collateral for your positions.",
-    available: "In your wallet",
+    description: "Moves test USDC from your wallet into your trading account as collateral.",
+    available: "In wallet",
   },
   withdraw: {
     title: "Withdraw test USDC",
-    description: "Moves free collateral back to your wallet. The initial margin of an open position cannot be withdrawn; realized profit can.",
+    description: "Moves collateral above the initial margin back to your wallet.",
     available: "Withdrawable",
   },
 };
@@ -65,7 +65,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
   const problem =
     parsed && !parsed.ok ? parsed.reason
     : amount === 0n ? "Enter an amount above zero."
-    : amount !== null && available !== undefined && amount > available ? `That is more than the ${mode === "deposit" ? "test USDC in your wallet" : "withdrawable amount"}.`
+    : amount !== null && available !== undefined && amount > available ? `More than the ${mode === "deposit" ? "test USDC in your wallet" : "withdrawable amount"}. Enter at most ${usdc(available, "floor")} USDC.`
     : null;
   const ready = amount !== null && amount > 0n && problem === null && portfolio !== null && portfolioKey !== null && connection !== null && chain !== null && publicKey !== null;
 
@@ -126,8 +126,8 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
  * with one, the withdrawal first settles the position to the mark, and the balances after follow from that.
  */
 function afterText(mode: FundsMode, equity: bigint, withdrawable: bigint, amount: bigint, position: boolean): string {
-  if (mode === "withdraw" && position) return "Your position is settled to the mark first, so the exact balances after are known only then.";
+  if (mode === "withdraw" && position) return "The withdrawal first settles your position to the mark, so the balances after are known only then.";
   return mode === "deposit"
-    ? `Equity after the deposit: ${usdc(equity + amount)} USDC.`
-    : `Equity after the withdrawal: ${usdc(equity - amount)} USDC; still withdrawable: ${usdc(withdrawable - amount, "floor")} USDC.`;
+    ? `Equity after: ${usdc(equity + amount)} USDC.`
+    : `Equity after: ${usdc(equity - amount)} USDC. Withdrawable after: ${usdc(withdrawable - amount, "floor")} USDC.`;
 }

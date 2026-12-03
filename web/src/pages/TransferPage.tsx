@@ -5,7 +5,9 @@ import { describeFailure } from "../lib/failure";
 import { DASH, eurMillions, fixed, fullTime, integer } from "../lib/format";
 import { useFixing } from "../network/queries";
 import { Eur } from "../ui/Num";
-import { Failure, Skeleton } from "../ui/states";
+import { ArrowLeft } from "../ui/icons";
+import { PageHeader } from "../ui/PageHeader";
+import { Failure, Loading } from "../ui/states";
 import { ClaimStatusText, claimLabel } from "./claims";
 import { DocumentView } from "./DocumentView";
 import s from "./pages.module.css";
@@ -18,34 +20,32 @@ export function TransferPage() {
   return (
     <div className={s.page}>
       <Link to="/transfers" className={s.back}>
+        <ArrowLeft />
         All transfers
       </Link>
       {!c ? (
         claim.isError ? (
           <Failure title="Transfer unavailable">{describeFailure(claim.error)}</Failure>
         ) : (
-          <Skeleton width={320} height={32} />
+          <Loading />
         )
       ) : (
         <>
-          <header className={s.head}>
-            <h1 className={s.title}>
-              {c.player}, {eurMillions(BigInt(c.feeEur))}
-            </h1>
-            <p className={s.lead}>
-              <ClaimStatusText status={c.status} />
-            </p>
-            {c.status === "PROPOSED" && <p className={s.lead}>This proposal has no effect on the market until an administrator reviews and approves it.</p>}
-            {c.status === "UNDER_REVIEW" && (
-              <p className={s.lead}>
-                Under review: new positions are off on-chain until an administrator approves or rejects it. The mark moves only after approval.
-              </p>
-            )}
-          </header>
+          <PageHeader
+            title={`${c.player}, ${eurMillions(BigInt(c.feeEur))}`}
+            meta={
+              c.status === "PROPOSED"
+                ? "This proposal has no effect on the market until an administrator reviews and approves it."
+                : c.status === "UNDER_REVIEW"
+                  ? "Under review: new positions are off on-chain until an administrator approves or rejects it. The mark moves only after approval."
+                  : undefined
+            }
+            actions={<ClaimStatusText status={c.status} />}
+          />
 
           <section className={s.section} aria-labelledby="claim-facts">
             <h2 id="claim-facts" className={s.sectionTitle}>
-              Claim
+              Proposal
             </h2>
             <dl className={s.facts}>
               <div className={s.fact}>

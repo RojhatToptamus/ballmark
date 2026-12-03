@@ -55,6 +55,8 @@ interface Action {
   onClick?: () => void;
   /** Why the action is disabled; null when it can be used. */
   reason: string | null;
+  /** The reason is the button's label, not a line under it (a missing input: "Enter an amount"). */
+  inLabel?: boolean;
   note?: string;
 }
 
@@ -217,7 +219,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
       const ok = await run({ title: takeLabel(fresh.filledQty), count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
       if (ok) setAmount("");
     } catch (e) {
-      setNotice(`The order could not be checked. ${e instanceof Error ? e.message : String(e)}`);
+      setNotice(`The order book could not be read, so nothing was sent. ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -237,7 +239,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
         build: async () => {
           const fresh = await readUserSnapshot(connection, chain, publicKey, accounts);
           slot = reserveSlot(bookKey.toBase58(), fresh.orders);
-          if (!slot) throw new Error("All 8 order slots are in use or being filled. Cancel an order first.");
+          if (!slot) throw new Error("All 8 order slots are in use or being filled. Cancel an order, then try again.");
           return placeOrderIxs(chain, publicKey, { book: bookKey }, { side: side === "long" ? "bid" : "ask", price: limitPrice, qty: orderQty, index: slot.index, flags });
         },
       });
@@ -258,6 +260,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
 
   const action = ((): Action => {
     const blocked = (reason: string): Action => ({ label: sideWord, variant: side, reason });
+    const missing = (reason: string): Action => ({ label: reason, variant: side, reason, inLabel: true });
     if (!publicKey) return { label: "Connect wallet to trade", variant: "primary", onClick: openConnect, reason: null };
     if (!status || !mark) return blocked(state.isError ? "Market data unavailable" : "Loading market data");
     if (accounts.isError) return blocked("Trading account lookup failed");
@@ -267,31 +270,39 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
       const label = "Create trading account";
       if (rent === undefined) return { label, variant: "primary", reason: creation.isError ? "The account cost could not be read" : "Reading the account cost" };
       const need = rent + FEE_RESERVE_LAMPORTS;
-      if (snap.lamports < need) return { label, variant: "primary", reason: `Your wallet needs ${sol(need, "ceil")} SOL for rent and fees. Use the test faucet in the account panel.` };
-      return { label, variant: "primary", onClick: () => void createAccount(), reason: null, note: `One transaction. Your wallet pays ${sol(rent, "ceil")} SOL of rent for the two accounts.` };
+      if (snap.lamports < need) return { label, variant: "primary", reason: `Your wallet needs ${sol(need, "ceil")} SOL for rent and fees. Use the test faucet below.` };
+      return { label, variant: "primary", onClick: () => void createAccount(), reason: null, note: `One transaction. Rent: ${sol(rent, "ceil")} SOL from your wallet.` };
     }
-    if (needsDeposit) return { label: "Deposit test USDC", variant: "primary", onClick: () => openFunds("deposit"), reason: null, note: "Your trading account is empty. Deposit collateral to trade." };
+    if (needsDeposit) return { label: "Deposit test USDC", variant: "primary", onClick: () => openFunds("deposit"), reason: null, note: "Deposit collateral to trade." };
 
     if (kind === "market" && status.openBlocked && !reducing) return blocked(status.openBlocked);
     if (kind === "limit" && !status.ordersAllowed) return blocked(status.openBlocked ?? "Orders are not accepted now");
     if (kind === "limit" && freeOrderSlot(snap.orders) === null) return blocked("All 8 order slots are in use. Cancel an order first.");
-    if (kind === "limit" && !limitParsed) return blocked("Enter a limit price");
+    if (kind === "limit" && !limitParsed) return missing("Enter a limit price");
     if (limitParsed && !limitParsed.ok) return blocked(limitParsed.reason);
     if (kind === "limit" && !limitPrice) return blocked("Enter a limit price above zero");
-    if (!amountParsed) return blocked("Enter an amount");
+    if (!amountParsed) return missing("Enter an amount");
     if (!amountParsed.ok) return blocked(amountParsed.reason);
     if (!qty) return blocked("Enter an amount above zero");
     if (kind === "limit") return { label: `Place ${side} order`, variant: side, onClick: () => void submitLimit(), reason: null };
 
     if (previewQty !== qty || preview.isFetching) return blocked("Checking the order book");
-    if (preview.isError) return blocked("The order could not be checked. Try again.");
+    if (preview.isError) return blocked("The order book could not be read. Edit the amount to try again.");
     const p = preview.data;
     if (!p) return blocked("Checking the order book");
     if (p.failure) return blocked(describeTxFailure(p.failure));
-    if (p.filledQty === 0n) return blocked("No resting order can fill this now. Resting orders appear in the book.");
+    if (p.filledQty === 0n) return blocked("No resting order within the trade band can fill this now.");
     return { label: takeLabel(p.filledQty), variant: side, onClick: () => void submitMarket(), reason: null };
   })();
 
+  // The last preview stays in place, dimmed, while the next simulation runs, so the ticket does not jump.
+  const [lastPreview, setLastPreview] = useState<TradePreview | null>(null);
+  const fresh = preview.data && !preview.data.failure && preview.data.filledQty > 0n && previewQty === qty ? preview.data : null;
+  useEffect(() => {
+    if (fresh) setLastPreview(fresh);
+  }, [fresh]);
+  const pendingPreview = previewQty !== qty || preview.isFetching;
+  const shownPreview = kind === "market" && canPreview ? (fresh ?? (pendingPreview ? lastPreview : null)) : null;
   const inputError = amountParsed && !amountParsed.ok ? amountParsed.reason : null;
   const conversion =
     qty !== null && sizePrice
@@ -389,9 +400,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
         ))}
       </div>
 
-      {kind === "market" && preview.data && !preview.data.failure && preview.data.filledQty > 0n && previewQty === qty && (
-        <PreviewRows p={preview.data} />
-      )}
+      {shownPreview && <PreviewRows p={shownPreview} stale={shownPreview !== fresh} />}
       {kind === "limit" && ready && qty && limitPrice && mk && status && (
         <LimitNotes
           qty={qty}
@@ -405,14 +414,14 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
         />
       )}
 
-      <Button variant={action.variant} size="lg" block disabled={action.reason !== null || busy} loading={busy} onClick={action.onClick} aria-describedby={ids.reason}>
+      <Button variant={action.inLabel ? "secondary" : action.variant} size="lg" block disabled={action.reason !== null || busy} loading={busy} onClick={action.onClick} aria-describedby={ids.reason}>
         {action.label}
       </Button>
       <p id={ids.reason} className={s.reason} aria-live="polite">
-        {notice ?? action.reason ?? action.note ?? " "}
+        {notice ?? (action.inLabel ? null : action.reason) ?? action.note ?? " "}
       </p>
       <p className={s.footnote}>
-        1x only: you put up the full value of the position. <TextButton onClick={showDisclosure}>Risk disclosure</TextButton>
+        Positions are 1x: each locks its full value as collateral. <TextButton onClick={showDisclosure}>Risk disclosure</TextButton>
       </p>
     </div>
   );

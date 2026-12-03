@@ -1,69 +1,80 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--space-2);
 }
 
 .option {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--space-3);
   width: 100%;
-  min-height: 56px;
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  min-height: var(--row-tall);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--line-control);
+  border-radius: var(--radius-md);
   background: var(--surface);
+  color: var(--text);
   text-align: left;
-  transition: background-color var(--dur-press) var(--ease), border-color var(--dur-press) var(--ease);
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
 }
 
-@media (hover: hover) {
+.option:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
   .option:hover:not(:disabled) {
-    background: var(--surface-2);
+    background: var(--fill-subtle);
     border-color: var(--line-strong);
   }
 }
 
 .option:disabled {
-  cursor: progress;
+  color: var(--text-2);
 }
 
 .icon {
   flex: none;
-  border-radius: var(--r-sm);
+  width: var(--avatar-md);
+  height: var(--avatar-md);
+  border-radius: var(--radius-sm);
 }
 
 .name {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   min-width: 0;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .note {
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-  font-weight: 400;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-regular);
 }
 
 .status {
-  margin-left: auto;
   color: var(--text-2);
-  font-size: var(--fs-caption);
-}
-
-.hint {
-  margin-top: var(--sp-4);
-  color: var(--text-2);
+  font-size: var(--text-xs);
 }
 
 .error {
-  margin-bottom: var(--sp-4);
-  padding: var(--sp-3);
-  border-radius: var(--r-md);
-  background: var(--short-tint);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--negative-tint);
   color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.hint {
+  margin-top: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }

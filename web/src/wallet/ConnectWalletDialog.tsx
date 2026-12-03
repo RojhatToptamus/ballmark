@@ -47,7 +47,7 @@ export function ConnectWalletDialog({ open, onOpenChange }: { open: boolean; onO
         {test && (
           <li>
             <button type="button" className={s.option} onClick={() => choose(test)} disabled={connecting} aria-describedby="test-wallet-note">
-              <TestWalletIcon size={32} />
+              <TestWalletIcon />
               <span className={s.name}>
                 Test wallet for this browser
                 <span id="test-wallet-note" className={s.note}>

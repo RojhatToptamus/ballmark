@@ -1,88 +1,122 @@
-// The connected wallet in this market: a summary row first, then the position, open orders, activity and the
-// account. Every number is read from chain or derived from indexed on-chain history.
+// The connected wallet across markets (DESIGN.md 10.6): one overview of the account with its actions, then the
+// position, open orders and activity. Every number is read from chain or derived from indexed on-chain history.
 import { useWallet } from "@solana/wallet-adapter-react";
-import { usdc } from "../lib/format";
+import type { ReactNode } from "react";
+import { describeFailure } from "../lib/failure";
+import { shortAddress, sol, usdc } from "../lib/format";
 import { netDeposits } from "../lib/pnl";
-import { AccountPanel } from "../market/AccountPanel";
 import { ActivityList } from "../market/ActivityList";
-import { ConnectFirst } from "../market/ConnectFirst";
-import { Orders, Positions } from "../market/MarketTabs";
 import { NotDerived, Pnl } from "../market/derived";
-import { useUserSnapshot, useWalletHistory } from "../network/queries";
+import { useFaucet } from "../market/faucet";
+import { useFunds } from "../market/Funds";
+import { Orders, Positions } from "../market/MarketTabs";
+import { useNetwork } from "../network/NetworkProvider";
+import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
+import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
+import { PageHeader } from "../ui/PageHeader";
+import { Delayed, Empty, Skeleton } from "../ui/states";
 import { Term } from "../ui/Tip";
-import { Skeleton } from "../ui/states";
-import s from "./pages.module.css";
+import { useWalletUi } from "../wallet/walletUi";
+import s from "./PortfolioPage.module.css";
 
 export function PortfolioPage() {
   const { publicKey } = useWallet();
+  const { openConnect } = useWalletUi();
   return (
     <div className={s.page}>
-      <h1 className="visually-hidden">Portfolio</h1>
+      <PageHeader title="Portfolio" meta={publicKey ? <>Wallet {shortAddress(publicKey.toBase58())}</> : "Your balances, positions and history."} />
       {publicKey ? (
         <>
-          <Summary />
-          <div className={s.columns}>
-            <div className={s.stack}>
-              <section className={s.section} aria-labelledby="positions-title">
-                <h2 id="positions-title" className={s.sectionTitle}>
-                  Position
-                </h2>
-                <Positions />
-              </section>
-              <section className={s.section} aria-labelledby="orders-title">
-                <Orders
-                  title={
-                    <h2 id="orders-title" className={s.sectionTitle}>
-                      Open orders
-                    </h2>
-                  }
-                />
-              </section>
-              <section className={s.section} aria-labelledby="activity-title">
-                <h2 id="activity-title" className={s.sectionTitle}>
-                  Activity
-                </h2>
-                <ActivityList />
-              </section>
-            </div>
-            <AccountPanel />
-          </div>
+          <Overview />
+          <Section id="positions" title="Position">
+            <Positions showMarket />
+          </Section>
+          <Section id="orders" title="Open orders">
+            <Orders showMarket />
+          </Section>
+          <Section id="activity" title="Activity">
+            <ActivityList />
+          </Section>
         </>
       ) : (
-        <ConnectFirst what="your balances and history" />
+        <Empty title="No wallet connected" action={<Button variant="primary" onClick={openConnect}>Connect wallet</Button>}>
+          Connect a wallet to see your balances, positions and history.
+        </Empty>
       )}
     </div>
   );
 }
 
-/** Equity first, then what can be withdrawn, the P&L since deposit (derived) and the wallet's test USDC. */
-function Summary() {
-  const { publicKey } = useWallet();
-  const snap = useUserSnapshot(publicKey).data;
-  const net = netDeposits(useWalletHistory(publicKey).data);
-  const pf = snap?.portfolio ?? null;
-  const loading = <Skeleton width={96} height={20} />;
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <dl className={s.summary} aria-label="Portfolio summary">
-      <div className={s.summaryMain}>
-        <dt>Equity</dt>
-        <dd>{snap ? pf ? <><Num>{usdc(pf.equity)}</Num> <span className={s.unit}>USDC</span></> : "No trading account" : loading}</dd>
+    <section className={s.section} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} className={s.sectionTitle}>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Equity first, then withdrawable, the derived P&L since deposit and the wallet, with the actions that change them. */
+function Overview() {
+  const { publicKey } = useWallet();
+  const { config } = useNetwork();
+  const accounts = useTradingAccounts(publicKey).data;
+  const snapshot = useUserSnapshot(publicKey);
+  const snap = snapshot.data;
+  const net = netDeposits(useWalletHistory(publicKey).data);
+  const openFunds = useFunds();
+  const faucet = useFaucet(publicKey);
+  const pf = snap?.portfolio ?? null;
+  const none = accounts !== undefined && !accounts.portfolio;
+  const value = (v: ReactNode, width = "10ch") => (snap ? v : <Skeleton width={width} />);
+
+  return (
+    <section className={s.overview} aria-label="Account overview">
+      {snap && snapshot.isError && <Delayed>Balances not updated: {describeFailure(snapshot.error)}</Delayed>}
+      <dl className={s.stats}>
+        <div className={s.main}>
+          <dt>
+            <Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>
+          </dt>
+          <dd>{value(pf ? <><Num>{usdc(pf.equity)}</Num> <span className={s.unit}>USDC</span></> : none ? <span className={s.muted}>No trading account</span> : "—", "12ch")}</dd>
+        </div>
+        <div>
+          <dt>
+            <Term definition="Collateral above the initial margin, rounded down, as of the last settlement.">Withdrawable</Term>
+          </dt>
+          <dd>{value(pf ? <><Num>{usdc(pf.withdrawable, "floor")}</Num> <span className={s.unit}>USDC</span></> : "—")}</dd>
+        </div>
+        <div>
+          <dt>
+            <Term definition="Derived: equity minus deposits plus withdrawals, from this wallet's indexed history. Shown only when that history reaches back to the account creation.">P&L since deposit (derived)</Term>
+          </dt>
+          <dd>{value(!pf ? "—" : net.ok ? <><Pnl value={pf.equity - net.value} /> <span className={s.unit}>USDC</span></> : <NotDerived reason={net.reason} />)}</dd>
+        </div>
+        <div>
+          <dt>Wallet</dt>
+          <dd>
+            {value(<><Num>{usdc(snap?.usdc ?? 0n, "floor")}</Num> <span className={s.unit}>test USDC</span></>)}
+            <span className={s.sub}>{snap ? <><Num>{sol(snap.lamports)}</Num> SOL for fees</> : <Skeleton width="10ch" />}</span>
+          </dd>
+        </div>
+      </dl>
+      <div className={s.actions}>
+        <Button variant="primary" onClick={() => openFunds("deposit")} disabled={!pf}>
+          Deposit
+        </Button>
+        <Button onClick={() => openFunds("withdraw")} disabled={!pf || pf.withdrawable === 0n}>
+          Withdraw
+        </Button>
+        {config.data?.faucet.enabled && (
+          <Button variant="ghost" onClick={() => faucet.mutate()} loading={faucet.isPending}>
+            Get test funds
+          </Button>
+        )}
       </div>
-      <div>
-        <dt>Withdrawable</dt>
-        <dd>{snap ? pf ? <><Num>{usdc(pf.withdrawable, "floor")}</Num> <span className={s.unit}>USDC</span></> : "—" : loading}</dd>
-      </div>
-      <div>
-        <dt>
-          <Term definition="Equity minus deposits plus withdrawals, from this wallet's indexed history. Shown only when that history reaches back to the account creation.">P&L since deposit (derived)</Term>
-        </dt>
-        <dd>{!snap ? loading : !pf ? "—" : net.ok ? <><Pnl value={pf.equity - net.value} /> <span className={s.unit}>USDC</span></> : <NotDerived reason={net.reason} />}</dd>
-      </div>
-      <div>
-        <dt>Wallet test USDC</dt>
-        <dd>{snap ? <><Num>{usdc(snap.usdc, "floor")}</Num> <span className={s.unit}>USDC</span></> : loading}</dd>
-      </div>
-    </dl>
+      {none && <p className={s.note}>Create a trading account from the ticket on a market page. It holds your collateral, positions and orders.</p>}
+    </section>
   );
 }

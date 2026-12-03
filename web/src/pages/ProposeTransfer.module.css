@@ -1,13 +1,13 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--space-4);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--space-1-5);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -17,44 +17,49 @@
 .label {
   padding: 0;
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-  font-weight: 500;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
 }
 
 .value {
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .input {
-  height: 44px;
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--fill);
   color: var(--text);
-  font-size: var(--fs-body);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
 
-.input:focus {
+@media (hover: hover) and (pointer: fine) {
+  .input:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.input:focus-visible {
   outline: none;
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
+  border-color: var(--accent);
+  background: var(--surface);
 }
 
 .input[aria-invalid="true"] {
-  border-color: var(--short);
+  border-color: var(--negative);
 }
 
 .file {
-  font-size: var(--fs-dense);
+  font-size: var(--text-sm);
 }
 
 .note,
 .problem {
-  margin: 0;
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }
 
 .note {
@@ -62,11 +67,11 @@
 }
 
 .problem {
-  color: var(--short);
+  color: var(--negative);
 }
 
 @media (pointer: coarse) {
   .input {
-    height: 48px;
+    font-size: var(--text-lg);
   }
 }

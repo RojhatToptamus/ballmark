@@ -1,13 +1,34 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--space-2);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-sm);
 }
 
 .title {
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  font-weight: 600;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.subhead {
+  margin-top: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
 }
 
 .rows {
@@ -19,11 +40,16 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--sp-3);
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  gap: var(--space-3);
+  min-height: var(--control-sm);
+  padding: var(--space-1) 0;
+  border-bottom: var(--hairline) solid var(--line);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.row:last-child {
+  border-bottom: 0;
 }
 
 .row dt {
@@ -31,77 +57,44 @@
 }
 
 .row dd {
-  margin: 0;
   text-align: right;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .unit {
-  color: var(--text-2);
-  font-size: var(--fs-caption);
+  color: var(--text-3);
 }
 
 .muted {
-  color: var(--text-2);
-}
-
-.note {
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
+  color: var(--text-3);
 }
 
 .faucet {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-}
-
-.faucetHead {
-  display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line);
 }
 
 .faucetText {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
+  min-width: 0;
 }
 
 .faucetTitle {
-  font-weight: 500;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
 }
 
-.tx {
-  margin-right: var(--sp-2);
-  white-space: nowrap;
-}
-
-.error {
-  color: var(--short);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-
-.actions {
-  display: flex;
-  gap: var(--sp-2);
-}
-
-.subhead {
-  margin-top: var(--sp-2);
+.note {
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  font-weight: 500;
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }

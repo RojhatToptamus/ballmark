@@ -1,79 +1,56 @@
 .banner {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  max-width: 80ch;
-  margin-top: var(--sp-4);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--caution-tint);
-}
-
-/* Dark theme: no fill; the caution dot and a hairline carry the state. */
-:global([data-theme="dark"]) .banner {
-  border-color: var(--line);
-  background: none;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--warning-line);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
 }
 
 .title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  font-weight: 600;
-}
-
-.title::before {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--caution);
-  transform: translateY(-2px);
+  font-weight: var(--weight-semibold);
 }
 
 .text {
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  max-width: var(--w-prose);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .progress {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  margin-top: var(--sp-1);
+  gap: var(--space-1-5);
+  max-width: var(--w-prose);
 }
 
 .numbers {
   display: flex;
   justify-content: space-between;
-  gap: var(--sp-3);
-  font-size: var(--fs-dense);
-  line-height: 20px;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .track {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--line);
+  height: var(--space-1);
   overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--warning-line);
 }
 
 .fill {
   height: 100%;
-  background: var(--caution-strong);
-  transition: width var(--dur-layer) var(--ease);
+  background: var(--warning);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
 }
 
 .steps {
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 16px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fill {
-    transition: none;
-  }
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }

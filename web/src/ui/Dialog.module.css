@@ -1,9 +1,11 @@
+/* Dialog (DESIGN.md 9): centered from 768 px, a bottom sheet below. Radix waits for the exit animation, so layers use
+   keyframes; exit is faster than entry. */
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: var(--z-overlay);
+  z-index: var(--z-scrim);
   background: var(--scrim);
-  animation: fade var(--dur-layer) var(--ease);
+  animation: fade-in var(--dur-4) var(--ease-out);
 }
 
 .content {
@@ -12,94 +14,116 @@
   left: 50%;
   top: 50%;
   width: calc(100vw - 2 * var(--gutter));
-  max-height: calc(100dvh - 2 * var(--sp-8));
+  max-height: calc(100dvh - 2 * var(--space-8));
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
+  border: var(--hairline) solid var(--line-overlay);
+  border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-modal);
   transform: translate(-50%, -50%);
-  animation: rise var(--dur-layer) var(--ease);
+  animation: dialog-in var(--dur-4) var(--ease-out);
+}
+
+.content:focus-visible {
+  outline: none;
 }
 
 .narrow {
-  max-width: 440px;
+  max-width: var(--w-dialog-sm);
 }
 
 .wide {
-  max-width: 640px;
+  max-width: var(--w-dialog-md);
 }
 
-.overlay[data-state="closed"],
+.overlay[data-state="closed"] {
+  animation: fade-out var(--dur-3) var(--ease-out) forwards;
+}
+
 .content[data-state="closed"] {
-  animation: fade-out 160ms var(--ease) forwards;
+  animation: dialog-out var(--dur-3) var(--ease-out) forwards;
+}
+
+.grabber {
+  display: none;
 }
 
 .header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--sp-4);
-  padding: var(--sp-5) var(--sp-6) 0;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) 0;
 }
 
 .title {
-  font-size: var(--fs-section);
-  line-height: 26px;
-  letter-spacing: -0.01em;
-  font-weight: 600;
+  padding-top: var(--space-1);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  letter-spacing: var(--tracking-xl);
+  font-weight: var(--weight-semibold);
 }
 
 .close {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-right: calc(-1 * var(--sp-3));
+  width: var(--control-md);
+  height: var(--control-md);
+  margin-right: calc(-1 * var(--space-2));
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
 }
 
-@media (hover: hover) {
+.close:active {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
   .close:hover {
-    background: var(--surface-2);
+    background: var(--fill);
     color: var(--text);
   }
 }
 
 .description {
-  padding: var(--sp-1) var(--sp-6) 0;
+  padding: var(--space-1) var(--space-6) 0;
   color: var(--text-2);
 }
 
 .body {
-  padding: var(--sp-5) var(--sp-6) var(--sp-6);
+  padding: var(--space-5) var(--space-6) var(--space-6);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+@keyframes fade-in {
+  from { opacity: 0; }
 }
 
 @keyframes fade-out {
-  to {
-    opacity: 0;
-  }
+  to { opacity: 0; }
 }
 
-@keyframes rise {
+@keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 8px));
+    transform: translate(-50%, -50%) scale(var(--enter-scale));
   }
 }
 
-@media (max-width: 767px) {
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(var(--enter-scale));
+  }
+}
+
+@media (width < 48rem) {
   .content {
     left: 0;
     right: 0;
@@ -107,44 +131,56 @@
     bottom: 0;
     width: 100%;
     max-width: none;
-    max-height: calc(100dvh - var(--sp-12));
-    border-width: 1px 0 0;
-    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    max-height: var(--h-sheet-max);
+    border-width: var(--hairline) 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     transform: none;
     padding-bottom: env(safe-area-inset-bottom);
-    animation-name: sheet;
+    animation: sheet-in var(--dur-4) var(--ease-drawer);
+  }
+  .content[data-state="closed"] {
+    animation: sheet-out var(--dur-3) var(--ease-drawer) forwards;
+  }
+  .grabber {
+    display: block;
+    width: var(--grabber-w);
+    height: var(--grabber-h);
+    margin: var(--space-2) auto 0;
+    border-radius: var(--radius-full);
+    background: var(--line-control);
   }
   .header {
-    padding: var(--sp-4) var(--gutter) 0;
+    padding: var(--space-2) var(--gutter) 0;
   }
   .description {
-    padding: var(--sp-1) var(--gutter) 0;
+    padding: var(--space-1) var(--gutter) 0;
   }
   .body {
-    padding: var(--sp-4) var(--gutter) var(--sp-6);
+    padding: var(--space-4) var(--gutter) var(--space-6);
   }
-  @keyframes sheet {
-    from {
-      transform: translateY(24px);
-      opacity: 0;
-    }
-  }
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+
+@keyframes sheet-out {
+  to { transform: translateY(100%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .content,
   .content[data-state="closed"] {
-    animation-name: fade;
+    animation-name: fade-in;
   }
   .content[data-state="closed"] {
     animation-name: fade-out;
   }
 }
 
-/* Touch: every target is at least 44 px (DESIGN.md). */
 @media (pointer: coarse) {
   .close {
-    width: 44px;
-    height: 44px;
+    width: var(--touch-min);
+    height: var(--touch-min);
   }
 }

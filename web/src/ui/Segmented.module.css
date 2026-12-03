@@ -1,105 +1,111 @@
+/* Segmented control (DESIGN.md 9): a track with raised selected segment. The side variant fills the selected segment
+   with the side's solid color. The "text" variant is a row of words with an ink underline (order type). */
 .group {
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.track {
+  padding: var(--space-0-5);
+  gap: var(--space-0-5);
+  border-radius: var(--radius-md);
+  background: var(--fill);
 }
 
 .block {
-  display: grid;
+  display: flex;
   width: 100%;
 }
 
-.option {
-  min-width: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  padding: 0 var(--sp-3);
-  background: transparent;
-  color: var(--text-2);
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease), box-shadow var(--dur-press) var(--ease);
+.block .option {
+  flex: 1 1 0;
 }
 
-.md .option {
-  height: 36px;
+.option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+
+.track .option {
+  border-radius: var(--radius-sm);
 }
 
 .sm .option {
-  height: 28px;
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-caption);
+  height: var(--control-xs);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }
 
-@media (hover: hover) {
+.md .option {
+  height: calc(var(--control-md) - 2 * var(--space-0-5));
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+@media (hover: hover) and (pointer: fine) {
   .option:hover:not(:disabled):not([aria-checked="true"]) {
     color: var(--text);
   }
 }
 
-/* The selected segment is marked by fill, text color and a 3:1 outline, never by color alone. */
-.option[aria-checked="true"] {
-  background: var(--control-selected);
+.track .option[aria-checked="true"] {
+  background: var(--surface);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  box-shadow: var(--shadow-selected);
 }
 
-.option[aria-checked="true"][data-tone="long"] {
-  background: var(--long-tint);
-  color: var(--long);
-  box-shadow: inset 0 0 0 1px var(--long);
+.track .option[aria-checked="true"][data-tone="long"] {
+  background: var(--positive-solid);
+  color: var(--on-solid);
 }
 
-.option[aria-checked="true"][data-tone="short"] {
-  background: var(--short-tint);
-  color: var(--short);
-  box-shadow: inset 0 0 0 1px var(--short);
+.track .option[aria-checked="true"][data-tone="short"] {
+  background: var(--negative-solid);
+  color: var(--on-solid);
 }
 
 .option:disabled {
-  opacity: 0.45;
+  color: var(--icon);
 }
 
+/* Words with an underline: the selected word is ink, a 2 px line under it. */
 .text {
-  gap: var(--sp-5);
-  padding: 0;
-  background: transparent;
+  gap: var(--space-4);
 }
 
-.text .option,
-.text.sm .option {
-  height: 32px;
+.text .option {
+  position: relative;
   padding: 0;
-  border-radius: 0;
-  font-size: var(--fs-ui);
+  height: var(--control-sm);
+}
+
+.text .option::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--rule);
+  border-radius: var(--radius-xs);
+  background: var(--text);
+  transform: scaleX(0);
+  transition: transform var(--dur-3) var(--ease-out);
 }
 
 .text .option[aria-checked="true"] {
-  background: transparent;
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--text);
 }
 
-.option:focus-visible {
-  outline-offset: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .option {
-    transition: none;
-  }
-}
-
-/* Touch: every target is at least 44 px (DESIGN.md). */
-@media (pointer: coarse) {
-  .md .option,
-  .sm .option,
-  .text .option,
-  .text.sm .option {
-    min-height: 44px;
-  }
+.text .option[aria-checked="true"]::after {
+  transform: scaleX(1);
 }
