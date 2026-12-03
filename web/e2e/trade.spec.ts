@@ -42,7 +42,7 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await confirmed(taker, "Long 20 units");
   // The size is read back through the ADL index of the long side: after an auto-deleveraging the chain stores
   // raw basis × index, so 20 units can read back as 19.999999. The guardian reads the same portfolio.
-  const positions = taker.locator("table").filter({ hasText: "Liquidation" });
+  const positions = taker.locator("table").filter({ hasText: "Risk levels" });
   await expect(positions).toContainText("Long");
   const owner = (await walletButton(taker).getAttribute("aria-label"))!.replace(/^Wallet /, "");
   const accounts = (await (await request.get(`/api/accounts/${owner}`)).json()) as TradingAccounts;

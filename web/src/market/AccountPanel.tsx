@@ -10,11 +10,13 @@ import { describeFailure } from "../lib/failure";
 import { duration, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
-import { useTradingAccounts, useUserSnapshot } from "../network/queries";
+import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { Term } from "../ui/Tip";
+import { netDeposits } from "../lib/pnl";
+import { NotDerived, Pnl } from "./derived";
 import { useFunds } from "./Funds";
 import s from "./AccountPanel.module.css";
 
@@ -24,6 +26,7 @@ export function AccountPanel() {
   const accounts = useTradingAccounts(publicKey);
   const snapshot = useUserSnapshot(publicKey);
   const openFunds = useFunds();
+  const net = netDeposits(useWalletHistory(publicKey).data);
 
   if (!publicKey) {
     return (
@@ -74,6 +77,11 @@ export function AccountPanel() {
           {pf && (
             <>
               <Row label={<Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>} value={<Num>{usdc(pf.equity)}</Num>} unit="USDC" />
+              <Row
+                label={<Term definition="Equity minus deposits plus withdrawals, from this wallet's indexed history. Shown only when that history reaches back to the account creation. Pending profit counts once it settles into equity.">P&L since deposit (derived)</Term>}
+                value={net.ok ? <Pnl value={pf.equity - net.value} /> : <NotDerived reason={net.reason} />}
+                unit={net.ok ? "USDC" : undefined}
+              />
               {pf.position && pf.position.pendingProfit !== 0n && (
                 <Row
                   label={<Term definition="Profit credited to your position that moves into your equity once the losing side has settled.">Pending profit</Term>}
