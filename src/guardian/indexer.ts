@@ -15,7 +15,7 @@ import { bookFilters, portfolioFilters } from "../sdk/accounts.ts";
 import { parseCoreEvents, type CoreEvent } from "../sdk/events.ts";
 import { tradeFee } from "../sdk/math.ts";
 import type { Store } from "./store.ts";
-import { eventMessage, type EventBody } from "./events.ts";
+import { eventMessage, price, units, usdc, type EventBody } from "./events.ts";
 
 type TradeEvent = Extract<CoreEvent, { type: "trade" }>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -324,15 +324,22 @@ export class Indexer {
   }
 
   /** The event has the fee, the shortfall and the raw basis closed. Size, mark and ADL come from the keeper's record
-   *  of its own liquidation; for another liquidator the raw basis and the indexed mark are used. */
+   *  of its own liquidation, which a simulation produced before sending: they are used only if the executed event is
+   *  the one the simulation showed. Otherwise, and for another liquidator, `qty` is the raw basis closed (before the
+   *  ADL index, so not units) and the sentence says so. */
   private liquidation(at: At, i: number, portfolio: string, evs: CoreEvent[]) {
     const e = evs.find((x) => x.type === "liquidate");
     if (!e || e.type !== "liquidate") return;
-    const d = this.store.liquidation(at.signature);
+    const fee = e.fee.toString(), shortfall = e.shortfall.toString(), id = `${at.signature}:${i}`;
+    const recorded = this.store.liquidation(at.signature), x = recorded?.expected;
+    const same = !!recorded && (!x || (x.rawClose === e.rawClose.toString() && x.fee === fee && x.shortfall === shortfall));
+    if (recorded && !same) this.event(at, `${id}:mismatch`, { type: "guardian", level: "warning" },
+      `The keeper's liquidation ${at.signature} executed differently from its simulation; its size and ADL details are not shown.`);
+    const d = same ? recorded : null;
     const owner = d?.owner ?? this.store.ownerOf(portfolio, "portfolio") ?? portfolio;
     const qty = d?.qty ?? e.rawClose.toString(), markPrice = d?.markPrice ?? this.store.markAt(at.slot) ?? "0";
-    const fee = e.fee.toString(), shortfall = e.shortfall.toString(), id = `${at.signature}:${i}`;
-    this.event(at, `${id}:liquidation`, { type: "liquidation", owner, portfolio, qty, fee, shortfall, markPrice });
+    const text = d ? undefined : `A position with a raw basis of ${units(e.rawClose)} was liquidated near the mark ${price(markPrice)}; liquidation fee ${usdc(fee)}${shortfall !== "0" ? `, uncovered loss ${usdc(shortfall)}` : ""}. The raw basis is the size before the ADL index; this guardian did not send the liquidation, so the size in units is not known.`;
+    this.event(at, `${id}:liquidation`, { type: "liquidation", owner, portfolio, qty, fee, shortfall, markPrice }, text);
     this.activity(owner, at, id, { type: "liquidation", qty, fee, shortfall, markPrice });
     if (!d?.adl) return;
     const { side, closedQty, indexBefore, indexAfter, wallets } = d.adl;

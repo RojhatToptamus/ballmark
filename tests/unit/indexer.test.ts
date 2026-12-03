@@ -1,7 +1,7 @@
 // The indexer against a fake RPC node whose history is pruned, as a local validator prunes it every 512 slots.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Connection, Keypair, TransactionMessage, type ConfirmedSignatureInfo, type VersionedTransactionResponse } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, TransactionMessage, type ConfirmedSignatureInfo, type VersionedTransactionResponse } from "@solana/web3.js";
 import * as L from "../../src/percolator/index.ts";
 import { Indexer } from "../../src/guardian/indexer.ts";
 import { Store } from "../../src/guardian/store.ts";
@@ -13,7 +13,8 @@ const oracle = Keypair.generate().publicKey;
 
 /** A node that knows oracle updates of the market, newest first, and forgets everything below `first`. */
 class FakeNode {
-  txs: { signature: string; slot: number; price: bigint }[] = [];
+  /** Oracle updates, or with `liquidate` a keeper liquidation of `portfolio` with that executed event. */
+  txs: { signature: string; slot: number; price: bigint; liquidate?: { portfolio: PublicKey; rawClose: bigint; fee: bigint; shortfall: bigint } }[] = [];
   first = 0;
   slot = 100;
   /** Transactions of other followed addresses (the Dex, the LimitMatcher program) that carry no core event, newest first. */
@@ -28,6 +29,7 @@ class FakeNode {
   /** Signatures the node lists but does not return yet, with the number of answers without data left. */
   late = new Map<string, number>();
   add(slot: number, price: bigint) { this.txs.unshift({ signature: `sig${slot}`, slot, price }); this.slot = Math.max(this.slot, slot + 2); }
+  addLiquidation(slot: number, liquidate: NonNullable<FakeNode["txs"][number]["liquidate"]>) { this.txs.unshift({ signature: `sig${slot}`, slot, price: 0n, liquidate }); this.slot = Math.max(this.slot, slot + 2); }
   addOther(address: { toBase58(): string }, slot: number) {
     const k = address.toBase58(), list = this.other.get(k) ?? [];
     list.unshift({ signature: `${k.slice(0, 6)}-${slot}`, slot });
@@ -66,9 +68,12 @@ class FakeNode {
           }
           const t = node.txs.find((x) => x.signature === s);
           if (!t) return null;
-          const ix = L.updateOracle(cfg.percolator, { market: cfg.market, oracleAuth: oracle, price: t.price });
+          const lq = t.liquidate, hex = (v: bigint) => `0x${v.toString(16)}`;
+          const ix = lq ? L.liquidate(cfg.percolator, cfg, { market: cfg.market, portfolio: lq.portfolio, liquidatorToken: key(), mode: 0 })
+            : L.updateOracle(cfg.percolator, { market: cfg.market, oracleAuth: oracle, price: t.price });
           const message = new TransactionMessage({ payerKey: oracle, recentBlockhash: key().toBase58(), instructions: [ix] }).compileToV0Message();
-          const logs = [`Program ${cfg.percolator.toBase58()} invoke [1]`, `Program log: 0x1, 0x1, 0x${t.price.toString(16)}, 0x0, 0x0`, `Program ${cfg.percolator.toBase58()} success`];
+          const event = lq ? `Program log: 0x3, ${hex(cfg.marketId << 8n)}, ${hex(lq.rawClose)}, ${hex(lq.fee)}, ${hex(lq.shortfall)}` : `Program log: 0x1, 0x1, 0x${t.price.toString(16)}, 0x0, 0x0`;
+          const logs = [`Program ${cfg.percolator.toBase58()} invoke [1]`, event, `Program ${cfg.percolator.toBase58()} success`];
           return { slot: t.slot, blockTime: null, transaction: { message, signatures: [s] }, meta: { err: null, logMessages: logs, fee: 0, preBalances: [], postBalances: [] } } as unknown as VersionedTransactionResponse;
         });
         return node.reverse ? answers.reverse() : answers;
@@ -178,4 +183,24 @@ test("a transaction older than the node's history is a gap at once", async () =>
   await ix.poll();
   assert.deepEqual(store.marks().map((m) => m.slot), [11]);
   assert.match(store.events().items[0]?.message ?? "", /1 transaction\(s\) of this market were no longer available/);
+});
+
+test("a keeper liquidation shows its size and ADL only if it executed as simulated; another liquidator's shows raw basis", async () => {
+  const node = new FakeNode(), store = new Store(":memory:"), ix = new Indexer(node.conn(), cfg, store, 1_000);
+  const portfolio = key(), executed = { portfolio, rawClose: 100_000_000n, fee: 1_000_000n, shortfall: 0n };
+  const details = (fee: string) => ({ portfolio: portfolio.toBase58(), owner: "alice", side: "long" as const, qty: "95000000", markPrice: "5000000",
+    expected: { rawClose: "100000000", fee, shortfall: "0" }, adl: { side: "short" as const, closedQty: "40000000", indexBefore: "1000000000", indexAfter: "950000000", wallets: [] } });
+  node.add(10, 5_000_000n);
+  node.addLiquidation(11, executed);
+  node.addLiquidation(12, executed);
+  node.addLiquidation(13, executed);
+  store.setLiquidation("sig11", details("1000000")); // as simulated
+  store.setLiquidation("sig12", details("2000000")); // the executed fee differs from the simulation
+  await ix.poll();
+  const ev = store.events({ limit: 50 }).items, at = (sig: string, type: string) => ev.filter((e) => e.signature === sig && e.type === type);
+  assert.equal(at("sig11", "liquidation")[0]?.message, "A position of 95 units was liquidated at the mark €5.00m; liquidation fee 1.00 test USDC.");
+  assert.equal(at("sig11", "adl").length, 1);
+  assert.match(at("sig12", "guardian")[0]?.message ?? "", /executed differently from its simulation/);
+  assert.equal(at("sig12", "adl").length, 0, "no ADL details from a simulation that did not match");
+  for (const sig of ["sig12", "sig13"]) assert.match(at(sig, "liquidation")[0]?.message ?? "", /raw basis of 100 was liquidated.*size in units is not known/);
 });

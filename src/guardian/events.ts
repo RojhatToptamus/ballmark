@@ -26,9 +26,10 @@ function remaining(before: string, after: string): string {
   return `${units(bp * 100n)}%`;
 }
 
-/** The sentence for an event; `guardian` events carry their own text. Numbers are written for people: units,
+/** The sentence for an event; `text` replaces it (`guardian` events always carry their own). Numbers are written for people: units,
  *  prices in EUR millions and fees in euros, never raw E6 or ADL-index values. */
 export function eventMessage(b: EventBody, text?: string): string {
+  if (text !== undefined) return text;
   switch (b.type) {
     case "market_opened": return `The market opened at ${price(b.price)}; the opening auction matched ${quantity(b.matchedQty)}.`;
     case "oi_cap_changed": return b.maxOi === "1"

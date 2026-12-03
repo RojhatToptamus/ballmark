@@ -194,10 +194,12 @@ export class Guardian {
     for (const x of open) {
       if (!unrefreshable.has(x.pubkey.toBase58()) && x.p.capital + x.p.totalLockedMm >= x.p.totalMm) continue; // above maintenance margin
       const ix = L.liquidate(this.P(), this.client.cfg, { market: this.d.market, portfolio: x.pubkey, liquidatorToken: this.d.keeperToken, mode: 0 });
-      const [pre, sim] = await Promise.all([this.client.market(), simulate(this.chain.conn, this.admin.publicKey, [ix], { accounts: [this.d.market] })]);
+      const [pre, sim] = await Promise.all([this.client.market(), simulate(this.chain.conn, this.admin.publicKey, [ix], { accounts: [this.d.market], core: this.P() })]);
       if (sim.failure || !sim.accounts[0]) continue; // e.g. 116: still inside the takeover-only band (patch C3)
       const before = await this.client.view(x.pubkey);
-      const details = liquidationDetails(x, before, pre, L.parseMarket(sim.accounts[0]), open);
+      const ev = sim.events.find((e) => e.type === "liquidate");
+      const details: LiquidationDetails = { ...liquidationDetails(x, before, pre, L.parseMarket(sim.accounts[0]), open),
+        ...(ev?.type === "liquidate" ? { expected: { rawClose: ev.rawClose.toString(), fee: ev.fee.toString(), shortfall: ev.shortfall.toString() } } : {}) };
       await this.chain.send("keeper: Liquidate (mode 0)", [ix], [], undefined, { onSignature: (s) => this.store.setLiquidation(s, details) });
       this.say(`[guardian] liquidated ${before.side} ${before.qty} of ${x.pubkey.toBase58()} at mark ${pre.markPrice}`);
     }

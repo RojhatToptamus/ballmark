@@ -329,7 +329,9 @@ Operational limits of this prototype:
   elsewhere with a copy of the deployment record is not detected.
 - Indexed history is complete only while the guardian runs: a local validator keeps a few minutes of transactions.
 - The indexed history cannot show the price-impact fee of a side that paid a spread (no event carries it), and shows
-  ADL reductions only for liquidations that this guardian sent.
+  ADL reductions only for liquidations that this guardian sent and that executed as their simulation before sending
+  showed (same raw close, fee and shortfall). For any other liquidation `qty` is the raw basis closed, before the ADL
+  index, and the event's sentence says that the size in units is not known.
 - State is kept in files and SQLite on one host. The admin token is shared, the API has no TLS, and the market's
   oracle key is stored in plain JSON.
 
