@@ -192,7 +192,7 @@ the guardian and the tests use the same builders, so every instruction has one i
 | Builders | `depositIxs`, `withdrawIxs`, `placeOrderIxs`, `cancelOrderIxs`, `fillIxs` |
 | Limits | The planner models LIMIT orders only. Stop-loss, take-profit, trailing and TWAP orders, and one-cancels-other links, placed by other clients are not in `GET /book` and are not planned, so the shown depth can differ from what fills; the simulation in `previewTake` shows what the chain does |
 | Configuration | `verifyChainConfig(conn, cfg)`: one RPC call that checks the data from `GET /config` against the chain (programs executable, Dex and market owned by the core, market of this Dex and id, mint, decimals and vault of the Dex). Run it once after loading the configuration |
-| Trading | `planTake` (with `slippageBps`, default 10: a fill at the mark may follow the mark by that much against the taker; the plan and the preview report `worstAcceptablePrice`), `planClose` (pass the position with its `rawBasis` and the `MarketView`: after ADL each fill is capped at the core's remaining close cap, so a close never opens the other side), `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
+| Trading | `planTake` (with `slippageBps`, default 10: a fill at the mark may follow the mark by that much against the taker; the plan and the preview report `worstAcceptablePrice`), `planClose` (pass the position with its `rawBasis`, the `MarketView` and `makers`, each maker's raw basis on the other side: each fill is replayed as the core executes it, so a close ends at exactly zero; `previewTake` with `reduce: true` reads the makers itself), `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
 | Transactions | `simulate`, `sendAndConfirm` (confirmation by polling, no websocket), `TxFailure` with `describeFailure` |
 | Other | `parseCoreEvents`, `liquidationMarks`, `createApiClient` for every endpoint above |
 
@@ -233,7 +233,10 @@ are in a USDC-like token (the prototype mints its own test token).
   The fixing does not clear the trade premium: premium left from earlier trades keeps moving the mark after the
   carry (measured on devnet: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
 - **Liquidation and ADL.** A liquidated position is closed at the mark and the opposite side is reduced pro
-  rata, keeping the profit earned so far.
+  rata, keeping the profit earned so far. After ADL a close needs care: a netted fill of the core's close cap against
+  a maker who can close only part of it ends one raw unit (0.000001 units) beyond zero, because the core first closes
+  that part with the raw reduction rounded up. The SDK plans one raw unit less in that case, which ends at exactly
+  zero (measured on localnet, `pnpm test:close-exact`).
 - **Deficit reset.** If a loss outgrows the loser's collateral, the market enters deficit mode; the guardian
   winds it down, pays winners pro rata, and reopens the same market.
 

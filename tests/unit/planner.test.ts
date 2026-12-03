@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@solana/web3.js";
 import { planClose, planTake, fillPrice, MAX_FILLS_PER_TRANSACTION } from "../../src/sdk/planner.ts";
+import { exactCloseQty, nettedClose, type CloseState } from "../../src/sdk/math.ts";
 import type { RestingOrder } from "../../src/sdk/book.ts";
 import { ORDER_FLAG } from "../../src/sdk/index.ts";
 import { priceBand } from "../../src/sdk/math.ts";
@@ -137,4 +138,24 @@ test("slippage tolerance: a fill at the mark may move with the mark by the toler
   assert.equal(sell.worstAcceptablePrice, 4_987_500n);
   assert.equal(planTake([improve], { side: "buy", qty: 1n, slippageBps: 0 }, market).fills[0].limit, M, "0: exactly the planned price");
   assert.throws(() => planTake([improve], { side: "buy", qty: 1n, slippageBps: 301 }, market), /slippageBps/);
+});
+
+test("a netted close against a maker who can close only part of it: closeQty crosses zero by one raw unit, exactCloseQty does not", () => {
+  // measured on localnet (pnpm test:close-exact): long side oi 28, raw 88 after ADL; alice raw 60; bob short 8
+  const s: CloseState = { leg: 60_000_000n, side: { oi: 28_000_000n, raw: 88_000_000n }, maker: 8_000_000n, other: { oi: 28_000_000n, raw: 28_000_000n } };
+  assert.equal(nettedClose(s, 19_090_910n).opened, 1n, "the close cap opens a short of one raw unit");
+  assert.equal(exactCloseQty(s), 19_090_909n);
+  const r = nettedClose(s, exactCloseQty(s));
+  assert.deepEqual([r.state.leg, r.opened], [0n, 0n]);
+  // every small state: the exact quantity ends at zero, and no smaller fill crosses
+  for (let S = 2n; S <= 24n; S++) for (let O = 1n; O <= S; O++) for (let R = 1n; R <= S; R++) for (let M = 0n; M <= 8n; M++) {
+    const st: CloseState = { leg: R, side: { oi: O, raw: S }, maker: M, other: { oi: 8n, raw: 8n } }, q = exactCloseQty(st);
+    const end = nettedClose(st, q);
+    assert.deepEqual([end.state.leg, end.opened], [0n, 0n], `S ${S} O ${O} R ${R} M ${M}`);
+    for (let k = 1n; k < q; k++) assert.equal(nettedClose(st, k).opened, 0n);
+  }
+  const bids = [order({ side: "bid", price: M, qty: 20_000_000n })];
+  const plan = planClose(bids, { side: "long", closeQty: 19_090_910n, rawBasis: 60_000_000n }, { ...market, oiLong: 28_000_000n, rawBasisLong: 88_000_000n, oiShort: 28_000_000n, rawBasisShort: 28_000_000n },
+    { makers: new Map([[bids[0].portfolio.toBase58(), 8_000_000n]]) });
+  assert.deepEqual([plan.fills[0].qty, plan.unfilledQty], [19_090_909n, 0n]);
 });

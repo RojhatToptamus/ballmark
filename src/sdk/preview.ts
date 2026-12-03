@@ -5,7 +5,8 @@ import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import type { ChainConfig } from "./config.ts";
 import type { RestingOrder } from "./book.ts";
 import { fillIxs, type FillTarget } from "./instructions.ts";
-import { planTake, type PlannedFill, type TakePlan, type TakeRequest } from "./planner.ts";
+import * as L from "../percolator/index.ts";
+import { capClose, planTake, type PlannedFill, type TakePlan, type TakeRequest } from "./planner.ts";
 import { marketView, portfolioView, type MarketView, type PortfolioView } from "./reads.ts";
 import { simulate, type Simulation } from "./transactions.ts";
 import { TxFailure } from "./errors.ts";
@@ -129,8 +130,26 @@ async function simulatePlan(conn: Connection, cfg: ChainConfig, owner: PublicKey
   } };
 }
 
+/** A closing request (`reduce`) is capped so that the position ends at exactly zero: the taker's portfolio and the
+ *  makers' portfolios are read in one call, for the makers' legs on the other side (sdk/planner capClose). */
+async function exactClose(conn: Connection, cfg: ChainConfig, accounts: { portfolio: PublicKey }, plan: TakePlan, mk: MarketView): Promise<TakePlan> {
+  if (!plan.request.reduce || !plan.fills.length) return plan;
+  const makers = [...new Map(plan.fills.map((f) => [f.order.portfolio.toBase58(), f.order.portfolio])).values()];
+  const infos = await conn.getMultipleAccountsInfo([accounts.portfolio, ...makers], "confirmed");
+  const taker = infos[0] ? portfolioView(accounts.portfolio, infos[0].data, mk).position : null;
+  if (!taker) return plan;
+  const other = taker.side === "long" ? L.SIDE.SHORT : L.SIDE.LONG, legs = new Map<string, bigint>();
+  makers.forEach((m, i) => {
+    const info = infos[i + 1];
+    const leg = info ? L.parsePortfolio(info.data).legs.find((l) => l.market.equals(cfg.market) && l.side === other && l.rawBasis > 0n) : undefined;
+    legs.set(m.toBase58(), leg?.rawBasis ?? 0n);
+  });
+  return capClose(plan, taker, mk, legs);
+}
+
 /**
- * Plan the take on a fresh read of the market, then simulate it. When a maker's fill fails, that maker is dropped
+ * Plan the take on a fresh read of the market, then simulate it. A closing request (`reduce`) is planned to end at
+ * exactly zero (see exactClose). When a maker's fill fails, that maker is dropped
  * and the take is planned and simulated again, at most once per maker. `orders` is the current book
  * (GET /book, orderFromWire, or fetchRestingOrders).
  */
@@ -141,7 +160,7 @@ export async function previewTake(conn: Connection, cfg: ChainConfig, owner: Pub
   const market = { markPrice: mk.markPrice, band: mk.band, slot: BigInt(context.slot) };
   const dropped: TradePreview["dropped"] = [];
   for (;;) {
-    const plan = planTake(orders, { ...request, excludeBooks: [...(request.excludeBooks ?? []), ...dropped.map((d) => d.book)] }, market);
+    const plan = await exactClose(conn, cfg, accounts, planTake(orders, { ...request, excludeBooks: [...(request.excludeBooks ?? []), ...dropped.map((d) => d.book)] }, market), mk);
     const r = await simulatePlan(conn, cfg, owner, accounts, plan, mk);
     if (r.kind === "maker") { dropped.push({ book: r.book, owner: r.owner, failure: r.failure }); continue; }
     if (r.kind === "ok") return { ...r.preview, plan, dropped, worstAcceptablePrice: plan.worstAcceptablePrice };
