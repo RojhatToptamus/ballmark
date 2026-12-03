@@ -1,7 +1,8 @@
 import { fillPrice, orderFromWire } from "@ballmark/sdk";
-import type { BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
+import type { BookSnapshot, MarketState, PortfolioSummary, TradingAccounts } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
-import { acknowledgeRisks, confirmed, limitOrder, onboard, ordersTable, ticketOf } from "./wallet";
+import { units } from "../src/lib/format";
+import { acknowledgeRisks, confirmed, limitOrder, onboard, ordersTable, ticketOf, walletButton } from "./wallet";
 
 // Two test wallets in two browser contexts trade through the order book with real transactions on localnet. Wallet A
 // rests orders, wallet B takes part of A's ask, closes and withdraws, and A cancels the rest. The market must be open.
@@ -39,9 +40,15 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await buy.click();
   await acknowledgeRisks(taker);
   await confirmed(taker, "Long 20 units");
+  // The size is read back through the ADL index of the long side: after an auto-deleveraging the chain stores
+  // raw basis × index, so 20 units can read back as 19.999999. The guardian reads the same portfolio.
   const positions = taker.locator("table").filter({ hasText: "Liquidation" });
   await expect(positions).toContainText("Long");
-  await expect(positions).toContainText("20");
+  const owner = (await walletButton(taker).getAttribute("aria-label"))!.replace(/^Wallet /, "");
+  const accounts = (await (await request.get(`/api/accounts/${owner}`)).json()) as TradingAccounts;
+  const pf = (await (await request.get(`/api/portfolio/${accounts.portfolio}`)).json()) as PortfolioSummary;
+  expect(BigInt(pf.qty)).toBeGreaterThan(19_990_000n);
+  await expect(positions.locator("td").nth(1)).toHaveText(units(BigInt(pf.qty), "floor"));
 
   // A's ask was filled in part: 20 of 40 units remain, read from A's book on chain.
   await maker.getByRole("tab", { name: /^Orders/ }).click();
@@ -60,7 +67,7 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await withdraw.getByRole("button", { name: "Withdraw test USDC" }).click();
   await confirmed(taker, /^Withdraw [\d,.]+ USDC/);
 
-  await ordersTable(maker).getByRole("button", { name: "Cancel all" }).click();
+  await maker.getByRole("button", { name: "Cancel all" }).click();
   await confirmed(maker, "Cancel all orders");
   await expect(maker.getByText("No open orders")).toBeVisible({ timeout: 30_000 });
 });
