@@ -6,7 +6,7 @@
 // that node and is reported as a guardian warning. Progress is kept as a slot per followed account, not as a
 // signature: a pruned signature cannot serve as a getSignaturesForAddress cursor. The LimitMatcher program is shared by
 // every deployment on a cluster, so a fresh store starts at the deployment's first transaction, not at slot 0.
-import { Connection, PublicKey, type VersionedTransactionResponse } from "@solana/web3.js";
+import { Connection, PublicKey, type ConfirmedSignatureInfo, type VersionedTransactionResponse } from "@solana/web3.js";
 import * as L from "../percolator/index.ts";
 import { LM } from "../percolator/index.ts";
 import type { Activity, MarketEvent, Trade } from "../sdk/api-types.ts";
@@ -35,6 +35,8 @@ const RESCAN_SLOTS = 150;
 /** A listed transaction that the node does not return is asked for again in this many polls before it counts as a
  *  gap (unless its slot is older than the node's history). */
 const MAX_TRIES = 5;
+/** A node that cleans up its ledger answers with this when a request reaches purged slots. */
+const CLEANED_UP = /cleaned up/i;
 
 export class Indexer {
   health: { lastSlot: number | null; lastPollAt: string | null; lastError: string | null } = { lastSlot: null, lastPollAt: null, lastError: null };
@@ -88,20 +90,20 @@ export class Indexer {
       if (!this.gapChecked) await this.checkGap(slot);
       const origin = await this.origin();
       const found = new Map<string, { slot: number; ok: boolean; pos: number }>();
+      /** The lowest slot that a listing needed but that lay in purged history (null: none). */
+      let purgedFrom: number | null = null;
       for (const address of [this.cfg.market, this.cfg.dex, this.cfg.limitMatcher]) {
         const key = address.toBase58(), floor = floors[key] ?? origin, from = Math.max(origin, floor - RESCAN_SLOTS);
-        let before: string | undefined, pos = 0, done = false;
-        while (!done) {
-          const page = await this.conn.getSignaturesForAddress(address, { before, limit: 1000 }, "confirmed");
-          for (const s of page) {
-            if (s.slot < from) { done = true; break; }
-            newest[key] = Math.max(newest[key] ?? floor, s.slot);
-            if (!found.has(s.signature)) found.set(s.signature, { slot: s.slot, ok: s.err === null, pos: pos++ });
-          }
-          if (page.length < 1000) break;
-          before = page[page.length - 1].signature;
+        const { sigs, cleaned } = await this.listSince(address, from);
+        let pos = 0;
+        for (const s of sigs) {
+          newest[key] = Math.max(newest[key] ?? floor, s.slot);
+          if (!found.has(s.signature)) found.set(s.signature, { slot: s.slot, ok: s.err === null, pos: pos++ });
         }
+        if (cleaned) purgedFrom = Math.min(purgedFrom ?? from, from);
       }
+      // a listing reached purged history: if the store had not indexed that far, what lay there is lost
+      if (purgedFrom !== null) await this.recordPurged(purgedFrom, slot);
       // oldest first; a list is newest first, so a higher position is older within the same slot
       const todo = [...found].filter(([sig]) => !this.store.isSeen(sig)).sort(([, a], [, b]) => a.slot - b.slot || b.pos - a.pos);
       let missing = 0, firstAvailable: number | null = null;
@@ -110,7 +112,7 @@ export class Indexer {
       batches: for (let i = 0; i < todo.length; i += this.batchSize) {
         if (i > 0 && this.spacingMs) await sleep(this.batchSize * this.spacingMs);
         const batch = todo.slice(i, i + this.batchSize), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
-        const txs = live.length ? await this.conn.getTransactions(live, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }) : [];
+        const txs = live.length ? await this.fetch(live) : [];
         // JSON-RPC allows batch answers in any order, and the public devnet endpoint uses that: match each answer by
         // its own signature (the first one is the transaction's id), never by its position in the batch
         const bySig = new Map(txs.flatMap((tx) => (tx ? [[tx.transaction.signatures[0], tx] as const] : [])));
@@ -158,13 +160,8 @@ export class Indexer {
   private async origin(): Promise<number> {
     const known = this.store.meta<number>("origin");
     if (typeof known === "number") { await this.originTime(known); return known; }
-    let before: string | undefined, oldest = 0, time: number | null = null;
-    for (;;) {
-      const page = await this.conn.getSignaturesForAddress(this.cfg.dex, { before, limit: 1000 }, "confirmed");
-      if (page.length) { oldest = page[page.length - 1].slot; time = page[page.length - 1].blockTime ?? null; }
-      if (page.length < 1000) break;
-      before = page[page.length - 1].signature;
-    }
+    const { sigs } = await this.listSince(this.cfg.dex, 0);
+    const oldest = sigs.at(-1)?.slot ?? 0, time = sigs.at(-1)?.blockTime ?? null;
     this.store.setMeta("origin", oldest);
     if (time !== null) this.store.setMeta("originTime", time);
     return oldest;
@@ -186,9 +183,56 @@ export class Indexer {
   private async checkGap(slot: number) {
     const last = this.store.meta<number>("indexedThrough") ?? 0;
     const first = last > 0 ? await this.conn.getFirstAvailableBlock() : 0;
-    if (first > last + 1) this.event({ signature: null, slot, blockTime: null }, `gap:${last}:${first}`, { type: "guardian", level: "warning" },
-      `The indexer stopped at slot ${last} and the RPC node keeps history only from slot ${first}; transactions in between are missing from the indexed history.`);
+    if (first > last + 1) this.gap(last, first, slot);
     this.gapChecked = true;
+  }
+  private gap(last: number, first: number, slot: number) {
+    this.event({ signature: null, slot, blockTime: null }, `gap:${last}:${first}`, { type: "guardian", level: "warning" },
+      `The indexer stopped at slot ${last} and the RPC node keeps history only from slot ${first}; transactions in between are missing from the indexed history.`);
+  }
+  /** A listing needed history from slot `from` and reached purged slots. That is a gap only when the node's history
+   *  now starts after `from` and after the slot the store had indexed through; otherwise the purged slots lie below
+   *  everything the store still needed (for example older transactions of the shared LimitMatcher program). */
+  private async recordPurged(from: number, slot: number) {
+    const last = this.store.meta<number>("indexedThrough") ?? 0, first = await this.conn.getFirstAvailableBlock();
+    if (first > from && first > last + 1) this.gap(last, first, slot);
+  }
+
+  /** Signatures of `address` from the newest down to slot `from`, newest first. A node that cleans up its ledger can
+   *  still list signatures of purged slots and then fails the whole page with "slot cleaned up". The page then shrinks
+   *  (1000, 100, 10, 1 signatures), so that every signature above the purged slots is still listed; `cleaned` says that
+   *  the listing stopped at purged history. */
+  private async listSince(address: PublicKey, from: number): Promise<{ sigs: ConfirmedSignatureInfo[]; cleaned: boolean }> {
+    const sigs: ConfirmedSignatureInfo[] = [];
+    let before: string | undefined, limit = 1000;
+    for (;;) {
+      let page: ConfirmedSignatureInfo[];
+      try { page = await this.conn.getSignaturesForAddress(address, { before, limit }, "confirmed"); }
+      catch (e) {
+        if (!CLEANED_UP.test((e as Error).message)) throw e;
+        if (limit > 1) { limit = Math.max(1, Math.floor(limit / 10)); continue; }
+        return { sigs, cleaned: true };
+      }
+      for (const s of page) { if (s.slot < from) return { sigs, cleaned: false }; sigs.push(s); }
+      if (page.length < limit) return { sigs, cleaned: false };
+      before = page[page.length - 1].signature;
+    }
+  }
+
+  /** Transactions of `sigs`. If the batch fails because a slot was purged, each one is asked for alone, and a purged
+   *  one counts as not returned (then it is a gap when its slot is older than the node's history). */
+  private async fetch(sigs: string[]): Promise<(VersionedTransactionResponse | null)[]> {
+    const opts = { commitment: "confirmed", maxSupportedTransactionVersion: 0 } as const;
+    try { return await this.conn.getTransactions(sigs, opts); }
+    catch (e) {
+      if (!CLEANED_UP.test((e as Error).message)) throw e;
+      const out: (VersionedTransactionResponse | null)[] = [];
+      for (const sig of sigs) {
+        try { out.push(await this.conn.getTransaction(sig, opts)); }
+        catch (e2) { if (!CLEANED_UP.test((e2 as Error).message)) throw e2; out.push(null); }
+      }
+      return out;
+    }
   }
 
   /** Owners of portfolios and books that instructions in `txs` touch and the store does not know yet. */

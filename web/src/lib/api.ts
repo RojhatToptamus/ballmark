@@ -125,7 +125,7 @@ const config = object<PublicConfig>({
 const marketSummary = object<MarketSummary>({
   id: u64, address: base58, player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str), fictional: bool }), phase,
   markPrice: u64, oiLong: u64, maxOi: u64, mark24hAgo: nullable(u64), opening: nullable(object<NonNullable<MarketSummary["opening"]>>({ price: u64, blockTime: int })),
-  volume24hUsdc: nullable(u64), trades24h: nullable(int), indexedSince: nullable(int), asOfSlot: int,
+  volume24hUsdc: nullable(u64), trades24h: nullable(int), mark24h: nullable(array(object<{ t: number; p: string }>({ t: int, p: u64 }))), indexedSince: nullable(int), asOfSlot: int,
 });
 
 const marketState = object<MarketState>({
