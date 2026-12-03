@@ -68,3 +68,17 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
       return { ...base, label: "Closed", tone: "neutral", note: "This market is closed.", openBlocked: "The market is closed", ordersAllowed: false };
   }
 }
+
+/**
+ * Oracle updates the guardian needs to carry the mark from `mark` to `target`: each step moves it by at most
+ * maxMoveBps of the current mark, in the integer arithmetic of the guardian's carryStep. Null above `limit` steps.
+ */
+export function carrySteps(mark: bigint, target: bigint, maxMoveBps: number, limit = 10_000): number | null {
+  let m = mark, n = 0;
+  while (m !== target) {
+    const lim = (m * BigInt(maxMoveBps)) / 10_000n;
+    if (lim === 0n || ++n > limit) return null;
+    m = target > m ? (target - m > lim ? m + lim : target) : m - target > lim ? m - lim : target;
+  }
+  return n;
+}
