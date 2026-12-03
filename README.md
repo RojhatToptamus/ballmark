@@ -180,7 +180,14 @@ are in a USDC-like token (the prototype mints its own test token).
 
 - **Leverage** is 1x: initial margin is 100% of notional, maintenance margin 20%. Funding is zero.
 - **Opening.** The market is created closed (`maxOi = 1`). Users rest limit orders; the guardian clears them
-  at one price, sets the empty market's mark to it and opens the market.
+  at one price, sets the empty market's mark to it and opens the market. Only volume that could trade between
+  different wallets counts: a wallet's own crossing bids and asks net out (the core rejects a trade of a wallet with
+  itself), of two orders linked one-cancels-other only the larger counts, and each wallet's free collateral pays for
+  its net side once. The guardian refuses to open at a price outside the core's range or without a valid cap.
+  "Closed" is not fully closed: `maxOi = 1` is one raw unit, so positions of 0.000001 units can exist before the
+  opening. When they do, the mark may move only one band step (3%) per update, so the guardian carries it to the
+  auction price step by step, as in a fixing, and opens the market when it arrives (measured on localnet: 1.00 to
+  5.00 in 55 steps, about 2 minutes, `pnpm test:opening-dust`). A true closed state would need a change of the core.
 - **Trading.** Each user has a personal LimitMatcher order book. A taker fills a maker's resting order with
   one signature. Trades must be within ±3% of the mark. Opening costs 0.2% per side.
 - **Internal oracle.** The core keeps an average of how far opening trades executed from the mark

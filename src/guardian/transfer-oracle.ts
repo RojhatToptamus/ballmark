@@ -39,6 +39,8 @@ export interface TransferOracle {
   active(): TransferClaim | undefined;
   /** Execution progress reported back by the guardian. */
   executed(id: string, status: "CARRYING" | "DONE", patch: NonNullable<TransferClaim["execution"]>): TransferClaim;
+  /** Count one confirmed carry step of the executing claim. Kept on disk, so a restart continues the count. */
+  carryStepped(id: string): void;
   /** Called after every status change, including the proposal. */
   onChange(listener: (claim: TransferClaim) => void): void;
 }
@@ -141,5 +143,10 @@ export class AdminApprovalOracle implements TransferOracle {
     const c = this.must(id);
     c.execution = { ...c.execution, ...patch };
     return this.move(c, status, "guardian");
+  }
+  carryStepped(id: string) {
+    const c = this.must(id);
+    c.execution = { ...c.execution, steps: (c.execution?.steps ?? 0) + 1 };
+    this.save();
   }
 }
