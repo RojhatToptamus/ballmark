@@ -24,7 +24,7 @@ describe("replay", () => {
       { ...base(), type: "adl", side: "long", qtyBefore: "20000000", qtyAfter: "9000000", markPrice: "9000000" },
     ]);
     expect(r).toEqual({ qty: 9_000_000n, entry: 5_000_000n });
-    expect(replay([fill("sell", "11000000", "5000000"), { ...base(), type: "liquidation", qty: "11000000", fee: "1", shortfall: "0", markPrice: "9300000" }])).toEqual({ qty: 0n, entry: null });
+    expect(replay([fill("sell", "11000000", "5000000"), { ...base(), type: "liquidation", qty: "11000000", qtyKind: "units", fee: "1", shortfall: "0", markPrice: "9300000" }])).toEqual({ qty: 0n, entry: null });
   });
 });
 
