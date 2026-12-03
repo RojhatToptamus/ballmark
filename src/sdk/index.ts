@@ -18,3 +18,4 @@ export { rpcFetch, type RpcFetchOptions } from "./rpc.ts";
 export { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, associatedTokenAddress, createAssociatedTokenAccountIx, readTokenAccount } from "./token.ts";
 export { FLAG as ORDER_FLAG, MAX_ORDERS } from "../percolator/limit-matcher.ts";
 export { STATUS as MARKET_STATUS } from "../percolator/constants.ts";
+export { verifyChainConfig, type ConfigCheck } from "./verify.ts";

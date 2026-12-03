@@ -68,6 +68,8 @@ async function take(w: Wallet, plan: sdk.TakePlan): Promise<string> {
 }
 
 out("## 1. Onboarding");
+const verified = await sdk.verifyChainConfig(conn, cfg);
+check(verified.ok, `the deployment data from GET /config matches the chain (verifyChainConfig): ${verified.problems.join("; ") || "programs, Dex, market, mint and vault as described"}`);
 async function onboard(name: string, deposit: bigint): Promise<Wallet> {
   const kp = Keypair.generate(), owner = kp.publicKey, signer = sdk.keypairSigner(kp);
   const grant = await api.faucet(owner.toBase58());
