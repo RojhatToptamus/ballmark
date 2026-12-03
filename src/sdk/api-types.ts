@@ -76,6 +76,9 @@ export interface MarketParams {
   impactFeeBps: number;
   maxStalenessSlots: number;
   exitWindowSlots: number;
+  /** Decay window of the premium average (the market's funding config). The guardian's follower moves the mark by at
+   *  most premium × min(slots since the last update, window) / window per update, so at most the band per window. */
+  premiumDecaySlots: number;
 }
 
 /** Test facility only: free test USDC (and SOL where enabled) for a wallet. */

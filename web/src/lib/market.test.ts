@@ -4,7 +4,7 @@ import { marketStatus } from "./market";
 
 const params: MarketParams = {
   imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000,
-  maxStalenessSlots: 9_000, exitWindowSlots: 750,
+  maxStalenessSlots: 9_000, exitWindowSlots: 750, premiumDecaySlots: 4_800,
 };
 const state = (over: Partial<MarketState>): MarketState => ({
   slot: 20_000, phase: "OPEN", markPrice: "5000000", band: { low: "4850000", high: "5150000" }, premiumE6: "0",
