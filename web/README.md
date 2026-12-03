@@ -39,6 +39,11 @@ public network, you can also pin the programs it accepts: set `VITE_PROGRAM_PERC
 `VITE_PROGRAM_LIMIT_MATCHER` to the deployed program IDs. The app then refuses a configuration that names other
 programs and signs nothing.
 
+On every network, the app checks the configuration from `GET /config` against the chain once, after it identifies
+the network (SDK `verifyChainConfig`). The programs, the Dex, the vault and the market must exist as the
+configuration describes them. If the check finds a problem, the app shows "This deployment's configuration does not
+match the chain" with the problems, shows no market data and signs nothing. Until the check answers, nothing renders.
+
 ## Run the app
 
 From the repository root:
@@ -111,6 +116,13 @@ support Wallet Standard work too.
 - The app refuses mainnet. It identifies the network by the RPC endpoint's genesis hash.
 
 These checks in the app are conveniences, not security controls. The programs and the guardian enforce the rules.
+
+## Prices a take accepts
+
+A market order or a close shows the highest price it accepts (a buy) or the lowest (a sell). Orders that fill at the
+mark follow the mark, and an oracle update before the transaction runs can move it. The SDK sends each such fill with
+a limit of the mark moved by its slippage tolerance (0.1% by default) against you. The LimitMatcher program enforces
+that limit, so the transaction fails rather than fill at a worse price.
 
 ## The operator page
 

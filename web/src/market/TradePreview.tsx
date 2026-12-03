@@ -42,6 +42,19 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
             <Num>{price(p.averagePrice)}</Num>
           </PreviewRow>
         )}
+        {p.worstAcceptablePrice !== null && (
+          <PreviewRow
+            label={
+              <Term
+                definition={`Orders that fill at the mark follow the mark. If an oracle update moves it before your transaction runs, they can fill up to ${percentBps(p.plan.slippageBps)} worse than this preview. The transaction fails rather than fill ${p.plan.request.side === "buy" ? "above" : "below"} this price.`}
+              >
+                {p.plan.request.side === "buy" ? "Highest price accepted (€m)" : "Lowest price accepted (€m)"}
+              </Term>
+            }
+          >
+            <Num>{price(p.worstAcceptablePrice)}</Num>
+          </PreviewRow>
+        )}
         <PreviewRow label={<Term definition={`${feeRate} of quantity × mark when a position opens or grows. Closing is free.`}>Trade fee</Term>}>
           <Num>{usdc(p.fees.trade)}</Num> USDC
         </PreviewRow>

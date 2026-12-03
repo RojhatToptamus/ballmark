@@ -215,7 +215,8 @@ export const api = {
     request(`/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`, page(activity), { signal }),
   events: (limit: number, before?: string, signal?: AbortSignal) => request(`/events?${pageQuery(limit, before)}`, page(marketEvent), { signal }),
   auction: (signal?: AbortSignal) => request("/auction", auction, { signal }),
-  fixings: (signal?: AbortSignal) => request("/fixings", array(claim), { signal }),
+  /** The latest FIXINGS_LIMIT claims, oldest first (the API's maximum; its default is 100). */
+  fixings: (signal?: AbortSignal) => request(`/fixings?limit=${FIXINGS_LIMIT}`, array(claim), { signal }),
   fixing: (id: string, signal?: AbortSignal) => request(`/fixings/${encodeURIComponent(id)}`, claim, { signal }),
   /** Anyone may propose. A proposal changes nothing on-chain. */
   propose: (input: ProposalInput) => request("/fixings", claim, { body: input }),
@@ -228,4 +229,7 @@ export const api = {
 };
 
 /** URL of a claim's stored document, served by the API. */
+/** The most claims GET /fixings returns in one answer. */
+export const FIXINGS_LIMIT = 500;
+
 export const documentUrl = (id: string) => `${BASE}/fixings/${encodeURIComponent(id)}/document`;

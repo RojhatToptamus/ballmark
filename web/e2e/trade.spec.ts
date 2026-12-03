@@ -54,32 +54,16 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   await maker.getByRole("tab", { name: /^Orders/ }).click();
   await expect(ordersTable(maker).locator("tr", { hasText: "Sell" })).toContainText("20", { timeout: 30_000 });
 
-  // A bid flagged to fill at the mark is planned at the mark of the preview. If the guardian moves the mark before
-  // the transaction runs, the simulation refuses it and nothing is sent (reported to the backend: the SDK uses the
-  // planned price as the taker's limit). A user closes again; so does the test, once.
-  const toasts = taker.getByRole("region", { name: "Transactions" }).locator(":scope > div").filter({ hasText: /^Close [\d.]+ units/ });
-  for (let attempt = 0; ; attempt++) {
-    await positions.getByRole("button", { name: "Close" }).click();
-    const close = taker.getByRole("dialog").getByRole("button", { name: /^Close [\d.]+ units$/ });
-    await expect(close).toBeEnabled({ timeout: 30_000 });
-    await close.click();
-    const toast = toasts.last();
-    await expect(toast).toContainText(/Confirmed|Failed/, { timeout: 60_000 });
-    const text = (await toast.textContent())!;
-    if (text.includes("Confirmed")) break;
-    expect(attempt === 0 && text.includes("no longer available at that price"), text).toBe(true);
-    // Reported in the test results; the retry goes once the SDK's slippage tolerance for fills at the mark lands.
-    test.info().annotations.push({ type: "known issue", description: "Close refused: a fill at the mark was planned at an older mark (SDK slippage tolerance pending). Retried once." });
-  }
-  // After a fixing with auto-deleveraging, a full close can leave 1 raw unit (0.000001) on the other side: the
-  // position is stored as raw basis times an index, and the close quantity does not bring it to exactly zero
-  // (reported to the backend). The test accepts a remainder of up to 10 raw units and records it.
-  const remainder = positions.getByRole("cell", { name: /^0\.0000(0[1-9]|10)$/ });
-  await expect(taker.getByText("No open position").or(remainder)).toBeVisible({ timeout: 30_000 });
-  if (await remainder.isVisible()) {
-    await expect(positions.getByRole("cell", { name: "Short", exact: true })).toBeVisible();
-    test.info().annotations.push({ type: "known issue", description: `The close left a short of ${await remainder.textContent()} units (ADL index rounding, reported to the backend).` });
-  }
+  // The close fills at most the mark plus the SDK's slippage tolerance for orders that fill at the mark, and its
+  // quantity comes from planClose, so after an auto-deleveraging it closes the position to exactly zero.
+  await positions.getByRole("button", { name: "Close" }).click();
+  const close = taker.getByRole("dialog").getByRole("button", { name: /^Close [\d.]+ units$/ });
+  await expect(close).toBeEnabled({ timeout: 30_000 });
+  // Closing a long sells: the preview names the lowest price the fills accept.
+  await expect(taker.getByRole("dialog").getByRole("button", { name: "Lowest price accepted (€m)" })).toBeVisible();
+  await close.click();
+  await confirmed(taker, /^Close [\d.]+ units/);
+  await expect(taker.getByText("No open position")).toBeVisible({ timeout: 30_000 });
 
   await taker.getByRole("button", { name: "Withdraw", exact: true }).click();
   const withdraw = taker.getByRole("dialog");

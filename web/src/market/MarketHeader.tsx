@@ -20,7 +20,9 @@ export function MarketHeader() {
   const { query: state, data: st, fromChain } = useLiveMarketState();
   const c = config.data;
   const status = c && st ? marketStatus(st, c.market.params) : null;
-  const meta = c ? [c.market.player.club, c.market.player.position].filter(Boolean).join(", ") : "";
+  // The deployment marks a made-up player of a test market as fictional; the meta line says so.
+  const facts = c ? [c.market.player.club, c.market.player.position].filter(Boolean).join(", ") : "";
+  const meta = c?.market.player.fictional ? (facts ? `${facts}. Fictional player for the test network` : "Fictional player for the test network") : facts;
 
   return (
     <div className={s.header}>
