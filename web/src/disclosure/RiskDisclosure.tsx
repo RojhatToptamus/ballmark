@@ -155,8 +155,10 @@ function RiskText() {
         <h3>What this app enforces</h3>
         <p>
           The programs enforce margin, fees, liquidation, the open-interest cap and the trade band for every trade this app
-          sends. Restrictions in this app, such as disabled buttons, are conveniences, not security. During a transfer
-          fixing the chain cannot block closing or withdrawing free collateral.
+          sends. Restrictions in this app, such as disabled buttons, are conveniences, not security. The chain turns new
+          positions off by setting the open-interest cap to its minimum of 0.000001 units, so positions of that dust size
+          stay possible before the opening and during a transfer fixing. During a transfer fixing the chain cannot block
+          closing or withdrawing free collateral.
         </p>
       </section>
       <section>
