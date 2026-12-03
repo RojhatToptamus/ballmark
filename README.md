@@ -136,9 +136,12 @@ reported as a guardian warning in `GET /events`.
 
 The faucet gives SOL by airdrop on a local validator. Elsewhere it sends 0.02 SOL from the admin key, at most once per
 wallet and only to a wallet with less than 0.01 SOL. It stops the SOL part, but not the test USDC, after 25 SOL grants
-in an hour or when the admin balance would fall below 3 SOL, which the guardian needs for its own transactions. Every
-wallet may receive one grant per hour; every client address 5 per hour (no per-address limit on a local validator,
-where every client is 127.0.0.1); all clients together 200 per hour. The client
+in an hour or when the admin balance would fall below 3 SOL, which the guardian needs for its own transactions. The
+reserve check counts the whole cost of a grant: the SOL part, the rent of a new token account (about 0.002 SOL) and
+the fee. If even a grant without SOL would go below the reserve, the faucet answers HTTP 503. Grants run one at a
+time, so every check sees the grants before it. Every wallet may receive one grant per hour; every client address 5
+per hour (no per-address limit on a local validator, where every client is 127.0.0.1); all clients together 200 per
+hour. An IPv6 client is counted by its /64 network, because a client can usually pick any address in it. The client
 address is the socket's peer. Only with `GUARDIAN_TRUST_PROXY=1` is it the last `X-Forwarded-For` entry, which a
 reverse proxy in front of the API adds. `GET /config` shows in `faucet.solLamports` what a grant includes now.
 

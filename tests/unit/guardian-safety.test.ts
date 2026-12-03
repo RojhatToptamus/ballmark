@@ -7,7 +7,7 @@ import path from "path";
 import http from "http";
 import { Keypair } from "@solana/web3.js";
 import type { AddressInfo } from "net";
-import { Faucet, solGrant } from "../../src/guardian/faucet.ts";
+import { addressKey, Faucet, solGrant } from "../../src/guardian/faucet.ts";
 import { downloadDocument, isPublicAddress } from "../../src/guardian/download.ts";
 import { checkAdminToken, documentHeaders } from "../../src/guardian/api.ts";
 import { FAUCET } from "../../src/config.ts";
@@ -90,4 +90,33 @@ test("the admin token: empty, short and placeholder tokens are refused", () => {
     assert.throws(() => checkAdminToken(bad), /ADMIN_TOKEN/, String(bad));
   const good = "3f9c1e7a5b2d4c6e8f0a1b3c5d7e9f2a4b6c8d0e1f3a5b7c";
   assert.equal(checkAdminToken(good), good);
+});
+
+test("faucet clients: IPv4 as it is, IPv6 by its /64 network", () => {
+  assert.equal(addressKey("1.2.3.4"), "1.2.3.4");
+  assert.equal(addressKey("::ffff:1.2.3.4"), "1.2.3.4");
+  assert.equal(addressKey("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2::/64");
+  assert.equal(addressKey("2001:0db8:0001:0002::9"), "2001:db8:1:2::/64");
+  assert.equal(addressKey("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(addressKey("fe80::1%en0"), "fe80:0:0:0::/64");
+});
+
+test("devnet SOL: the reserve covers the whole grant, rent and fee included", () => {
+  const rentAndFee = 2_039_280n + 5_000n;
+  assert.equal(solGrant({ ...base, adminLamports: 3n * SOL + 20_000_000n + rentAndFee - 1n, baseCostLamports: rentAndFee }).skipped, "admin_reserve");
+  assert.equal(solGrant({ ...base, adminLamports: 3n * SOL + 20_000_000n + rentAndFee, baseCostLamports: rentAndFee }).skipped, null);
+});
+
+test("faucet grants run one at a time, so each limit check sees the grants before it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "faucet-")), mint = Keypair.generate().publicKey;
+  let inflight = 0, most = 0, n = 0;
+  const chain = {
+    slot: async () => 1n, airdrop: async () => "airdrop",
+    conn: { getBalance: async () => 0, getAccountInfo: async () => null, getMinimumBalanceForRentExemption: async () => 2_039_280 },
+    send: async () => { most = Math.max(most, ++inflight); await new Promise((r) => setTimeout(r, 20)); inflight--; return `sig${n++}`; },
+  } as unknown as Chain;
+  const f = new Faucet(chain, { mint } as Deployment, Keypair.generate(), dir, { addActivity: () => {} } as unknown as Store, { ...FAUCET, enabled: true, perIpPerHour: 0, globalPerHour: 1 });
+  const results = await Promise.allSettled([f.grant(Keypair.generate().publicKey, "1.2.3.4"), f.grant(Keypair.generate().publicKey, "5.6.7.8")]);
+  assert.equal(most, 1, "never two grants at once");
+  assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected"], "the second grant sees the first and meets the hourly limit of 1");
 });
