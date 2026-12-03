@@ -60,6 +60,30 @@ Both test scripts deploy the programs if needed, create a fresh market, start th
 check every balance against on-chain accounts. On a local validator the admin keypair is created
 automatically in `.keys/` and funded by airdrop.
 
+### Demo market (local validator only)
+
+`pnpm demo:localnet` is a demo tool for a local validator. It is not a test. It stops with an error if
+`SOLANA_RPC_URL` is not a local address or if the node serves devnet, testnet or mainnet.
+
+```bash
+ADMIN_TOKEN=change-me pnpm demo:localnet "Player name" --price 5000000   # terminal 2, while pnpm localnet runs
+```
+
+In one step, with real transactions, the script does these things:
+
+1. It deploys the programs if necessary and creates a fresh closed market.
+2. It starts the guardian and its HTTP API in the same process.
+3. Three test wallets (alice, bob, carol) get SOL and 5000 test USDC from the admin key, and each deposits 2000.
+4. Alice rests a bid and bob rests an ask at the `--price` (default 5000000 EUR, that is 5.00). These orders cross in
+   the opening auction.
+5. The script opens the market through the API (`POST /admin/open` with `ADMIN_TOKEN`).
+6. Carol rests two bids and two asks inside the trade band, 1% and 2% from the mark.
+
+The opening price is demo input from the person who runs the script. It is not a valuation. After the setup, the
+guardian keeps running on `GUARDIAN_HOST:GUARDIAN_PORT`. Stop it with Ctrl-C, and start it again later with
+`ADMIN_TOKEN=... pnpm guardian`. The three wallet keypairs are in `data/demo-wallets/`. Each run replaces
+`data/deployment.localnet.json` and the wallet files.
+
 ## Running the service
 
 ```bash
