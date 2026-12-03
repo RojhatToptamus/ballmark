@@ -30,8 +30,8 @@ export interface Notice {
 
 type Step = "preparing" | TxStatus | "failed" | "expired";
 /** `failed` is the signature of a transaction that was signed but did not confirm; it may have run on chain. */
-interface TxToast { kind: "tx"; id: number; title: string; step: Step; index: number; count: number; signatures: string[]; failed: string | null; error: string | null }
-interface NoticeToast extends Notice { kind: "notice"; id: number }
+interface TxToast { kind: "tx"; id: number; title: string; step: Step; index: number; count: number; signatures: string[]; failed: string | null; error: string | null; leaving?: boolean }
+interface NoticeToast extends Notice { kind: "notice"; id: number; leaving?: boolean }
 type Toast = TxToast | NoticeToast;
 
 const STEP_TEXT: Record<Step, string> = {
@@ -42,6 +42,8 @@ const STEP_TEXT: Record<Step, string> = {
 const STEP_PROGRESS: Record<Step, number> = { preparing: 0, simulating: 1, signing: 2, sending: 3, confirming: 4, confirmed: 4, failed: 4, expired: 4 };
 const DONE: Step[] = ["confirmed", "failed", "expired"];
 const DISMISS_MS = 6_000;
+/** The exit transition (--dur-3); the toast unmounts after it. It takes no input meanwhile. */
+const EXIT_MS = 200;
 const MAX_TOASTS = 3;
 
 /** Runs a job and resolves true when every transaction is confirmed. */
@@ -61,7 +63,10 @@ export function TxProvider({ children }: { children: ReactNode }) {
   const nextId = useRef(1);
 
   const update = useCallback((id: number, patch: Partial<TxToast>) => setToasts((all) => all.map((t) => (t.id === id && t.kind === "tx" ? { ...t, ...patch } : t))), []);
-  const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id: number) => {
+    setToasts((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), EXIT_MS);
+  }, []);
   // At most three toasts: the oldest finished one leaves first; running transactions always stay.
   const add = useCallback((t: Toast) => setToasts((all) => {
     const next = [...all, t];
@@ -143,7 +148,7 @@ function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () 
 
   if (t.kind === "notice")
     return (
-      <div className={s.toast} data-tone={t.tone} role={t.tone === "negative" ? "alert" : undefined} {...hold}>
+      <div className={s.toast} data-tone={t.tone} data-leaving={t.leaving || undefined} role={t.tone === "negative" ? "alert" : undefined} {...hold}>
         <div className={s.head}>
           <span className={s.icon} aria-hidden="true">{t.tone === "negative" ? <Warning /> : <Check />}</span>
           <p className={s.title}>{t.title}</p>
@@ -167,7 +172,7 @@ function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () 
   const done = DONE.includes(t.step);
   const bad = t.step === "failed" || t.step === "expired";
   return (
-    <div className={s.toast} data-step={t.step} data-tone={t.step === "confirmed" ? "positive" : bad ? "negative" : undefined} role={bad ? "alert" : undefined} {...hold}>
+    <div className={s.toast} data-step={t.step} data-tone={t.step === "confirmed" ? "positive" : bad ? "negative" : undefined} data-leaving={t.leaving || undefined} role={bad ? "alert" : undefined} {...hold}>
       <div className={s.head}>
         <span className={s.icon} aria-hidden="true">{t.step === "confirmed" ? <Check /> : bad ? <Warning /> : <span className={s.spinner} />}</span>
         <p className={s.title}>{t.title}</p>

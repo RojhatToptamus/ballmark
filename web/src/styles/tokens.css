@@ -178,6 +178,8 @@
   --w-equity: 136px;
   --w-wallet: 148px;
   --w-wallet-compact: 96px;
+  --w-network: 104px;
+  --w-network-compact: 80px;
   --w-address: 120px;
   --col-price: 112px;
   --col-change: 112px;

@@ -18,6 +18,7 @@ import { Num } from "../ui/Num";
 import { PageMessage } from "../ui/PageMessage";
 import { RegionBoundary } from "../ui/RegionBoundary";
 import { Segmented } from "../ui/Segmented";
+import { Skeleton } from "../ui/states";
 import { AccountPanel } from "./AccountPanel";
 import { ChartPanel } from "./ChartPanel";
 import { ClosePositionDialog } from "./ClosePosition";
@@ -134,7 +135,10 @@ function PositionSummary() {
   const snap = useUserSnapshot(publicKey).data;
   const history = useWalletHistory(publicKey).data;
   const [closing, setClosing] = useState(false);
-  if (!publicKey || !snap?.portfolio) return null;
+  if (!publicKey) return null;
+  // While the snapshot loads, a placeholder of the summary's height holds its place.
+  if (!snap) return <Skeleton width="100%" className={s.summarySkeleton} />;
+  if (!snap.portfolio) return null;
   const pos = snap.portfolio.position;
   if (!pos) return <p className={s.summaryEmpty}>No open position</p>;
   const entry = entryPrice(history, pos);

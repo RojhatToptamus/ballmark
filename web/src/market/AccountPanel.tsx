@@ -79,13 +79,12 @@ export function AccountPanel() {
               unit={pf ? "USDC" : undefined}
             />
             <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={value((p) => <Num>{usdc(p.initialMargin)}</Num>)} unit={pf ? "USDC" : undefined} />
-            {pf?.position && mm && (
-              <Row
-                label={<Term definition={`${mm} of your position's value at the mark. Below it, another trader can take the position over; below half of it, it can be liquidated.`}>Maintenance margin</Term>}
-                value={<Num>{usdc(pf.maintenanceMargin)}</Num>}
-                unit="USDC"
-              />
-            )}
+            {/* Always shown (zero without a position), so the rows below keep their place when the account loads. */}
+            <Row
+              label={<Term definition={`${mm ?? "A share"} of your position's value at the mark. Below it, another trader can take the position over; below half of it, it can be liquidated.`}>Maintenance margin</Term>}
+              value={value((p) => <Num>{usdc(p.maintenanceMargin)}</Num>)}
+              unit={pf ? "USDC" : undefined}
+            />
             {/* Shown only when it differs from the maintenance margin it normally equals. */}
             {pf?.position && pf.lockedMm !== pf.maintenanceMargin && (
               <Row

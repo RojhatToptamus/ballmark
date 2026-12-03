@@ -44,7 +44,7 @@ export function MarketsPage() {
     <div className={s.page}>
       <PageHeader
         title="Markets"
-        meta={count === undefined ? <Skeleton width="8ch" /> : `${count} ${count === 1 ? "market" : "markets"}. Each market tracks one player's transfer value.`}
+        meta={count === undefined ? <Skeleton width="8ch" /> : `${count} ${count === 1 ? "market" : "markets"}`}
         actions={
           <label className={s.search}>
             <Search className={s.searchIcon} />
@@ -222,8 +222,8 @@ function SkeletonRow() {
         <span className={s.identity}>
           <span className={s.avatarSkeleton} />
           <span className={s.names}>
-            <Skeleton width="18ch" />
-            <Skeleton width="24ch" />
+            <Skeleton width="18ch" className={s.name} />
+            <Skeleton width="24ch" className={s.facts} />
           </span>
         </span>
       </td>
@@ -243,10 +243,11 @@ function SkeletonCard() {
         <span className={s.identity}>
           <span className={s.avatarSkeletonLg} />
           <span className={s.names}>
-            <Skeleton width="18ch" />
-            <Skeleton width="24ch" />
+            <Skeleton width="18ch" className={s.name} />
+            <Skeleton width="24ch" className={s.facts} />
           </span>
         </span>
+        <Skeleton width="5ch" />
       </div>
       <dl className={s.cardStats}>
         {["Mark", "24h change", "Open interest", "24h volume"].map((l) => (

@@ -1,7 +1,7 @@
 // Text tabs (Radix Tabs for keyboard and ARIA) with a 2 px indicator that slides to the active tab. The indicator is a
 // 1 px element moved and stretched with transform, so the tabs never re-layout.
 import * as T from "@radix-ui/react-tabs";
-import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, useLayoutEffect, useRef, useState } from "react";
 import s from "./Tabs.module.css";
 
 const join = (...c: (string | undefined | false)[]) => c.filter(Boolean).join(" ");
@@ -37,11 +37,12 @@ export function TabList({ className, children, ...p }: ComponentProps<typeof T.L
   );
 }
 
-export function Tab({ className, count, children, ...p }: ComponentProps<typeof T.Trigger> & { count?: ReactNode }) {
+/** `count` "pending" keeps the count's place empty while it loads, so the tabs after it do not move. */
+export function Tab({ className, count, children, ...p }: ComponentProps<typeof T.Trigger> & { count?: number | "pending" }) {
   return (
     <T.Trigger className={join(s.tab, className)} {...p}>
       {children}
-      {count !== undefined && count !== null && <span className={s.count}>{count}</span>}
+      {count === "pending" ? <span className={`${s.count} ${s.pending}`} aria-hidden="true">0</span> : count !== undefined && <span className={s.count}>{count}</span>}
     </T.Trigger>
   );
 }

@@ -48,6 +48,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pending {
+  visibility: hidden;
+}
+
 .indicator {
   position: absolute;
   left: 0;

@@ -36,10 +36,11 @@ export function MarketTabs({ showTrades }: { showTrades: boolean }) {
   return (
     <Tabs defaultValue="positions">
       <TabList aria-label="Positions, orders and history">
-        <Tab value="positions" count={snap?.portfolio?.position ? 1 : undefined}>
+        {/* With a wallet the counts are shown (also 0); while its snapshot loads their place is held. */}
+        <Tab value="positions" count={publicKey ? (snap ? (snap.portfolio?.position ? 1 : 0) : "pending") : undefined}>
           Positions
         </Tab>
-        <Tab value="orders" count={ownOrders.length > 0 ? ownOrders.length : undefined}>
+        <Tab value="orders" count={publicKey ? (snap ? ownOrders.length : "pending") : undefined}>
           Orders
         </Tab>
         {showTrades && <Tab value="trades">Trades</Tab>}

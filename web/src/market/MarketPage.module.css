@@ -163,6 +163,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.summarySkeleton {
+  height: var(--control-sm);
+}
+
 .summaryEmpty {
   color: var(--text-2);
 }

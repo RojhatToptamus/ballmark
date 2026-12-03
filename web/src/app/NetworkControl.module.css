@@ -1,6 +1,9 @@
+/* A minimum width that fits the network names, so the name arriving moves nothing. */
 .trigger {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--w-network);
   gap: var(--space-1-5);
   height: var(--control-md);
   padding: 0 var(--space-2) 0 var(--space-3);
@@ -105,6 +108,7 @@
 
 @media (width < 48rem) {
   .trigger {
+    min-width: var(--w-network-compact);
     padding: 0 var(--space-2);
   }
   .chevron {
