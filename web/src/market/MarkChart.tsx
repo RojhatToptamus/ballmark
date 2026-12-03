@@ -150,19 +150,32 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
     const c = chart.current, box = el.current;
     if (!c || !box || points.length === 0) return;
     const ts = c.timeScale();
-    if (range === "All") ts.fitContent();
-    else {
-      const to = points[points.length - 1].blockTime!;
-      ts.setVisibleRange({ from: (to - SECONDS[range]) as UTCTimestamp, to: to as UTCTimestamp });
-    }
-    // When the first point is in view, put it LEFT_ROOM pixels from the left edge: its tick label is not cut off,
-    // the logo covers no data, and a range longer than the history does not open an empty stretch.
-    const r = ts.getVisibleLogicalRange();
-    const plot = box.clientWidth - c.priceScale("right").width();
-    if (r && plot > LEFT_ROOM * 2) {
-      const pad = ((r.to - Math.max(r.from, 0)) * LEFT_ROOM) / (plot - LEFT_ROOM);
-      if (r.from < pad) ts.setVisibleLogicalRange({ from: -pad, to: r.to });
-    }
+    // Set the range, then, when the first point is in view, put it LEFT_ROOM pixels from the left edge: its tick
+    // label is not cut off, the logo covers no data, and a range longer than the history opens no empty stretch.
+    // The chart sizes itself after layout, so this runs again on every resize.
+    const apply = () => {
+      if (range === "All") ts.fitContent();
+      else {
+        const to = points[points.length - 1].blockTime!;
+        ts.setVisibleRange({ from: (to - SECONDS[range]) as UTCTimestamp, to: to as UTCTimestamp });
+      }
+      const r = ts.getVisibleLogicalRange();
+      const plot = box.clientWidth - c.priceScale("right").width();
+      if (r && plot > LEFT_ROOM * 2) {
+        const pad = ((r.to - Math.max(r.from, 0)) * LEFT_ROOM) / (plot - LEFT_ROOM);
+        if (r.from < pad) ts.setVisibleLogicalRange({ from: -pad, to: r.to });
+      }
+    };
+    let frame = requestAnimationFrame(apply);
+    const resized = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(apply);
+    });
+    resized.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+    };
   }, [range, points]);
 
   return <div ref={el} className={s.chart} role="img" aria-label={`Mark price chart, ${points.length} oracle updates${markers.length ? `, ${markers.length} marked events` : ""}`} />;

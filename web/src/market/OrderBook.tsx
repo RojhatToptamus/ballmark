@@ -98,6 +98,8 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
   let total = 0n;
   const rows = levels.map((l) => ({ level: l, total: (total += l.notional) }));
   const boundary = band === null ? -1 : levels.findIndex((l) => !l.inBand);
+  // The limit is named only when every level past it lies beyond that edge of the band.
+  const beyond = band === null ? false : levels.filter((l) => !l.inBand).every((l) => (side === "ask" ? l.price > BigInt(band) : l.price < BigInt(band)));
   return (
     <div className={`${s.side} ${s[side]}`} role="rowgroup" aria-label={side === "ask" ? "Asks, lowest first" : "Bids, highest first"}>
       {rows.map(({ level: l, total: t }, i) => (
@@ -105,7 +107,13 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
           {i === boundary && (
             <div className={s.boundary} role="row">
               <span role="cell">
-                Trade band limit <Num>{fixed(BigInt(band!), decimals)}</Num>
+                {beyond ? (
+                  <>
+                    Trade band limit <Num>{fixed(BigInt(band!), decimals)}</Num>
+                  </>
+                ) : (
+                  "Outside the trade band"
+                )}
               </span>
             </div>
           )}
