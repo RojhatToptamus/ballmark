@@ -81,36 +81,36 @@ export function Positions() {
   const marks = liquidationMarks(pos.side, pos.qty, portfolio!.equity + pos.pendingProfit, market.markPrice, market.params.mmBps);
   return (
     <div className={t.scroll}>
-      <table className={`${t.table} ${t.stack}`}>
-        <thead>
-          <tr>
-            <th scope="col">Side</th>
-            <th scope="col" className={t.num}>Size (units)</th>
-            <th scope="col" className={t.num}>Value at mark (USDC)</th>
-            <th scope="col" className={t.num}>Pending profit (USDC)</th>
-            <th scope="col" className={t.num}>
+      <table role="table" className={`${t.table} ${t.stack}`}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Side</th>
+            <th role="columnheader" scope="col" className={t.num}>Size (units)</th>
+            <th role="columnheader" scope="col" className={t.num}>Value at mark (USDC)</th>
+            <th role="columnheader" scope="col" className={t.num}>Pending profit (USDC)</th>
+            <th role="columnheader" scope="col" className={t.num}>
               <Term definition="Derived from the on-chain margin rule (maintenance margin 20% of value): below it a takeover is possible, below half of it the keeper liquidates. It ignores rounding, the minimum margin and later fees.">
                 Liquidation (derived)
               </Term>
             </th>
-            <th scope="col">
+            <th role="columnheader" scope="col">
               <span className="visually-hidden">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody>
-          <tr>
-            <td data-label="Side" className={pos.side === "long" ? t.long : t.short}>{pos.side === "long" ? "Long" : "Short"}</td>
-            <td data-label="Size (units)" className={t.num}>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <td role="cell" data-label="Side" className={pos.side === "long" ? t.long : t.short}>{pos.side === "long" ? "Long" : "Short"}</td>
+            <td role="cell" data-label="Size (units)" className={t.num}>
               <Num>{units(pos.qty, "floor")}</Num>
             </td>
-            <td data-label="Value at mark (USDC)" className={t.num}>
+            <td role="cell" data-label="Value at mark (USDC)" className={t.num}>
               <Num>{usdc(value)}</Num>
             </td>
-            <td data-label="Pending profit (USDC)" className={t.num}>
+            <td role="cell" data-label="Pending profit (USDC)" className={t.num}>
               <Num>{withSign(pos.pendingProfit, usdc(pos.pendingProfit))}</Num>
             </td>
-            <td data-label="Liquidation (derived)" className={t.num}>
+            <td role="cell" data-label="Liquidation (derived)" className={t.num}>
               {marks.adl === null ? (
                 <Term definition="At 1x a long's equity always equals the value of the position, so it never falls below the maintenance margin.">Not at 1x</Term>
               ) : (
@@ -124,7 +124,7 @@ export function Positions() {
                 </>
               )}
             </td>
-            <td className={`${t.num} ${t.action}`}>
+            <td role="cell" className={`${t.num} ${t.action}`}>
               <Button size="sm" onClick={() => setClosing(true)}>
                 Close
               </Button>
@@ -168,34 +168,34 @@ export function Orders() {
           </Button>
         </div>
       )}
-      <table className={`${t.table} ${t.stack}`}>
-        <thead>
-          <tr>
-            <th scope="col">Side</th>
-            <th scope="col" className={t.num}>Price (€m)</th>
-            <th scope="col" className={t.num}>Units</th>
-            <th scope="col" className={t.num}>Value (USDC)</th>
-            <th scope="col">Type</th>
-            <th scope="col">
+      <table role="table" className={`${t.table} ${t.stack}`}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Side</th>
+            <th role="columnheader" scope="col" className={t.num}>Price (€m)</th>
+            <th role="columnheader" scope="col" className={t.num}>Units</th>
+            <th role="columnheader" scope="col" className={t.num}>Value (USDC)</th>
+            <th role="columnheader" scope="col">Type</th>
+            <th role="columnheader" scope="col">
               <span className="visually-hidden">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {orders.map((o) => (
-            <tr key={o.index}>
-              <td data-label="Side" className={o.side === "bid" ? t.long : t.short}>{o.side === "bid" ? "Buy" : "Sell"}</td>
-              <td data-label="Price (€m)" className={t.num}>
+            <tr role="row" key={o.index}>
+              <td role="cell" data-label="Side" className={o.side === "bid" ? t.long : t.short}>{o.side === "bid" ? "Buy" : "Sell"}</td>
+              <td role="cell" data-label="Price (€m)" className={t.num}>
                 <Num>{price(o.price, 4)}</Num>
               </td>
-              <td data-label="Units" className={t.num}>
+              <td role="cell" data-label="Units" className={t.num}>
                 <Num>{units(o.qty, "floor")}</Num>
               </td>
-              <td data-label="Value (USDC)" className={t.num}>
+              <td role="cell" data-label="Value (USDC)" className={t.num}>
                 <Num>{usdc((o.price * o.qty) / E6)}</Num>
               </td>
-              <td data-label="Type">{flagNames(o.flags) || "Limit"}</td>
-              <td className={`${t.num} ${t.action}`}>
+              <td role="cell" data-label="Type">{flagNames(o.flags) || "Limit"}</td>
+              <td role="cell" className={`${t.num} ${t.action}`}>
                 <Button size="sm" onClick={() => cancel(o)}>
                   Cancel
                 </Button>

@@ -94,7 +94,8 @@
 /*
  * Narrow screens: a .stack table shows each row as a block of label and value pairs, so actions and details stay
  * on screen without scrolling sideways. The labels come from each cell's data-label; the header row stays in the
- * accessibility tree, visually hidden.
+ * accessibility tree, visually hidden. These tables carry explicit table roles, because some browsers (Safari) drop
+ * the table semantics when the display of table elements changes.
  */
 @media (max-width: 639px) {
   .stack thead {
@@ -130,7 +131,10 @@
   }
 
   .stack td[data-label]::before {
+    /* The column header already names the cell for assistive technology; the empty alternative text keeps the
+       visual label out of the cell's accessible name where supported. */
     content: attr(data-label);
+    content: attr(data-label) / "";
     float: left;
     margin-right: var(--sp-4);
     color: var(--text-2);

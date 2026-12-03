@@ -106,21 +106,21 @@ export function ActivityList() {
     <>
       {activity.isError && <Delayed>Not updated: {describeFailure(activity.error)}</Delayed>}
       <div className={t.scroll}>
-        <table className={`${t.table} ${t.stack}`}>
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Event</th>
-              <th scope="col">Details</th>
-              <th scope="col" className={t.num}>Transaction</th>
+        <table role="table" className={`${t.table} ${t.stack}`}>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Time</th>
+              <th role="columnheader" scope="col">Event</th>
+              <th role="columnheader" scope="col">Details</th>
+              <th role="columnheader" scope="col" className={t.num}>Transaction</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {items.map((a) => {
               const link = a.signature ? explorerUrl("tx", a.signature, network, config.data?.rpcUrl) : null;
               return (
-                <tr key={a.id}>
-                  <td data-label="Time">
+                <tr role="row" key={a.id}>
+                  <td role="cell" data-label="Time">
                     {a.blockTime ? (
                       <time title={fullTime(a.blockTime * 1000)}>
                         <Num>{ago(a.blockTime * 1000, now)}</Num>
@@ -131,9 +131,9 @@ export function ActivityList() {
                       </>
                     )}
                   </td>
-                  <td data-label="Event">{activityLabel[a.type]}</td>
-                  <td data-label="Details">{activityDetail(a)}</td>
-                  <td data-label="Transaction" className={t.num}>
+                  <td role="cell" data-label="Event">{activityLabel[a.type]}</td>
+                  <td role="cell" data-label="Details">{activityDetail(a)}</td>
+                  <td role="cell" data-label="Transaction" className={t.num}>
                     {a.signature ? (
                       link ? (
                         <a href={link} target="_blank" rel="noopener noreferrer">
