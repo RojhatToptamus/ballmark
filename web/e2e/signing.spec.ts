@@ -32,8 +32,10 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
 
   const create = ticketOf(page).getByRole("button", { name: "Create trading account" });
   await create.click();
-  const prompt = page.getByRole("dialog", { name: "Approve this transaction?" });
+  // The prompt leads with the action it decoded from the transaction.
+  const prompt = page.getByRole("dialog", { name: "Create your trading account" });
   await expect(prompt).toBeVisible({ timeout: 30_000 });
+  await expect(prompt).toContainText(/Rent[\d.]+ SOL from this wallet/);
   await expect(prompt).toContainText("Fee payerThis wallet");
   await expect(prompt).toContainText(/Network fee[\d.]+ SOL/);
   await expect(prompt).toContainText("Ballmark core");
@@ -50,7 +52,7 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
 
   await expect(create).toBeEnabled({ timeout: 30_000 });
   await create.click();
-  await prompt.getByRole("button", { name: "Approve" }).click({ timeout: 30_000 });
+  await prompt.getByRole("button", { name: "Sign account creation" }).click({ timeout: 30_000 });
   await expect(toastOf(page, "Create trading account")).toContainText("Confirmed", { timeout: 60_000 });
 });
 

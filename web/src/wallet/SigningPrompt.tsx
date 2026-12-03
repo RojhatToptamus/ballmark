@@ -1,6 +1,6 @@
 // The test wallet's approval prompt for "Ask before signing". Each signature waits here for Approve or Decline,
-// as a browser wallet's own prompt would. The summary is read from the transaction itself and the network fee from
-// the RPC node. Decline, Esc and the close button all decline; nothing is signed or sent then.
+// as a browser wallet's own prompt would. The action leads, decoded from the transaction's own instructions; the
+// network fee comes from the RPC node. Decline, Esc and the close button all decline; nothing is signed or sent then.
 import { ASSOCIATED_TOKEN_PROGRAM_ID, type ChainConfig, TOKEN_PROGRAM_ID } from "@ballmark/sdk";
 import { ComputeBudgetProgram, SystemProgram, type Transaction, type VersionedMessage, type VersionedTransaction } from "@solana/web3.js";
 import { isVersionedTransaction } from "@solana/wallet-adapter-base";
@@ -11,6 +11,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Num } from "../ui/Num";
+import { describeTransaction } from "./describeTx";
 import type { TestWalletAdapter } from "./TestWalletAdapter";
 import s from "./SigningPrompt.module.css";
 
@@ -49,6 +50,10 @@ export function SigningPrompt({ wallet }: { wallet: TestWalletAdapter }) {
   const [shown, setShown] = useState<Request | null>(null);
   if (current && current !== shown) setShown(current);
   const decline = useRef<HTMLButtonElement>(null);
+  const { chain } = useNetwork();
+  const message = useMemo(() => (shown ? messageOf(shown.tx) : null), [shown]);
+  // The action comes from the transaction's own instructions, not from what the app says it is.
+  const action = useMemo(() => (message && chain ? describeTransaction(message, chain) : null), [message, chain]);
 
   return (
     <Dialog
@@ -56,26 +61,25 @@ export function SigningPrompt({ wallet }: { wallet: TestWalletAdapter }) {
       onOpenChange={(open) => {
         if (!open) current?.answer(false);
       }}
-      title="Approve this transaction?"
+      title={action?.title ?? "Approve this transaction?"}
       description="The app asks the test wallet in this browser to sign. If you approve, the app sends the transaction. If you decline, nothing is sent."
       initialFocus={decline}
     >
-      {shown && <Summary key={shown.id} tx={shown.tx} signer={wallet.publicKey?.toBase58() ?? null} />}
+      {shown && <Summary key={shown.id} message={message} rows={action?.rows ?? []} signer={wallet.publicKey?.toBase58() ?? null} />}
       <div className={s.actions}>
         <Button ref={decline} variant="secondary" onClick={() => current?.answer(false)}>
           Decline
         </Button>
         <Button variant="primary" onClick={() => current?.answer(true)}>
-          Approve
+          {action?.button ?? "Approve"}
         </Button>
       </div>
     </Dialog>
   );
 }
 
-function Summary({ tx, signer }: { tx: Tx; signer: string | null }) {
+function Summary({ message, rows, signer }: { message: VersionedMessage | null; rows: { label: string; value: string }[]; signer: string | null }) {
   const { chain, network } = useNetwork();
-  const message = useMemo(() => messageOf(tx), [tx]);
   const calls = useMemo(() => (message ? programCalls(message, chain) : null), [message, chain]);
   const fee = useNetworkFee(message);
   const payer = message?.staticAccountKeys[0]?.toBase58() ?? null;
@@ -83,6 +87,9 @@ function Summary({ tx, signer }: { tx: Tx; signer: string | null }) {
   return (
     <div className={s.summary}>
       <dl className={s.rows}>
+        {rows.map((r) => (
+          <Row key={r.label} label={r.label} value={r.value} />
+        ))}
         <Row label="Requested by" value={window.location.host} />
         <Row label="Network" value={network?.kind === "test" ? networkLabel[network.name] : "Unknown"} />
         <Row label="Fee payer" value={payer === null ? "Unknown" : payer === signer ? "This wallet" : shortAddress(payer)} />
@@ -101,21 +108,26 @@ function Summary({ tx, signer }: { tx: Tx; signer: string | null }) {
           }
         />
       </dl>
-      <h3 className={s.heading}>Programs it calls</h3>
-      {calls ? (
-        <ul className={s.rows}>
-          {calls.map((c) => (
-            <li key={c.id} className={s.row}>
-              <span>{c.name}</span>
-              <span className={s.count}>
-                <Num>{String(c.count)}</Num> {c.count === 1 ? "instruction" : "instructions"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={s.note}>This transaction could not be read.</p>
-      )}
+      <details className={s.details}>
+        <summary>Technical details</summary>
+        <h3 className={s.heading}>Programs it calls</h3>
+        {calls ? (
+          <ul className={s.rows}>
+            {calls.map((c) => (
+              <li key={c.id} className={s.row}>
+                <span>
+                  {c.name} <span className={s.id} title={c.id}>{shortAddress(c.id)}</span>
+                </span>
+                <span className={s.count}>
+                  <Num>{String(c.count)}</Num> {c.count === 1 ? "instruction" : "instructions"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={s.note}>This transaction could not be read.</p>
+        )}
+      </details>
     </div>
   );
 }
