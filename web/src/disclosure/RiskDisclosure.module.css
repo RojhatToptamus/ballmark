@@ -1,0 +1,42 @@
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 68ch;
+  font-size: var(--fs-ui);
+  line-height: 22px;
+}
+
+.text h3 {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+
+.text p,
+.text li {
+  color: var(--text-2);
+}
+
+.text ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-left: var(--sp-4);
+  list-style: disc;
+}
+
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .link:hover {
+    text-decoration: underline;
+  }
+}

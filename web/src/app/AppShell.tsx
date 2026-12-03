@@ -1,0 +1,112 @@
+import { Link, NavLink, Outlet } from "react-router";
+import { DisclosureLink } from "../disclosure/RiskDisclosure";
+import { integer } from "../lib/format";
+import { networkLabel } from "../lib/network";
+import { useNetwork } from "../network/NetworkProvider";
+import { useHealth, useMarketState } from "../network/queries";
+import { ClusterBadge } from "../ui/Badge";
+import { Num } from "../ui/Num";
+import { Tip } from "../ui/Tip";
+import { Wordmark } from "../ui/Wordmark";
+import { WalletButton } from "../wallet/WalletButton";
+import { ThemeMenu } from "./ThemeMenu";
+import s from "./AppShell.module.css";
+
+const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink);
+
+export function AppShell() {
+  const { network } = useNetwork();
+  return (
+    <div className={s.shell}>
+      <a href="#content" className={s.skip}>
+        Skip to content
+      </a>
+      <header className={s.header}>
+        <div className={s.headerInner}>
+          <Link to="/" className={s.brand} aria-label="Ballmark market">
+            <Wordmark />
+          </Link>
+          <nav className={s.nav} aria-label="Main">
+            <NavLink to="/" end className={navClass}>
+              Market
+            </NavLink>
+            <NavLink to="/portfolio" className={navClass}>
+              Portfolio
+            </NavLink>
+            <NavLink to="/transfers" className={navClass}>
+              Transfers
+            </NavLink>
+          </nav>
+          <div className={s.badge}>{network?.kind === "test" && <ClusterBadge>{networkLabel[network.name]}</ClusterBadge>}</div>
+          <div className={s.tools}>
+            <ThemeMenu />
+            <WalletButton />
+          </div>
+        </div>
+      </header>
+      <main id="content" className={s.main} tabIndex={-1}>
+        {network?.kind === "mainnet" ? <MainnetRefusal /> : <Outlet />}
+      </main>
+      <StatusBar />
+    </div>
+  );
+}
+
+function MainnetRefusal() {
+  return (
+    <div className={s.refusal}>
+      <h1>This app runs only on test networks</h1>
+      <p >
+        The RPC endpoint configured for this deployment is Solana mainnet. Ballmark is a test-network prototype with a
+        test token and unaudited programs, so the app does not connect to mainnet.
+      </p>
+    </div>
+  );
+}
+
+type Connection = { tone: "ok" | "warn" | "down" | "idle"; text: string; detail?: string };
+
+function useConnectionStatus(): Connection {
+  const { config, rpcError } = useNetwork();
+  const state = useMarketState();
+  const health = useHealth();
+  if (config.isPending) return { tone: "idle", text: "Connecting" };
+  if (!config.data) return { tone: "down", text: "Guardian API unavailable", detail: config.error?.message };
+  if (rpcError) return { tone: "down", text: "RPC endpoint unavailable", detail: rpcError.message };
+  if (state.isError) return state.data ? { tone: "warn", text: "Market data delayed", detail: state.error.message } : { tone: "down", text: "Market state unavailable", detail: state.error.message };
+  if (health.data && !health.data.ok) return { tone: "warn", text: "Guardian degraded", detail: health.data.guardian.lastError ?? health.data.indexer.lastError ?? undefined };
+  if (state.isPending) return { tone: "idle", text: "Connecting" };
+  return { tone: "ok", text: "Live" };
+}
+
+function StatusBar() {
+  const status = useConnectionStatus();
+  const slot = useMarketState().data?.slot;
+  const indicator = (
+    <span className={s.status} data-tone={status.tone} tabIndex={status.detail ? 0 : undefined}>
+      <span className={s.statusDot} aria-hidden="true" />
+      {status.text}
+    </span>
+  );
+  return (
+    <footer className={s.statusBar}>
+      <div className={s.statusInner}>
+        <div className={s.statusLeft}>
+          <span aria-live="polite">{status.detail ? <Tip content={status.detail}>{indicator}</Tip> : indicator}</span>
+          {slot !== undefined && (
+            <span className={s.slot}>
+              Slot <Num>{integer(slot)}</Num>
+            </span>
+          )}
+        </div>
+        <div className={s.statusRight}>
+          <span>Test-network prototype. Test USDC has no value.</span>
+          <DisclosureLink />
+          <Link to="/admin" className={s.operator}>
+            Operator
+          </Link>
+        </div>
+      </div>
+    </footer>
+  );
+}

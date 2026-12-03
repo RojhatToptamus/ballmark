@@ -1,0 +1,22 @@
+/* Schibsted Grotesk's cap height is 0.703 em; at 19 px that is 13.4 px, so the spot is 7.3 px (0.55 ×). */
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.spot {
+  flex: none;
+  width: 0.385em;
+  height: 0.385em;
+  border-radius: 50%;
+  background: var(--brand);
+  /* Center on the cap height rather than on the line box. */
+  transform: translateY(0.02em);
+}

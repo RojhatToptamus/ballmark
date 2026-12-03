@@ -1,0 +1,55 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 40px;
+  padding: 0 var(--sp-3) 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-press) var(--ease), border-color var(--dur-press) var(--ease);
+}
+
+@media (hover: hover) {
+  .trigger:hover {
+    background: var(--surface-2);
+  }
+}
+
+.trigger[data-state="open"] {
+  border-color: var(--line-strong);
+}
+
+.icon {
+  border-radius: 4px;
+}
+
+.address {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .icon {
+    display: none;
+  }
+}
+
+.full {
+  padding: 0 var(--sp-3) var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+  word-break: break-all;
+  user-select: all;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}

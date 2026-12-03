@@ -1,0 +1,142 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--scrim);
+  animation: fade var(--dur-layer) var(--ease);
+}
+
+.content {
+  position: fixed;
+  z-index: var(--z-dialog);
+  left: 50%;
+  top: 50%;
+  width: calc(100vw - 2 * var(--gutter));
+  max-height: calc(100dvh - 2 * var(--sp-8));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  transform: translate(-50%, -50%);
+  animation: rise var(--dur-layer) var(--ease);
+}
+
+.narrow {
+  max-width: 440px;
+}
+
+.wide {
+  max-width: 640px;
+}
+
+.overlay[data-state="closed"],
+.content[data-state="closed"] {
+  animation: fade-out 160ms var(--ease) forwards;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-6) 0;
+}
+
+.title {
+  font-size: var(--fs-section);
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: calc(-1 * var(--sp-3));
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-2);
+}
+
+@media (hover: hover) {
+  .close:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+}
+
+.description {
+  padding: var(--sp-1) var(--sp-6) 0;
+  color: var(--text-2);
+}
+
+.body {
+  padding: var(--sp-5) var(--sp-6) var(--sp-6);
+  overflow-y: auto;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px));
+  }
+}
+
+@media (max-width: 767px) {
+  .content {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - var(--sp-12));
+    border-width: 1px 0 0;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    transform: none;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation-name: sheet;
+  }
+  .header {
+    padding: var(--sp-4) var(--gutter) 0;
+  }
+  .description {
+    padding: var(--sp-1) var(--gutter) 0;
+  }
+  .body {
+    padding: var(--sp-4) var(--gutter) var(--sp-6);
+  }
+  @keyframes sheet {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content,
+  .content[data-state="closed"] {
+    animation-name: fade;
+  }
+  .content[data-state="closed"] {
+    animation-name: fade-out;
+  }
+}

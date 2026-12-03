@@ -1,0 +1,137 @@
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--dur-press) var(--ease),
+    border-color var(--dur-press) var(--ease),
+    color var(--dur-press) var(--ease),
+    transform var(--dur-press) var(--ease),
+    filter var(--dur-press) var(--ease);
+}
+
+.sm {
+  height: 32px;
+  padding: 0 var(--sp-3);
+}
+
+.md {
+  height: 40px;
+}
+
+.lg {
+  height: 48px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.block {
+  width: 100%;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.primary {
+  background: var(--brand-strong);
+  color: var(--on-brand-strong);
+}
+
+.secondary {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--text);
+}
+
+.long {
+  background: var(--long-solid);
+  color: var(--on-solid);
+}
+
+.short {
+  background: var(--short-solid);
+  color: var(--on-solid);
+}
+
+@media (hover: hover) {
+  .primary:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--brand-strong), var(--on-brand-strong) 10%);
+  }
+  .secondary:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--surface-2), var(--text) 7%);
+  }
+  .ghost:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .long:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--long-solid), var(--on-solid) 10%);
+  }
+  .short:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--short-solid), var(--on-solid) 10%);
+  }
+}
+
+.button:active:not(:disabled) {
+  filter: brightness(0.96);
+  transform: translateY(0.5px);
+}
+
+.button:disabled {
+  opacity: 0.45;
+}
+
+.loading:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+.loading .label {
+  visibility: hidden;
+}
+
+.spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+  .button:active:not(:disabled) {
+    transform: none;
+  }
+  .spinner {
+    animation-duration: 1600ms;
+  }
+}

@@ -1,0 +1,95 @@
+.group {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.block {
+  display: grid;
+  width: 100%;
+}
+
+.option {
+  min-width: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 0 var(--sp-3);
+  background: transparent;
+  color: var(--text-2);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease), box-shadow var(--dur-press) var(--ease);
+}
+
+.md .option {
+  height: 36px;
+}
+
+.sm .option {
+  height: 28px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-caption);
+}
+
+@media (hover: hover) {
+  .option:hover:not(:disabled):not([aria-checked="true"]) {
+    color: var(--text);
+  }
+}
+
+/* The selected segment is marked by fill, text color and a 3:1 outline, never by color alone. */
+.option[aria-checked="true"] {
+  background: var(--control-selected);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.option[aria-checked="true"][data-tone="long"] {
+  background: var(--long-tint);
+  color: var(--long);
+  box-shadow: inset 0 0 0 1px var(--long);
+}
+
+.option[aria-checked="true"][data-tone="short"] {
+  background: var(--short-tint);
+  color: var(--short);
+  box-shadow: inset 0 0 0 1px var(--short);
+}
+
+.option:disabled {
+  opacity: 0.45;
+}
+
+.text {
+  gap: var(--sp-5);
+  padding: 0;
+  background: transparent;
+}
+
+.text .option,
+.text.sm .option {
+  height: 32px;
+  padding: 0;
+  border-radius: 0;
+  font-size: var(--fs-ui);
+}
+
+.text .option[aria-checked="true"] {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--text);
+}
+
+.option:focus-visible {
+  outline-offset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option {
+    transition: none;
+  }
+}

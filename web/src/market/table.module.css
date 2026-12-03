@@ -1,0 +1,58 @@
+/* Data tables: no zebra, no vertical rules, numbers right-aligned, 12 px headers, row hover. */
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.table th {
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+
+.table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.table .num {
+  text-align: right;
+}
+
+.long {
+  color: var(--long);
+}
+
+.short {
+  color: var(--short);
+}
+
+.count {
+  margin-left: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+}
