@@ -24,11 +24,11 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
     <div className={s.preview}>
       <dl className={s.rows}>
         <PreviewRow label="Fills">
-          {p.fills.length} {p.fills.length === 1 ? "order" : "orders"}, <Num>{units(p.filledQty)}</Num>
+          {p.fills.length} {p.fills.length === 1 ? "order" : "orders"}, <Num>{units(p.filledQty, "floor")}</Num>
           {p.filledQty < requested && (
             <>
               {" "}
-              of <Num>{units(requested)}</Num>
+              of <Num>{units(requested, "floor")}</Num>
             </>
           )}{" "}
           units
@@ -58,7 +58,7 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
             <PreviewRow label="Position after">
               {after.position ? (
                 <>
-                  {after.position.side === "long" ? "Long" : "Short"} <Num>{units(after.position.qty)}</Num> units
+                  {after.position.side === "long" ? "Long" : "Short"} <Num>{units(after.position.qty, "floor")}</Num> units
                 </>
               ) : (
                 "None"

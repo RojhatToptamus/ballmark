@@ -53,7 +53,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
       }
       const plan = fresh.plan, portfolio = keys.portfolio;
       onOpenChange(false);
-      await run({ title: `Close ${units(fresh.filledQty)} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio }, plan, i) });
+      await run({ title: `Close ${units(fresh.filledQty, "floor")} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio }, plan, i) });
     } catch (e) {
       setNotice(`The close could not be checked. ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -83,7 +83,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
       open={open}
       onOpenChange={onOpenChange}
       title="Close position"
-      description={position ? `${position.side === "long" ? "Long" : "Short"} ${units(position.qty)} units. The close fills resting orders on the other side.` : undefined}
+      description={position ? `${position.side === "long" ? "Long" : "Short"} ${units(position.qty, "floor")} units. The close fills resting orders on the other side.` : undefined}
     >
       <div className={s.body}>
         {body}
@@ -93,7 +93,7 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
           </p>
         )}
         <Button variant="primary" size="lg" block disabled={!closable || busy} loading={busy} onClick={() => void submit()}>
-          {closable ? `Close ${units(p.filledQty)} units` : "Close position"}
+          {closable ? `Close ${units(p.filledQty, "floor")} units` : "Close position"}
         </Button>
       </div>
     </Dialog>

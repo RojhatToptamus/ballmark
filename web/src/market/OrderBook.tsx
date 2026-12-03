@@ -7,7 +7,7 @@ import { describeFailure } from "../lib/failure";
 import { fixed, percentE6, price, units, usdc } from "../lib/format";
 import { useMarketState, useBook } from "../network/queries";
 import { Num } from "../ui/Num";
-import { Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { ChevronDown } from "../ui/icons";
 import { InfoTip } from "../ui/Tip";
 import s from "./OrderBook.module.css";
@@ -47,6 +47,7 @@ export function OrderBook() {
         </span>
       </div>
 
+      {data && book.isError && <Delayed>Not updated: {describeFailure(book.error)}</Delayed>}
       {data && levels ? (
         data.orders.length === 0 ? (
           <div className={s.area}>
