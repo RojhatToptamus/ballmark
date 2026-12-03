@@ -2,7 +2,7 @@
 // index does not cover is null with the reason; nothing is estimated.
 import type { MarketPhase } from "@ballmark/sdk/api-types";
 import { absolute, duration } from "../lib/format";
-import type { MarketSummary } from "./contract";
+import type { MarketSummary } from "@ballmark/sdk/api-types";
 
 export type Covered<T> = { ok: true; value: T; note: string | null } | { ok: false; reason: string };
 

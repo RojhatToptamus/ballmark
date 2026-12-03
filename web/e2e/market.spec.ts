@@ -6,14 +6,15 @@ test("the markets index lists the deployment's market and opens it", async ({ pa
   const config = (await (await request.get("/api/config")).json()) as PublicConfig;
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Markets");
-  // The index reads GET /markets; until the endpoint exists it stays in its loading state and shows no other values.
-  const link = page.getByRole("link", { name: config.market.player.name });
-  const loading = page.locator("table[aria-busy='true']");
-  await expect(link.or(loading).first()).toBeVisible();
-  if (await link.isVisible()) {
-    await link.click();
-    await expect(page).toHaveURL(new RegExp(`/markets/${config.market.id}$`));
-  }
+  const table = page.getByRole("table");
+  for (const column of ["Market", "Mark", "24h change", "Open interest", "24h volume", "State"]) await expect(table.getByRole("columnheader", { name: column })).toBeVisible();
+  // Search narrows the list; a query that matches nothing says so.
+  await page.getByRole("searchbox", { name: "Search markets" }).fill("no such player");
+  await expect(page.getByText('No market matches "no such player".')).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search markets" }).fill(config.market.player.name.split(" ")[0]);
+  await table.getByRole("link", { name: config.market.player.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/markets/${config.market.id}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
 });
 
 test("the market page shows the deployment's player and state from the guardian", async ({ page, request }) => {

@@ -58,7 +58,7 @@ The app has these pages:
 
 | Path | Page |
 |---|---|
-| `/` | Markets: every market of the deployment, from `GET /markets`. Until the guardian serves that endpoint, the page stays in its loading state. |
+| `/` | Markets: every market of the deployment, from `GET /markets`. The 24-hour change and volume come from the guardian's indexed history and show "—" with the reason when that history does not cover the period. |
 | `/markets/:id` | One market: chart, order book, ticket, positions, orders and history. `:id` is the market id from `GET /config`. |
 | `/portfolio` | The connected wallet: balances, position, open orders and activity. |
 | `/transfers`, `/transfers/:id` | Official transfer proposals and their documents. |

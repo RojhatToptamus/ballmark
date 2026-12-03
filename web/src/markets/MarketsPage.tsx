@@ -16,7 +16,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Failure, Skeleton } from "../ui/states";
 import { Tag, type TagTone } from "../ui/Tag";
 import { InfoTip } from "../ui/Tip";
-import type { MarketSummary } from "./contract";
+import type { MarketSummary } from "@ballmark/sdk/api-types";
 import { change24h, type Covered, matches, oiValue, PHASE_LABEL, type SortDir, type SortKey, sortMarkets, volume24h } from "./summary";
 import { useMarkets } from "./useMarkets";
 import s from "./MarketsPage.module.css";

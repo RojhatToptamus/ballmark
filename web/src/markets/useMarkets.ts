@@ -1,16 +1,11 @@
-// The markets index data: GET /markets (markets/contract.ts). Until the endpoint is on main the query does not run and
-// the index stays in its loading state. It never falls back to client-side paging or to other values.
+// The markets index data: GET /markets, one MarketSummary per market with the indexer's 24-hour figures (null when
+// its history does not cover them). The index never pages through history itself and never adds other values.
+import type { MarketSummary } from "@ballmark/sdk/api-types";
 import { useQuery } from "@tanstack/react-query";
-import type { ApiFailure } from "../lib/api";
+import { api, type ApiFailure } from "../lib/api";
 import { useNetwork } from "../network/NetworkProvider";
-import type { MarketSummary } from "./contract";
 
 export function useMarkets() {
   const { slowPollMs } = useNetwork();
-  return useQuery<MarketSummary[], ApiFailure>({
-    queryKey: ["markets"],
-    queryFn: () => Promise.reject(new Error("GET /markets is not available yet")),
-    enabled: false,
-    refetchInterval: slowPollMs,
-  });
+  return useQuery<MarketSummary[], ApiFailure>({ queryKey: ["markets"], queryFn: ({ signal }) => api.markets(signal), refetchInterval: slowPollMs });
 }
