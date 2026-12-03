@@ -5,7 +5,7 @@ import { LM } from "../percolator/index.ts";
 import type { ChainConfig } from "./config.ts";
 import type { TradingAccountKeys } from "./accounts.ts";
 import { usdcAccount } from "./accounts.ts";
-import { priceBand } from "./math.ts";
+import { priceBand, closeCap } from "./math.ts";
 import { readTokenAccount } from "./token.ts";
 
 export interface MarketParamsView {
@@ -75,13 +75,6 @@ export interface PortfolioView {
   position: PositionView | null;
 }
 
-/** The core's close cap for a leg (Program.lean legCloseCapU64). */
-function closeCap(rawLeg: bigint, oiSide: bigint, rawSide: bigint): bigint {
-  if (rawLeg === 0n || oiSide === 0n || rawSide === 0n) return 0n;
-  if (oiSide === rawSide) return rawLeg < oiSide ? rawLeg : oiSide;
-  const q = (rawLeg * oiSide + rawSide - 1n) / rawSide;
-  return q < oiSide ? q : oiSide;
-}
 
 export function portfolioView(address: PublicKey, data: Buffer, market: MarketView): PortfolioView {
   const p = L.parsePortfolio(data);

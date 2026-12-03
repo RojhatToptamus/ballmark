@@ -153,7 +153,7 @@ await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 3, side: "bid", 
 const pos = (await snap(alice)).portfolio!.position!;
 const mkt = (await snap(alice)).market;
 const closeBook = await bookUntil("bob's reduce-only bid", (o) => o.some((x) => x.book.equals(bob.book) && x.index === 3));
-const plan = sdk.planClose(closeBook, pos, { markPrice: mkt.markPrice, band: mkt.band }, { excludeOwner: alice.owner });
+const plan = sdk.planClose(closeBook, pos, mkt, { excludeOwner: alice.owner });
 p = await sdk.previewTake(conn, cfg, alice.owner, alice, plan.request, closeBook);
 check(plan.fills.length === 1 && plan.fills[0].mode === 1 && p.filledQty === pos.closeQty && p.fees.trade === 0n && p.after?.position === null,
   `alice's close plan fills bob's reduce-only bid in mode 1 (both sides reduce): ${usd(p.filledQty)} units, no trade fee, no position afterwards`);

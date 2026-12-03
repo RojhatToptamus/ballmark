@@ -5,7 +5,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { LM } from "../percolator/index.ts";
 import type { RestingOrder } from "./book.ts";
 import type { PositionView } from "./reads.ts";
-import { notional } from "./math.ts";
+import { closeCap, notional, rawReduction } from "./math.ts";
 
 export interface TakeRequest {
   side: "buy" | "sell";
@@ -86,18 +86,44 @@ export function planTake(orders: RestingOrder[], req: TakeRequest, market: Marke
     fills.push({ order: o, qty, price, mode: o.flags & LM.FLAG.REDUCE_ONLY ? 1 : 4 });
     left -= qty;
   }
-  const filledQty = req.qty - left, value = fills.reduce((s, f) => s + f.qty * f.price, 0n);
+  return summarize(req, market.markPrice, fills, left);
+}
+
+function summarize(req: TakeRequest, markPrice: bigint, fills: PlannedFill[], unfilledQty: bigint): TakePlan {
+  const filledQty = fills.reduce((s, f) => s + f.qty, 0n), value = fills.reduce((s, f) => s + f.qty * f.price, 0n);
   const groups: PlannedFill[][] = [];
   for (let i = 0; i < fills.length; i += MAX_FILLS_PER_TRANSACTION) groups.push(fills.slice(i, i + MAX_FILLS_PER_TRANSACTION));
   return {
-    request: req, markPrice: market.markPrice, fills, groups, filledQty, unfilledQty: left,
+    request: req, markPrice, fills, groups, filledQty, unfilledQty,
     averagePrice: filledQty > 0n ? value / filledQty : null, worstPrice: fills.at(-1)?.price ?? null,
     notional: fills.reduce((s, f) => s + notional(f.qty, f.price), 0n),
   };
 }
 
+/** Open interest and raw basis of both sides (a MarketView has them). After ADL they differ, and a close over several
+ *  fills must follow the core's rounding. */
+export interface SideState { oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint }
+
 /** Plan to close `position` completely: sell a long, buy back a short. NETTED fills only reduce the taker as long as
- *  the quantity does not exceed the position; the plan uses the core's exact close quantity. */
-export function planClose(orders: RestingOrder[], position: Pick<PositionView, "side" | "closeQty">, market: MarketContext, opts: Pick<TakeRequest, "limitPrice" | "excludeOwner" | "excludeBooks"> = {}): TakePlan {
-  return planTake(orders, { ...opts, side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true }, market);
+ *  the quantity does not exceed the position's close cap at that moment. Each fill removes the raw basis rounded up,
+ *  so after ADL the cap shrinks faster than the closed quantity: a fill planned beyond it would open the opposite
+ *  side. With the position's `rawBasis` and the market's side state, fills are therefore capped in sequence at the
+ *  remaining close cap, holding the side's open interest and raw basis constant (exact when the maker takes the
+ *  position over; a maker that also closes leaves a larger cap, so the plan never closes too much). */
+export function planClose(orders: RestingOrder[], position: Pick<PositionView, "side" | "closeQty"> & { rawBasis?: bigint }, market: MarketContext & Partial<SideState>, opts: Pick<TakeRequest, "limitPrice" | "excludeOwner" | "excludeBooks"> = {}): TakePlan {
+  const plan = planTake(orders, { ...opts, side: position.side === "long" ? "sell" : "buy", qty: position.closeQty, reduce: true }, market);
+  const long = position.side === "long";
+  const oi = long ? market.oiLong : market.oiShort, raw = long ? market.rawBasisLong : market.rawBasisShort;
+  if (position.rawBasis === undefined || oi === undefined || raw === undefined) return plan;
+  let leg = position.rawBasis;
+  const fills: PlannedFill[] = [];
+  for (const f of plan.fills) {
+    const cap = closeCap(leg, oi, raw);
+    if (cap === 0n) break;
+    const qty = f.qty < cap ? f.qty : cap;
+    fills.push(qty === f.qty ? f : { ...f, qty });
+    leg -= rawReduction(qty, leg, raw, oi);
+  }
+  // what is still open after the planned fills, which no eligible order covers right now
+  return summarize(plan.request, plan.markPrice, fills, closeCap(leg, oi, raw));
 }

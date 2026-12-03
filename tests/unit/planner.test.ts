@@ -109,3 +109,19 @@ test("each planned leg makes the matcher pick exactly the planned order, never a
   }
   assert.deepEqual(plan.fills.map((f) => [f.order.index, f.price]), [[1, 5_000_000n], [3, 5_000_000n], [4, 5_020_000n], [2, 5_050_000n], [0, 5_100_000n]]);
 });
+
+test("a close over several fills after ADL stops at the core's close cap instead of opening the other side", () => {
+  // the reviewer's numbers: long side open interest 10, raw basis 13; the taker's leg has raw basis 7
+  const side = { oiLong: 10n, oiShort: 10n, rawBasisLong: 13n, rawBasisShort: 10n };
+  const bids = Array.from({ length: 6 }, (_, i) => order({ side: "bid", price: M, qty: 1n, index: i }));
+  const naive = planClose(bids, { side: "long", closeQty: 6n }, market);
+  assert.equal(naive.filledQty, 6n, "without the side state: six fills of 1 (the last two would open a short)");
+  const plan = planClose(bids, { side: "long", closeQty: 6n, rawBasis: 7n }, { ...market, ...side });
+  // raw 7 → 5 → 3 → 1 → 0: each fill of 1 removes ceil(1 × 13 / 10) = 2 raw, the last one the remaining 1
+  assert.deepEqual(plan.fills.map((f) => f.qty), [1n, 1n, 1n, 1n]);
+  assert.equal(plan.filledQty, 4n);
+  assert.equal(plan.unfilledQty, 0n, "the position is closed");
+  const big = planClose([order({ side: "bid", price: M, qty: 3n }), order({ side: "bid", price: M, qty: 3n, index: 1 })], { side: "long", closeQty: 6n, rawBasis: 7n }, { ...market, ...side });
+  // raw 7: cap 6, fill 3 removes ceil(3.9) = 4 → raw 3: cap ceil(3 × 10 / 13) = 3, fill 3 removes 3 → closed
+  assert.deepEqual(big.fills.map((f) => f.qty), [3n, 3n]);
+});
