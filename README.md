@@ -187,7 +187,7 @@ the guardian and the tests use the same builders, so every instruction has one i
 | Accounts | `findTradingAccounts`, `derivedAccounts`, `createTradingAccountIxs`. A wallet's portfolio and order book live at addresses derived from the wallet, so the wallet is the only signer and finds them again on any device |
 | Reads | `readUserSnapshot` (market, portfolio, orders, test USDC and SOL from one call), `marketView`, `portfolioView`, `freeOrderSlot` |
 | Builders | `depositIxs`, `withdrawIxs`, `placeOrderIxs`, `cancelOrderIxs`, `fillIxs` |
-| Trading | `planTake`, `planClose` (pass the position with its `rawBasis` and the `MarketView`: after ADL each fill is capped at the core's remaining close cap, so a close never opens the other side), `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
+| Trading | `planTake` (with `slippageBps`, default 10: a fill at the mark may follow the mark by that much against the taker; the plan and the preview report `worstAcceptablePrice`), `planClose` (pass the position with its `rawBasis` and the `MarketView`: after ADL each fill is capped at the core's remaining close cap, so a close never opens the other side), `previewTake` (simulation: fills, trade fee, spread, price-impact fee, account after), `takeIxs` |
 | Transactions | `simulate`, `sendAndConfirm` (confirmation by polling, no websocket), `TxFailure` with `describeFailure` |
 | Other | `parseCoreEvents`, `liquidationMarks`, `createApiClient` for every endpoint above |
 

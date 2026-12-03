@@ -18,7 +18,12 @@ export interface TakeRequest {
   excludeBooks?: PublicKey[];
   /** Closing a position: REDUCE_ONLY orders become eligible and fill in mode 1, which reduces both sides. */
   reduce?: boolean;
+  /** Tolerance for fills priced at the mark, in basis points (default 10 = 0.1%, at most 300, the band). A PRICE_IMPROVE
+   *  order fills at the mark, and an oracle update between preview and execution moves the mark: the fill's limit is
+   *  then the mark moved by this tolerance against the taker. Fills at an order's own price keep that price as limit. */
+  slippageBps?: number;
 }
+export const DEFAULT_SLIPPAGE_BPS = 10;
 export interface MarketContext { markPrice: bigint; band: { low: bigint; high: bigint }; slot?: bigint }
 
 export interface PlannedFill {
@@ -28,6 +33,10 @@ export interface PlannedFill {
   price: bigint;
   /** 4 NETTED, or 1 CLOSE for a REDUCE_ONLY order. */
   mode: 1 | 4;
+  /** The taker's limit sent with this fill: `price`, or for a fill at the mark the mark moved by the tolerance against
+   *  the taker. The matcher fills the first eligible order of the maker's book in slot order, so a wider limit could
+   *  fill another order of the same maker; it stays within this limit. */
+  limit: bigint;
 }
 export interface TakePlan {
   request: TakeRequest;
@@ -40,6 +49,9 @@ export interface TakePlan {
   unfilledQty: bigint;
   averagePrice: bigint | null;
   worstPrice: bigint | null;
+  /** The worst price any fill may execute at: the highest fill limit for a buy, the lowest for a sell. */
+  worstAcceptablePrice: bigint | null;
+  slippageBps: number;
   notional: bigint;
 }
 
@@ -77,25 +89,38 @@ export function planTake(orders: RestingOrder[], req: TakeRequest, market: Marke
     if (price !== null && within(price)) candidates.push({ o, price });
   }
   candidates.sort((a, b) => (a.price !== b.price ? ((a.price < b.price) === buy ? -1 : 1) : tieBreak(a.o, b.o)));
+  const bps = BigInt(slippageOf(req));
+  /** A fill at the mark follows the mark: its limit is the mark moved by the tolerance against the taker. */
+  const limitOf = (o: RestingOrder, price: bigint) => !(o.flags & LM.FLAG.PRICE_IMPROVE) || price !== market.markPrice ? price
+    : buy ? (market.markPrice * (BPS + bps)) / BPS : (market.markPrice * (BPS - bps) + BPS - 1n) / BPS;
   const fills: PlannedFill[] = [];
   let left = req.qty;
   for (const { o, price } of candidates) {
     if (left === 0n) break;
     if ((o.flags & LM.FLAG.FOK) && left < o.qty) continue; // fill-or-kill: only in full
     const qty = o.qty < left ? o.qty : left;
-    fills.push({ order: o, qty, price, mode: o.flags & LM.FLAG.REDUCE_ONLY ? 1 : 4 });
+    fills.push({ order: o, qty, price, mode: o.flags & LM.FLAG.REDUCE_ONLY ? 1 : 4, limit: limitOf(o, price) });
     left -= qty;
   }
   return summarize(req, market.markPrice, fills, left);
 }
 
+const BPS = 10_000n;
+function slippageOf(req: TakeRequest): number {
+  const bps = req.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+  if (!Number.isInteger(bps) || bps < 0 || bps > 300) throw new RangeError("slippageBps must be a whole number from 0 to 300");
+  return bps;
+}
+
 function summarize(req: TakeRequest, markPrice: bigint, fills: PlannedFill[], unfilledQty: bigint): TakePlan {
   const filledQty = fills.reduce((s, f) => s + f.qty, 0n), value = fills.reduce((s, f) => s + f.qty * f.price, 0n);
+  const limits = fills.map((f) => f.limit), buy = req.side === "buy";
+  const worstAcceptablePrice = limits.length ? limits.reduce((a, b) => ((buy ? b > a : b < a) ? b : a)) : null;
   const groups: PlannedFill[][] = [];
   for (let i = 0; i < fills.length; i += MAX_FILLS_PER_TRANSACTION) groups.push(fills.slice(i, i + MAX_FILLS_PER_TRANSACTION));
   return {
     request: req, markPrice, fills, groups, filledQty, unfilledQty,
-    averagePrice: filledQty > 0n ? value / filledQty : null, worstPrice: fills.at(-1)?.price ?? null,
+    averagePrice: filledQty > 0n ? value / filledQty : null, worstPrice: fills.at(-1)?.price ?? null, worstAcceptablePrice, slippageBps: slippageOf(req),
     notional: fills.reduce((s, f) => s + notional(f.qty, f.price), 0n),
   };
 }
