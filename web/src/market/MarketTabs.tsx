@@ -82,7 +82,6 @@ function Positions() {
             <th scope="col">Side</th>
             <th scope="col" className={t.num}>Size (units)</th>
             <th scope="col" className={t.num}>Value at mark (USDC)</th>
-            <th scope="col" className={t.num}>Equity (USDC)</th>
             <th scope="col" className={t.num}>Pending profit (USDC)</th>
             <th scope="col" className={t.num}>
               <Term definition="Derived from the on-chain margin rule (maintenance margin 20% of value): below it a takeover is possible, below half of it the keeper liquidates. It ignores rounding, the minimum margin and later fees.">
@@ -98,13 +97,10 @@ function Positions() {
           <tr>
             <td className={pos.side === "long" ? t.long : t.short}>{pos.side === "long" ? "Long" : "Short"}</td>
             <td className={t.num}>
-              <Num>{units(pos.qty)}</Num>
+              <Num>{units(pos.qty, "floor")}</Num>
             </td>
             <td className={t.num}>
               <Num>{usdc(value)}</Num>
-            </td>
-            <td className={t.num}>
-              <Num>{usdc(portfolio!.equity)}</Num>
             </td>
             <td className={t.num}>
               <Num>{withSign(pos.pendingProfit, usdc(pos.pendingProfit))}</Num>

@@ -22,9 +22,6 @@
   font-weight: 500;
 }
 
-.aside {
-  font-variant-numeric: tabular-nums;
-}
 
 .wrap {
   display: flex;

@@ -32,6 +32,9 @@ export type TicketSide = "long" | "short";
 type Kind = "market" | "limit";
 type Unit = "usdc" | "units";
 
+/** Quantities derived from a USDC amount are whole multiples of 0.01 units. */
+const UNIT_STEP = 10_000n;
+
 /** Network fees of one transaction with room to spare, for the SOL check before account creation. */
 const FEE_RESERVE_LAMPORTS = 20_000n;
 
@@ -89,7 +92,9 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const limitParsed = kind === "limit" && limit.trim() ? parseAmount(limit) : null;
   const limitPrice = limitParsed?.ok && limitParsed.value > 0n ? limitParsed.value : null;
   const sizePrice = kind === "limit" ? limitPrice : mark;
-  const qty = amountParsed?.ok && sizePrice ? (unit === "units" ? amountParsed.value : (amountParsed.value * E6) / sizePrice) : null;
+  // A USDC amount becomes a quantity at the mark (or the limit), rounded down to 0.01 units, so its value never
+  // exceeds the amount typed and every place shows the same quantity.
+  const qty = amountParsed?.ok && sizePrice ? (unit === "units" ? amountParsed.value : (((amountParsed.value * E6) / sizePrice) / UNIT_STEP) * UNIT_STEP) : null;
 
   const orders = useMemo(() => (book.data ? book.data.orders.map(orderFromWire) : []), [book.data]);
   const ordersKey = useMemo(() => book.data?.orders.map((o) => `${o.book}:${o.index}:${o.price}:${o.qty}`).join("|") ?? "", [book.data]);
@@ -170,7 +175,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
         return;
       }
       const plan = fresh.plan, portfolioKey = keys.portfolio;
-      const ok = await run({ title: `${sideWord} ${units(fresh.filledQty)} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
+      const ok = await run({ title: `${sideWord} ${units(fresh.filledQty, "floor")} units`, count: plan.groups.length, build: (i) => takeIxs(connection, chain, publicKey, { portfolio: portfolioKey }, plan, i) });
       if (ok) setAmount("");
     } catch (e) {
       setNotice(`The order could not be checked. ${e instanceof Error ? e.message : String(e)}`);
@@ -186,7 +191,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     if (!(await acknowledge(publicKey.toBase58()))) return;
     const bookKey = keys.book, orderQty = qty, flags = status.phase === "PRE_OPENING" ? ORDER_FLAG.PRICE_IMPROVE : 0;
     const ok = await run({
-      title: `Place ${side} order: ${units(orderQty)} units at ${price(limitPrice, 4)}`,
+      title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
       build: () => placeOrderIxs(chain, publicKey, { book: bookKey }, { side: side === "long" ? "bid" : "ask", price: limitPrice, qty: orderQty, index, flags }),
     });
     if (ok) setAmount("");
@@ -225,14 +230,14 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     if (!p) return blocked("Checking the order book");
     if (p.failure) return blocked(describeTxFailure(p.failure));
     if (p.filledQty === 0n) return blocked("No resting order can fill this now. Resting orders appear in the book.");
-    return { label: `${sideWord} ${units(p.filledQty)} units`, variant: side, onClick: () => void submitMarket(), reason: null };
+    return { label: `${sideWord} ${units(p.filledQty, "floor")} units`, variant: side, onClick: () => void submitMarket(), reason: null };
   })();
 
   const inputError = amountParsed && !amountParsed.ok ? amountParsed.reason : null;
   const derived =
     qty !== null && sizePrice
       ? unit === "usdc"
-        ? `${units(qty)} units at ${kind === "limit" ? "your limit" : "the mark"}`
+        ? `${units(qty, "floor")} units at ${kind === "limit" ? "your limit" : "the mark"}`
         : `${usdc((qty * sizePrice) / E6)} USDC at ${kind === "limit" ? "your limit" : "the mark"}`
       : " ";
   const ready = !!portfolio && !needsAccount && !needsDeposit;
@@ -340,7 +345,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
 function PositionAside({ side, qty }: { side: "long" | "short"; qty: bigint }) {
   return (
     <>
-      Position: {side} <Num>{units(qty)}</Num> units
+      Position: {side} <Num>{units(qty, "floor")}</Num> units
     </>
   );
 }

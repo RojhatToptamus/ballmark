@@ -229,20 +229,36 @@
 }
 
 /* Below 768: the navigation moves to a second row under the wordmark and the tools. */
+/* Two independent rows (a grid would make the badge share the wallet controls' column width): wordmark and tools,
+   then navigation and the cluster badge. */
 @media (max-width: 767px) {
   .headerInner {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "brand tools"
-      "nav badge";
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     column-gap: var(--sp-3);
     height: auto;
-    row-gap: 0;
     padding-top: var(--sp-2);
   }
+  .headerInner::after {
+    content: "";
+    order: 2;
+    flex-basis: 100%;
+  }
+  .brand {
+    flex: 1 0 auto;
+  }
+  .tools {
+    order: 1;
+  }
   .nav {
+    order: 3;
     height: 40px;
     gap: var(--sp-5);
+  }
+  .badge {
+    order: 4;
+    margin-left: auto;
   }
   .statusBar {
     position: static;
