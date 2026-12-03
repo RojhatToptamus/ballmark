@@ -55,3 +55,18 @@ test("without its configuration the market page says it is unavailable", async (
   await expect(page.getByRole("heading", { name: "Market unavailable" })).toBeVisible();
   await expect(page.getByText(/The market service cannot be reached right now/)).toBeVisible();
 });
+
+test("while the network is not identified, no page renders and nothing can be signed", async ({ page, request }) => {
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  const rpc = new URL(config.rpcUrl).origin;
+  // The RPC node refuses the genesis hash request, so the app cannot tell which network it is on.
+  await page.route((url) => url.origin === rpc, async (route) => {
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as { id?: unknown; method?: string } | null) : null;
+    if (body?.method !== "getGenesisHash") return route.continue();
+    await route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "" });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Network not identified" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("complementary", { name: "Trade" })).toHaveCount(0);
+  await expect(page.getByText("Implied transfer value")).toHaveCount(0);
+});

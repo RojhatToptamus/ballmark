@@ -16,7 +16,7 @@ import s from "./AppShell.module.css";
 const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink);
 
 export function AppShell() {
-  const { network } = useNetwork();
+  const { network, config, rpcError } = useNetwork();
   return (
     <div className={s.shell}>
       <a href="#content" className={s.skip}>
@@ -46,9 +46,33 @@ export function AppShell() {
         </div>
       </header>
       <main id="content" className={s.main} tabIndex={-1}>
-        {network?.kind === "mainnet" ? <MainnetRefusal /> : <Outlet />}
+        {network?.kind === "mainnet" ? (
+          <MainnetRefusal />
+        ) : config.data && network === null ? (
+          // The pages and signing wait until the RPC endpoint's genesis hash identifies the network. Without the
+          // configuration there is no endpoint and nothing can be signed; the pages show their own unavailable state.
+          <NetworkCheck failed={rpcError !== null} />
+        ) : (
+          <Outlet />
+        )}
       </main>
       <StatusBar />
+    </div>
+  );
+}
+
+function NetworkCheck({ failed }: { failed: boolean }) {
+  return failed ? (
+    <div className={s.refusal}>
+      <h1>Network not identified</h1>
+      <p>
+        The RPC node did not answer, so this app cannot confirm that it is connected to a test network. Trading stays
+        off until the node answers. This page updates by itself.
+      </p>
+    </div>
+  ) : (
+    <div className={s.refusal} aria-busy="true">
+      <p>Checking which network this is.</p>
     </div>
   );
 }
@@ -57,7 +81,7 @@ function MainnetRefusal() {
   return (
     <div className={s.refusal}>
       <h1>This app runs only on test networks</h1>
-      <p >
+      <p>
         This deployment is configured for Solana mainnet. Ballmark is a test-network prototype with a
         test token and unaudited programs, so the app does not connect to mainnet.
       </p>
