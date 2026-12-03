@@ -93,3 +93,13 @@
     transition: none;
   }
 }
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .md .option,
+  .sm .option,
+  .text .option,
+  .text.sm .option {
+    min-height: 44px;
+  }
+}

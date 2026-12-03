@@ -239,3 +239,10 @@
     column-gap: var(--sp-1);
   }
 }
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .select {
+    height: 44px;
+  }
+}

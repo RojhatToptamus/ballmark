@@ -135,3 +135,11 @@
     animation-duration: 1600ms;
   }
 }
+
+/* Touch: every target is at least 44 px (DESIGN.md). */
+@media (pointer: coarse) {
+  .sm,
+  .md {
+    min-height: 44px;
+  }
+}
