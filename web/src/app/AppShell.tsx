@@ -64,7 +64,9 @@ export function AppShell() {
       <main id="content" className={s.main} tabIndex={-1}>
         <PageGate apiProblem={apiAddressProblem}>
           <RegionBoundary key={pathname} name="This page">
-            <Outlet />
+            <div className={s.route}>
+              <Outlet />
+            </div>
           </RegionBoundary>
         </PageGate>
       </main>
