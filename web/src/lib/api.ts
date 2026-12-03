@@ -155,7 +155,7 @@ const activity = tagged<Activity>({
     ...activityBase, type: literal({ trade: true }), role: literal({ taker: true, maker: true }), side: buySell,
     qty: u64, price: u64, markPrice: u64, fees,
   }),
-  liquidation: object<Variant<"liquidation">>({ ...activityBase, type: literal({ liquidation: true }), qty: u64, fee: u64, shortfall: u64, markPrice: u64 }),
+  liquidation: object<Variant<"liquidation">>({ ...activityBase, type: literal({ liquidation: true }), qty: u64, qtyKind: literal({ units: true, raw: true }), fee: u64, shortfall: u64, markPrice: u64 }),
   adl: object<Variant<"adl">>({ ...activityBase, type: literal({ adl: true }), side: literal<Side>({ long: true, short: true }), qtyBefore: u64, qtyAfter: u64, markPrice: u64 }),
   force_close: object<Variant<"force_close">>({ ...activityBase, type: literal({ force_close: true }), qty: u64, markPrice: u64 }),
 });

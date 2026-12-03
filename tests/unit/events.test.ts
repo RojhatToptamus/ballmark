@@ -13,5 +13,5 @@ test("numbers in event sentences are written for people", () => {
   assert.equal(eventMessage({ type: "adl", side: "short", closedQty: "40000000", indexBefore: "1000000000", indexAfter: "950000000" }),
     "Auto-deleveraging closed 40 units of the short side; every short position kept 95% of its size.");
   assert.equal(eventMessage({ type: "fixing", claimId: "c1", status: "PROPOSED", feeEur: "7500000" }), "Transfer claim c1 (fee €7,500,000) was proposed. It has no effect until an administrator approves it.");
-  assert.match(eventMessage({ type: "liquidation", owner: "o", portfolio: "p", qty: "100000000", fee: "1000000", shortfall: "250000", markPrice: "5000000" }), /liquidation fee 1.00 test USDC, uncovered loss 0.25 test USDC/);
+  assert.match(eventMessage({ type: "liquidation", owner: "o", portfolio: "p", qty: "100000000", qtyKind: "units", fee: "1000000", shortfall: "250000", markPrice: "5000000" }), /liquidation fee 1.00 test USDC, uncovered loss 0.25 test USDC/);
 });

@@ -214,7 +214,9 @@ export type Activity = ActivityBase & (
   | { type: "order_cancelled"; index: number | null }
   /** `side` is this wallet's side of the fill. */
   | { type: "trade"; role: "taker" | "maker"; side: "buy" | "sell"; qty: U64; price: U64; markPrice: U64; fees: { trade: U64; impact: U64 } | null }
-  | { type: "liquidation"; qty: U64; fee: U64; shortfall: U64; markPrice: U64 }
+  /** `qtyKind` "units": `qty` is the position size. "raw": `qty` is the raw basis closed, before the ADL index, because
+   *  the guardian did not send the liquidation (or it did not execute as simulated); the size in units is not known. */
+  | { type: "liquidation"; qty: U64; qtyKind: "units" | "raw"; fee: U64; shortfall: U64; markPrice: U64 }
   /** Auto-deleveraging changed this wallet's position without a transaction of its own. */
   | { type: "adl"; side: Side; qtyBefore: U64; qtyAfter: U64; markPrice: U64 }
   | { type: "force_close"; qty: U64; markPrice: U64 }
@@ -235,7 +237,8 @@ interface EventBase {
 export type MarketEvent = EventBase & (
   | { type: "market_opened"; price: U64; matchedQty: U64 }
   | { type: "oi_cap_changed"; maxOi: U64 }
-  | { type: "liquidation"; owner: Base58; portfolio: Base58; qty: U64; fee: U64; shortfall: U64; markPrice: U64 }
+  /** `qtyKind` as in the activity entry. */
+  | { type: "liquidation"; owner: Base58; portfolio: Base58; qty: U64; qtyKind: "units" | "raw"; fee: U64; shortfall: U64; markPrice: U64 }
   | { type: "adl"; side: Side; closedQty: U64; indexBefore: U64; indexAfter: U64 }
   | { type: "fixing"; claimId: string; status: ClaimStatus; feeEur: U64 }
   | { type: "deficit"; stage: "started" | "wind_down" | "reset_done" }
