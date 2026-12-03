@@ -34,8 +34,8 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
           units
         </PreviewRow>
         {p.averagePrice !== null && (
-          <PreviewRow label="Average price">
-            <Num>{price(p.averagePrice, 4)}</Num>
+          <PreviewRow label="Average price (€m)">
+            <Num>{price(p.averagePrice)}</Num>
           </PreviewRow>
         )}
         <PreviewRow label={<Term definition="0.2% of quantity × mark when a position opens or grows. Closing is free.">Trade fee</Term>}>

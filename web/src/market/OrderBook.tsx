@@ -105,7 +105,7 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
           {i === boundary && (
             <div className={s.boundary} role="row">
               <span role="cell">
-                Trade band limit <Num>{price(BigInt(band!), 4)}</Num>
+                Trade band limit <Num>{fixed(BigInt(band!), decimals)}</Num>
               </span>
             </div>
           )}
@@ -136,7 +136,10 @@ function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigin
       <span role="cell" className={s.mark}>
         {mark !== null && (
           <>
-            <Num>{price(mark)}</Num> <span className={s.midLabel}>Mark</span>
+            <span title={`${price(mark)} (€m)`}>
+              <Num>{fixed(mark, decimals)}</Num>
+            </span>{" "}
+            <span className={s.midLabel}>Mark</span>
           </>
         )}
       </span>

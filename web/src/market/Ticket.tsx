@@ -12,7 +12,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useRiskAcknowledgement, useShowDisclosure } from "../disclosure/RiskDisclosure";
 import { useDebounced } from "../hooks/useDebounced";
 import { parseAmount, readAs } from "../lib/amount";
-import { inputValue, percentBps, price, sol, units, usdc } from "../lib/format";
+import { eurMillions, inputValue, percentBps, sol, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useBook, useLiveMarketState, useTradingAccounts, useUserSnapshot } from "../network/queries";
@@ -219,7 +219,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
     onSubmit?.();
     try {
       const ok = await run({
-        title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
+        title: `Place ${side} order: ${units(orderQty, "floor")} units at ${eurMillions(limitPrice)}`,
         // The slot comes from a fresh read of the book, just before signing (see orderSlots.ts).
         build: async () => {
           const fresh = await readUserSnapshot(connection, chain, publicKey, accounts);

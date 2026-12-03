@@ -2,10 +2,10 @@
 // progressing live. Every number comes from GET /state, the claim (GET /fixings/:id) and the market's parameters.
 import type { MarketState } from "@ballmark/sdk/api-types";
 import { Link } from "react-router";
-import { eurMillions, integer, percentBps, percentE6, price } from "../lib/format";
+import { eurMillions, integer, percentBps, percentE6 } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { useFixing } from "../network/queries";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import s from "./FixingBanner.module.css";
 
 export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMoveBps: number }) {
@@ -23,15 +23,17 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
   return (
     <div className={s.banner} role="region" aria-label="Transfer fixing">
       <p className={s.title}>
-        {review ? "Transfer under review" : "Transfer fixing in progress"}
-        {claim && fee !== null && (
-          <>
-            {": "}
-            <Link to={`/transfers/${encodeURIComponent(claim.id)}`}>
-              {claim.player}, {eurMillions(fee)}
-            </Link>
-          </>
-        )}
+        <span>
+          {review ? "Transfer under review" : "Transfer fixing in progress"}
+          {claim && fee !== null && (
+            <>
+              {": "}
+              <Link to={`/transfers/${encodeURIComponent(claim.id)}`}>
+                {claim.player}, {eurMillions(fee)}
+              </Link>
+            </>
+          )}
+        </span>
       </p>
       <p className={s.text}>
         {review
@@ -44,7 +46,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
         <div className={s.progress}>
           <div className={s.numbers}>
             <span>
-              Mark <Num>{price(mark, 4)}</Num> of <Num>{price(fee, 4)}</Num>
+              Mark <Eur value={mark} /> of <Eur value={fee} />
             </span>
             {progress !== null && <Num>{percentE6(progress, 0)}</Num>}
           </div>

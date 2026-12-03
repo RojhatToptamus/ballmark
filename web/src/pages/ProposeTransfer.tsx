@@ -7,12 +7,12 @@ import { useNavigate } from "react-router";
 import { parseAmount } from "../lib/amount";
 import { api } from "../lib/api";
 import { describeRefusal } from "../lib/failure";
-import { changePercentE6, eurMillions, price } from "../lib/format";
+import { changePercentE6 } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import { Segmented } from "../ui/Segmented";
 import s from "./ProposeTransfer.module.css";
 
@@ -125,7 +125,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
             {show(problems.fee) ??
               (feeEur !== null ? (
                 <>
-                  Target mark <Num>{price(feeEur)}</Num> ({eurMillions(feeEur)})
+                  Target mark <Eur value={feeEur} />
                   {mark && (
                     <>
                       , <Num>{changePercentE6(((feeEur - BigInt(mark)) * 1_000_000n) / BigInt(mark))}</Num> from the current mark

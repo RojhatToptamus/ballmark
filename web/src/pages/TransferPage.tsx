@@ -2,8 +2,9 @@
 // every decision taken on it.
 import { Link, useParams } from "react-router";
 import { describeFailure } from "../lib/failure";
-import { DASH, eurMillions, fixed, fullTime, integer, price } from "../lib/format";
+import { DASH, eurMillions, fixed, fullTime, integer } from "../lib/format";
 import { useFixing } from "../network/queries";
+import { Eur } from "../ui/Num";
 import { Failure, Skeleton } from "../ui/states";
 import { ClaimStatusText, claimLabel } from "./claims";
 import { DocumentView } from "./DocumentView";
@@ -49,7 +50,10 @@ export function TransferPage() {
             <dl className={s.facts}>
               <dt>Fixed fee</dt>
               <dd>
-                €{fixed(BigInt(c.feeEur) * 1_000_000n, 0)} <span className={s.muted}>(target mark {price(BigInt(c.feeEur))})</span>
+                €{fixed(BigInt(c.feeEur) * 1_000_000n, 0)}{" "}
+                <span className={s.muted}>
+                  (target mark <Eur value={BigInt(c.feeEur)} />)
+                </span>
               </dd>
               <dt>Source</dt>
               <dd>{c.source}</dd>
@@ -92,7 +96,7 @@ export function TransferPage() {
               </h2>
               <dl className={s.facts}>
                 <dt>Mark before</dt>
-                <dd>{c.execution.fromMark ? price(BigInt(c.execution.fromMark)) : DASH}</dd>
+                <dd>{c.execution.fromMark ? <Eur value={BigInt(c.execution.fromMark)} /> : DASH}</dd>
                 <dt>Started at slot</dt>
                 <dd>{c.execution.startedSlot !== null ? integer(c.execution.startedSlot) : DASH}</dd>
                 <dt>Finished at slot</dt>

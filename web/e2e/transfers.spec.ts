@@ -23,7 +23,7 @@ test("a proposal changes nothing until reviewed, and a review turns new position
     await expect(form.getByText("Enter the fee.")).toBeVisible();
 
     await form.getByLabel("Fixed transfer fee in euros").fill("7,500,000");
-    await expect(form.getByText(/^Target mark 7\.500000 \(€7\.50m\)/)).toBeVisible();
+    await expect(form.getByText(/^Target mark €7\.50m/)).toBeVisible();
     await form.getByLabel("Where the filing was published").fill("Test filing");
     await form.getByLabel("Your name or organization").fill("Browser test");
     await form.getByRole("radio", { name: "Upload a file" }).click();

@@ -10,7 +10,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { useTx } from "../tx/TxProvider";
 import { Button } from "../ui/Button";
-import { Num } from "../ui/Num";
+import { Eur, Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
 import { Tab, TabList, TabPanel, Tabs } from "../ui/Tabs";
 import { Term } from "../ui/Tip";
@@ -148,9 +148,9 @@ export function Positions() {
                 <Term definition="At 1x a long's equity always equals the value of the position, so it never falls below the maintenance margin.">None at 1x</Term>
               ) : (
                 <>
-                  Takeover {beyond} <Num>{eurMillions(marks.takeover!)}</Num>
+                  Takeover {beyond} <Eur value={marks.takeover!} />
                   <span className={t.sub}>
-                    auto-deleveraging {beyond} <Num>{eurMillions(marks.adl)}</Num>
+                    auto-deleveraging {beyond} <Eur value={marks.adl} />
                   </span>
                 </>
               )}
@@ -191,7 +191,7 @@ export function Orders() {
     if (!connection || !chain || !publicKey || !keys?.book) return;
     const accounts = keys, book = keys.book;
     void run({
-      title: target === "all" ? "Cancel all orders" : `Cancel ${target.side === "bid" ? "buy" : "sell"} order at ${price(target.price, 4)}`,
+      title: target === "all" ? "Cancel all orders" : `Cancel ${target.side === "bid" ? "buy" : "sell"} order at ${eurMillions(target.price)}`,
       build: async () => {
         if (target === "all") return cancelOrderIxs(chain, publicKey, { book }, "all");
         // The slot may hold a different order by now (filled, cancelled, or replaced from another tab).
