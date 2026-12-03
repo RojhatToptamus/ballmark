@@ -58,6 +58,14 @@ pnpm test:wallet         # two wallets through the SDK only     → results/e2e-
 The validator is ready when `getHealth` on `http://127.0.0.1:8899` returns `ok`. Stop it when you are done: its
 ledger under `data/ledger` grows quickly.
 
+`pnpm localnet` keeps 1,000,000 shreds of ledger. With the former 10,000, the validator cleaned its ledger about
+every 500 slots (4 minutes) and then kept only 60 to 80 slots, about 30 seconds (measured on 2026-12-03 under test
+load, at about 150 shreds per slot). An indexer that was more than about 30 seconds behind at a cleanup, or a
+guardian that was stopped for longer, lost history: the indexer records that as a gap. 1,000,000 shreds keep roughly
+45 to 55 minutes at that rate. The ledger directory measured 3.9 to 5.3 GB over 15 minutes with the former limit,
+most of it purged data that RocksDB had not compacted yet. The size with the new limit is not measured yet. The new
+limit applies after the next `pnpm localnet`, which resets the chain.
+
 Both test scripts deploy the programs if needed, create a fresh market, start the guardian in-process and
 check every balance against on-chain accounts. On a local validator the admin keypair is created
 automatically in `.keys/` and funded by airdrop.
@@ -148,8 +156,10 @@ unit, that is above EUR 25 billion.
 
 Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for the next page. The history comes
 from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new
-transactions and keeps what it derives in `data/store.<cluster>.<market>.sqlite`. A local validator keeps only a
-few minutes of transaction history, so history is complete only for periods in which the guardian ran. A gap is
+transactions and keeps what it derives in `data/store.<cluster>.<market>.sqlite`. A local validator keeps only
+limited transaction history (see the quick start), so history is complete only for periods in which the guardian ran.
+If a listing of signatures reaches slots that the node purged, the node answers "slot cleaned up". The indexer then
+lists the newer signatures in smaller pages and records a gap only when it needed the purged slots. A gap is
 reported as a guardian warning in `GET /events`. A node of a load-balanced endpoint can list a transaction before it
 can return it. The indexer then stops at that transaction and asks again in its next polls. It counts the
 transaction as a gap only when the transaction is older than the node's history, or after 5 polls. Each poll also
@@ -367,7 +377,8 @@ Operational limits of this prototype:
   elsewhere with a copy of the deployment record is not detected. The lock file holds the process id and start time,
   so a later process that got the same id (after a container restart) is not taken for the guardian; without `ps`
   the start time cannot be checked and an alive id counts as running. The lock is released on exit, SIGINT and SIGTERM.
-- Indexed history is complete only while the guardian runs: a local validator keeps a few minutes of transactions.
+- Indexed history is complete only while the guardian runs, or was stopped for less than the node's history: about
+  45 minutes with `pnpm localnet`, longer on devnet.
 - The indexed history cannot show the price-impact fee of a side that paid a spread (no event carries it), and shows
   ADL reductions only for liquidations that this guardian sent and that executed as their simulation before sending
   showed (same raw close, fee and shortfall). For any other liquidation `qty` is the raw basis closed, before the ADL
