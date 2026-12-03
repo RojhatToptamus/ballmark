@@ -15,7 +15,8 @@ import http from "http";
 import path from "path";
 import { Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { Chain, loadAdminKeypair, TxError } from "../src/chain.ts";
+import { Chain, loadAdminKeypair } from "../src/chain.ts";
+import { TxFailure } from "../src/sdk/errors.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client, User } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, FAUCET, GUARDIAN, ROOT, RPC, IS_LOCAL } from "../src/config.ts";
@@ -103,7 +104,7 @@ async function snapshot(): Promise<{ mark: bigint; totals: Map<string, bigint> }
     const before = await c.market();
     const open: User[] = []; for (const u of users) if ((await c.view(u.portfolio)).side !== "flat") open.push(u);
     try { for (let pass = 0; pass < 2 && open.length; pass++) await chain.send("test: RefreshLeg (snapshot)", open.map((u) => c.refreshIx(u.portfolio))); }
-    catch (e) { if (!(e instanceof TxError)) throw e; continue; }
+    catch (e) { if (!(e instanceof TxFailure)) throw e; continue; }
     const totals = new Map<string, bigint>();
     for (const u of users) { const v = await c.view(u.portfolio); totals.set(u.name, (await chain.tokenBalance(u.token)) + v.equity + v.pendingProfit); }
     const after = await c.market();
@@ -113,13 +114,13 @@ async function snapshot(): Promise<{ mark: bigint; totals: Map<string, bigint> }
 check((await c.view(alice.portfolio)).equity === Q(2000) && (await chain.tokenBalance(alice.token)) === Q(3000), "alice: 2,000 of her 5,000 test USDC are in the portfolio, 3,000 in the wallet");
 const aliceAccounts = (await call("GET", `/accounts/${alice.kp.publicKey.toBase58()}`)).body as TradingAccounts;
 check(aliceAccounts.portfolio === alice.portfolio.toBase58() && aliceAccounts.book === alice.book.toBase58(), "GET /accounts finds alice's portfolio and book");
-const codeOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof TxError) return e.code ?? -1; throw e; } };
+const codeOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof TxFailure) return e.code ?? -1; throw e; } };
 
 // ------------------------------------------------------------------ 4. opening auction
 out("\n## 4. Opening auction");
-check((await chain.simulate(await c.bilateralIxs(alice, bob, 0, Q(1)), [alice.kp, bob.kp])) === 114, "before the opening the core rejects opening a position (114 oiLimitExceeded)");
-await c.placeOrder(alice, { slot: 0, isBuy: true, limitPrice: Q(5.1), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
-await c.placeOrder(bob, { slot: 0, isBuy: false, limitPrice: Q(4.9), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
+check((await chain.simulate(await c.bilateralIxs(alice, bob, 0, Q(1)))) === 114, "before the opening the core rejects opening a position (114 oiLimitExceeded)");
+await c.placeOrder(alice, { index: 0, side: "bid", price: Q(5.1), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
+await c.placeOrder(bob, { index: 0, side: "ask", price: Q(4.9), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
 check((await call("POST", "/admin/open")).status === 401, "an opening request without the admin token is rejected (HTTP 401)");
 const opening = await call("POST", "/admin/open", {}, true);
 mk = await c.market();
@@ -129,10 +130,10 @@ check(st.phase === "OPEN" && st.band.low === "4850000" && st.band.high === "5150
 
 // ------------------------------------------------------------------ 5. long / short through the order book
 out("\n## 5. Long and short through the order book");
-await c.take(alice, bob, { takerIsLong: true, maxQty: Q(200) });
+await c.take(alice, bob, { side: "buy", qty: Q(200) });
 await c.cancelAll(alice);
-await c.placeOrder(carol, { slot: 0, isBuy: false, limitPrice: Q(5), qty: Q(100) });
-await c.take(alice, carol, { takerIsLong: true, maxQty: Q(100) });
+await c.placeOrder(carol, { index: 0, side: "ask", price: Q(5), qty: Q(100) });
+await c.take(alice, carol, { side: "buy", qty: Q(100) });
 let va = await c.view(alice.portfolio), vb = await c.view(bob.portfolio), vc = await c.view(carol.portfolio);
 check(va.side === "long" && va.qty === Q(300) && vb.side === "short" && vb.qty === Q(200) && vc.qty === Q(100), `alice long ${usd(va.qty)}, bob short ${usd(vb.qty)}, carol short ${usd(vc.qty)} (at 5.00)`);
 check(va.equity === Q(2000 - 3) && vb.equity === Q(3000 - 2) && vc.equity === Q(505 - 1), `opening fee 0.2%: alice ${usd(va.equity)}, bob ${usd(vb.equity)}, carol ${usd(vc.equity)}`);
@@ -140,13 +141,13 @@ check(va.initialMargin === Q(1500), `alice's initial margin is the full notional
 
 // ------------------------------------------------------------------ 6. order book + internal oracle
 out("\n## 6. Order book and internal oracle");
-await c.placeOrder(maker, { slot: 0, isBuy: false, limitPrice: Q(5.15), qty: Q(100) });
-await c.placeOrder(maker, { slot: 1, isBuy: true, limitPrice: Q(4.85), qty: Q(100) });
+await c.placeOrder(maker, { index: 0, side: "ask", price: Q(5.15), qty: Q(100) });
+await c.placeOrder(maker, { index: 1, side: "bid", price: Q(4.85), qty: Q(100) });
 const book = (await call("GET", "/book")).body as BookSnapshot;
 check(book.orders.length === 2 && book.orders[0].side === "ask" && book.orders[0].price === "5150000" && book.orders[1].side === "bid" && book.orders[1].price === "4850000"
   && book.orders.every((o) => o.owner === maker.kp.publicKey.toBase58() && o.portfolio === maker.portfolio.toBase58()),
   `aggregated book (service view, highest price first): ${book.orders.map((o) => `${o.side} ${usd(BigInt(o.qty))} @ ${usd(BigInt(o.price))}`).join(", ")}`);
-await c.take(dave, maker, { takerIsLong: true, maxQty: Q(40), limitPrice: Q(5.15) });
+await c.take(dave, maker, { side: "buy", qty: Q(40), limitPrice: Q(5.15) });
 mk = await c.market();
 const prem0 = mk.premiumE6;
 check(prem0 > 0n && mk.markPrice === Q(5), `dave bought 40 units at 5.15: mark still ${usd(mk.markPrice)}, trade premium ${Number(prem0) / 1e4}%`);
@@ -163,7 +164,7 @@ await table("After trading");
 // ------------------------------------------------------------------ 7. withdrawal with an open position
 out("\n## 7. Withdrawal with an open position");
 va = await c.view(alice.portfolio);
-check((await chain.simulate(await c.withdrawIxs(alice, va.withdrawable + Q(5)), [alice.kp])) === 107, `alice cannot withdraw more than the withdrawable amount (${usd(va.withdrawable)}) (107 insufficientMargin)`);
+check((await chain.simulate(await c.withdrawIxs(alice, va.withdrawable + Q(5)))) === 107, `alice cannot withdraw more than the withdrawable amount (${usd(va.withdrawable)}) (107 insufficientMargin)`);
 const w0 = await chain.tokenBalance(alice.token);
 await c.withdraw(alice, Q(100));
 check((await chain.tokenBalance(alice.token)) === w0 + Q(100), "alice withdrew 100 USDC to her wallet");
@@ -183,10 +184,10 @@ check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a non-a
 await call("POST", `/fixings/${id}/review`, { note: "checking the document" }, true);
 await until("guardian disables new positions", async () => (await c.market()).maxOi === 1n);
 out("\nDuring the review (the mark is still the old one), attempted on-chain:\n");
-check((await chain.simulate(await c.takeIxs(dave, maker, { takerIsLong: true, maxQty: Q(10), limitPrice: Q(5.2) }), [dave.kp])) === 114, "opening a new position: rejected by the core (114)");
+check((await chain.simulate(await c.takeIxs(dave, maker, { side: "buy", qty: Q(10), limitPrice: Q(5.2) }))) === 114, "opening a new position: rejected by the core (114)");
 check((await codeOf(c.bilateral(dave, maker, 1, Q(10)))) === null, "mutual close at the old mark (dave and maker, 10 units): accepted — cannot be prevented");
-await c.placeOrder(dave, { slot: 0, isBuy: false, limitPrice: (await c.market()).markPrice, qty: Q(10) });
-const handoff = await codeOf(c.take(erin, dave, { takerIsLong: true, maxQty: Q(10) }));
+await c.placeOrder(dave, { index: 0, side: "ask", price: (await c.market()).markPrice, qty: Q(10) });
+const handoff = await codeOf(c.take(erin, dave, { side: "buy", qty: Q(10) }));
 check(handoff === null, `hand-off (dave sells 10 units of his long to erin at the old mark): ${handoff === null ? "accepted — cannot be prevented" : `rejected (${handoff} ${L.leanErrorName(handoff)})`}`);
 vb = await c.view(bob.portfolio);
 const bobFree = vb.withdrawable;
@@ -229,8 +230,8 @@ await table("After the fixing");
 // ------------------------------------------------------------------ 9. the market continues at F
 out("\n## 9. The market continues at the new price");
 await c.cancelAll(maker);
-await c.placeOrder(maker, { slot: 0, isBuy: false, limitPrice: Q(10), qty: Q(20) });
-const cont = await codeOf(c.take(erin, maker, { takerIsLong: true, maxQty: Q(5), limitPrice: Q(10) }));
+await c.placeOrder(maker, { index: 0, side: "ask", price: Q(10), qty: Q(20) });
+const cont = await codeOf(c.take(erin, maker, { side: "buy", qty: Q(5), limitPrice: Q(10) }));
 check(cont === null, `erin bought 5 more units at 10.00: ${cont === null ? "accepted" : `rejected (${cont} ${L.leanErrorName(cont)})`}`);
 
 // ------------------------------------------------------------------ 10. close and withdraw

@@ -1,13 +1,15 @@
-// RPC plumbing: transactions, account reads, program deployment with the upgradeable loader.
+// RPC plumbing for the operator side (admin key as fee payer): transactions through the SDK's polling send, account
+// reads, program deployment with the upgradeable loader.
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import {
-  Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction,
-  SYSVAR_RENT_PUBKEY, SYSVAR_CLOCK_PUBKEY, ComputeBudgetProgram,
+  Connection, Keypair, PublicKey, SystemProgram, TransactionInstruction, SYSVAR_RENT_PUBKEY, SYSVAR_CLOCK_PUBKEY,
+  type GetProgramAccountsFilter,
 } from "@solana/web3.js";
-import { getAccount } from "@solana/spl-token";
-import * as L from "./percolator/index.ts";
+import { keypairSigner, sendAndConfirm, simulate, type WalletSigner } from "./sdk/transactions.ts";
+import { TxFailure } from "./sdk/errors.ts";
+import { readTokenAccount } from "./sdk/token.ts";
 
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -22,17 +24,13 @@ export function loadAdminKeypair(file: string, isLocal: boolean): Keypair {
   return loadKeypair(file);
 }
 
-export class TxError extends Error {
-  constructor(public label: string, public code: number | null, public detail: string) {
-    super(`${label}: ${code !== null ? `${code} ${L.leanErrorName(code)}` : detail}`);
-  }
-}
-const customCode = (s: string): number | null => { const m = /custom program error: 0x([0-9a-f]+)/i.exec(s) ?? /"Custom":\s*(\d+)/.exec(s); return m ? (m[0].includes("0x") ? parseInt(m[1], 16) : Number(m[1])) : null; };
-
 export class Chain {
   conn: Connection;
   /** every confirmed transaction, in order — the evidence trail of a run */
   log: { label: string; sig: string }[] = [];
+  /** A long-running service turns this off so that `log` does not grow without bound. */
+  keepLog = true;
+  private signer: WalletSigner;
   /** `maxRps` > 0 spaces out all HTTP RPC requests (public devnet endpoints rate-limit aggressively). */
   constructor(rpc: string, public payer: Keypair, maxRps = Number(process.env.RPC_MAX_RPS ?? 0)) {
     let next = 0;
@@ -48,37 +46,37 @@ export class Chain {
       return res;
     };
     this.conn = new Connection(rpc, maxRps > 0 ? { commitment: "confirmed", fetch: throttled as any } : "confirmed");
+    this.signer = keypairSigner(payer);
   }
 
+  /** Send with the admin key as fee payer and confirm by polling (sdk/transactions.ts). A transaction is sent again,
+   *  newly signed, only when the first one can no longer execute (blockhash expired) or was never sent. */
   async send(label: string, ixs: TransactionInstruction[], signers: Keypair[] = [], cu = 600_000): Promise<string> {
-    const all = [ComputeBudgetProgram.setComputeUnitLimit({ units: cu }), ...ixs];
-    const uniq = [this.payer, ...signers.filter((s) => !s.publicKey.equals(this.payer.publicKey))];
+    const others = signers.filter((s) => !s.publicKey.equals(this.payer.publicKey));
     for (let attempt = 0; ; attempt++) {
       try {
-        const sig = await sendAndConfirmTransaction(this.conn, new Transaction().add(...all), uniq, { commitment: "confirmed", maxRetries: 5 });
-        this.log.push({ label, sig });
-        return sig;
+        const { signature } = await sendAndConfirm(this.conn, this.signer, ixs, { signers: others, computeUnits: cu });
+        if (this.keepLog) this.log.push({ label, sig: signature });
+        return signature;
       } catch (e) {
-        const msg = String((e as Error).message ?? e);
-        if (attempt < 8 && /block height exceeded|Blockhash not found|timed out|429|fetch failed|expired/i.test(msg)) { await sleep(/429/.test(msg) ? 5_000 : 800); continue; }
-        throw new TxError(label, customCode(msg), msg.slice(0, 400));
+        const resend = e instanceof TxFailure && (e.kind === "expired" || (e.kind === "rpc" && !e.signature));
+        if (resend && attempt < 8) { await sleep(1_000); continue; }
+        if (e instanceof Error) e.message = `${label}: ${e.message}`;
+        throw e;
       }
     }
   }
-  /** Simulate only. Returns null when the transaction would succeed, otherwise the custom error code (or -1). */
-  async simulate(ixs: TransactionInstruction[], signers: Keypair[] = []): Promise<number | null> {
-    const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 600_000 }), ...ixs);
-    tx.feePayer = this.payer.publicKey; tx.recentBlockhash = (await this.conn.getLatestBlockhash("confirmed")).blockhash;
-    tx.sign(this.payer, ...signers.filter((s) => !s.publicKey.equals(this.payer.publicKey)));
-    const err = (await this.conn.simulateTransaction(tx)).value.err as any;
-    if (!err) return null;
-    return err?.InstructionError?.[1]?.Custom ?? -1;
+  /** Simulate only (signatures are not checked). Null when the transaction would succeed, else the custom error
+   *  code, or -1 for a failure without one. */
+  async simulate(ixs: TransactionInstruction[]): Promise<number | null> {
+    const s = await simulate(this.conn, this.payer.publicKey, ixs);
+    return s.failure ? s.failure.code ?? -1 : null;
   }
   /** Wait until `sig` is confirmed, polling getSignatureStatuses (no websocket). */
   async confirm(sig: string, timeoutMs = 60_000): Promise<void> {
     for (const t0 = Date.now(); ; await sleep(400)) {
       const st = (await this.conn.getSignatureStatuses([sig])).value[0];
-      if (st?.err) { const msg = JSON.stringify(st.err); throw new TxError("confirm", customCode(msg), msg); }
+      if (st?.err) throw new Error(`transaction ${sig} failed: ${JSON.stringify(st.err)}`);
       if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return;
       if (Date.now() - t0 > timeoutMs) throw new Error(`transaction ${sig} was not confirmed within ${timeoutMs / 1000} s`);
     }
@@ -97,15 +95,19 @@ export class Chain {
   slot = async () => BigInt(await this.conn.getSlot("confirmed"));
   async waitSlots(n: number) { const s = await this.conn.getSlot("confirmed"); while ((await this.conn.getSlot("confirmed")) < s + n) await sleep(200); }
   async waitUntilSlot(target: bigint) { while ((await this.slot()) < target) await sleep(200); }
-  tokenBalance = async (k: PublicKey) => (await getAccount(this.conn, k, "confirmed")).amount;
+  async tokenBalance(k: PublicKey): Promise<bigint> {
+    const t = readTokenAccount(await this.conn.getAccountInfo(k, "confirmed"));
+    if (!t) throw new Error(`${k.toBase58()} is not a token account`);
+    return t.amount;
+  }
   async newAccount(owner: PublicKey, size: number, label = "createAccount"): Promise<PublicKey> {
     const kp = Keypair.generate();
     await this.send(label, [SystemProgram.createAccount({ fromPubkey: this.payer.publicKey, newAccountPubkey: kp.publicKey, lamports: await this.conn.getMinimumBalanceForRentExemption(size), space: size, programId: owner })], [kp]);
     return kp.publicKey;
   }
-  /** All accounts of `program` with exactly `size` bytes. */
-  async accountsBySize(program: PublicKey, size: number): Promise<{ pubkey: PublicKey; data: Buffer }[]> {
-    const r = await this.conn.getProgramAccounts(program, { commitment: "confirmed", filters: [{ dataSize: size }] });
+  /** Accounts of `program` that match `filters`. */
+  async programAccounts(program: PublicKey, filters: GetProgramAccountsFilter[]): Promise<{ pubkey: PublicKey; data: Buffer }[]> {
+    const r = await this.conn.getProgramAccounts(program, { commitment: "confirmed", filters });
     return r.map((x) => ({ pubkey: x.pubkey, data: x.account.data }));
   }
 

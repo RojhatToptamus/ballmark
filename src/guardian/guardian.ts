@@ -10,16 +10,19 @@
 import fs from "fs";
 import path from "path";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { Chain, TxError } from "../chain.ts";
+import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
 import { Deployment } from "../deployment.ts";
 import * as L from "../percolator/index.ts";
 import { CLUSTER, E6, GUARDIAN } from "../config.ts";
 import type { MarketPhase, MarketState } from "../sdk/api-types.ts";
+import { portfolioFilters } from "../sdk/accounts.ts";
+import { TxFailure } from "../sdk/errors.ts";
 import { priceBand } from "../sdk/math.ts";
 import { TransferOracle } from "./transfer-oracle.ts";
 import { clearAuction, Clearing } from "./auction.ts";
 import { RequestError } from "./request-error.ts";
+import { acquireLock } from "./lock.ts";
 
 interface State { opened: boolean; openingPrice?: string; deficitReset?: { startedSlot: string }; events: { at: string; slot: string; kind: string; detail: string; sig?: string }[] }
 
@@ -38,8 +41,8 @@ export function carryStep(mk: L.Market, target: bigint): bigint {
 }
 
 export class Guardian {
-  client: Client; state: State; private stateFile: string;
-  private busy = false; private timer: NodeJS.Timeout | null = null;
+  client: Client; state: State; private stateFile: string; private lockFile: string;
+  private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
   health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
@@ -47,6 +50,7 @@ export class Guardian {
   constructor(public chain: Chain, public d: Deployment, public admin: Keypair, public oracle: TransferOracle, dataDir: string, private say: (s: string) => void = console.log) {
     this.client = new Client(chain, d);
     this.stateFile = path.join(dataDir, `guardian-state.${CLUSTER}.json`);
+    this.lockFile = path.join(dataDir, `guardian-${d.market.toBase58()}.lock`);
     this.state = fs.existsSync(this.stateFile) ? JSON.parse(fs.readFileSync(this.stateFile, "utf8")) : { opened: false, events: [] };
   }
   private save() { fs.writeFileSync(this.stateFile, JSON.stringify(this.state, null, 1)); }
@@ -55,13 +59,20 @@ export class Guardian {
     this.state.events.push({ at: new Date().toISOString(), slot, kind, detail, sig }); this.save();
     this.say(`[guardian] ${kind}: ${detail}`);
   }
+  /** Start the loop. Throws when another guardian with the same data directory runs for this market. */
   start() {
+    this.releaseLock ??= acquireLock(this.lockFile);
     this.timer = setInterval(() => void this.tick().catch((e) => {
       this.health.lastError = `${new Date().toISOString()} ${(e as Error).message}`;
       this.say(`[guardian] tick failed: ${(e as Error).message}`);
     }), GUARDIAN.tickMs);
   }
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.releaseLock?.();
+    this.releaseLock = null;
+  }
 
   private P = () => this.d.percolator;
   private updateOracle = (label: string, price: bigint) =>
@@ -72,9 +83,8 @@ export class Guardian {
   /** Portfolios of this Dex with an open leg in our market. */
   async openPortfolios(): Promise<{ pubkey: PublicKey; p: L.Portfolio; leg: L.Leg }[]> {
     const out: { pubkey: PublicKey; p: L.Portfolio; leg: L.Leg }[] = [];
-    for (const a of await this.chain.accountsBySize(this.P(), L.PORTFOLIO_SIZE)) {
-      let p: L.Portfolio; try { p = L.parsePortfolio(a.data); } catch { continue; }
-      if (!p.dex.equals(this.d.dex)) continue;
+    for (const a of await this.chain.programAccounts(this.P(), portfolioFilters(this.client.cfg))) {
+      const p = L.parsePortfolio(a.data);
       const leg = L.openLegs(p).find((l) => l.market.equals(this.d.market));
       if (leg) out.push({ pubkey: a.pubkey, p, leg });
     }
@@ -93,12 +103,12 @@ export class Guardian {
     const unrefreshable = new Set<string>();
     for (const x of stale) {
       try { await this.chain.send("keeper: RefreshLeg", [this.client.refreshIx(x.pubkey)]); }
-      catch (e) { if (!(e instanceof TxError)) throw e; unrefreshable.add(x.pubkey.toBase58()); }
+      catch (e) { if (!(e instanceof TxFailure)) throw e; unrefreshable.add(x.pubkey.toBase58()); }
     }
     if (stale.length) open = await this.openPortfolios();
     for (const x of open) {
       if (!unrefreshable.has(x.pubkey.toBase58()) && x.p.capital + x.p.totalLockedMm >= x.p.totalMm) continue; // above maintenance margin
-      const ix = L.liquidate(this.P(), this.client.V, { market: this.d.market, portfolio: x.pubkey, liquidatorToken: this.d.keeperToken, mode: 0 });
+      const ix = L.liquidate(this.P(), this.client.cfg, { market: this.d.market, portfolio: x.pubkey, liquidatorToken: this.d.keeperToken, mode: 0 });
       const code = await this.chain.simulate([ix]);
       if (code !== null) continue; // 116: still inside the takeover-only band (patch C3)
       const before = await this.client.view(x.pubkey);
@@ -169,7 +179,7 @@ export class Guardian {
     const orders = await this.client.orderBook();
     const pfls = new Map<string, L.Portfolio>();
     for (const o of orders) if (!pfls.has(o.portfolio.toBase58())) pfls.set(o.portfolio.toBase58(), await this.client.portfolio(o.portfolio));
-    const c = clearAuction(mk, orders.map((o) => ({ isBuy: o.isBuy, limitPrice: o.limitPrice, qty: o.qty, portfolio: o.portfolio.toBase58() })), pfls);
+    const c = clearAuction(mk, orders.map((o) => ({ isBuy: o.side === "bid", limitPrice: o.price, qty: o.qty, portfolio: o.portfolio.toBase58() })), pfls);
     if (c.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
     while ((await this.chain.slot()) <= mk.lastOracleSlot) await this.chain.waitSlots(1);
     const s1 = await this.updateOracle("opening: UpdateOracle (auction price, empty market)", c.price);
@@ -183,9 +193,8 @@ export class Guardian {
     if (slot < mk.windDownSlot + mk.exitWindow) return;
     // every portfolio that still has a leg entry in this market, including legs emptied by ADL
     const legs: { pubkey: PublicKey; leg: L.Leg }[] = [];
-    for (const a of await this.chain.accountsBySize(this.P(), L.PORTFOLIO_SIZE)) {
-      let p: L.Portfolio; try { p = L.parsePortfolio(a.data); } catch { continue; }
-      const leg = p.dex.equals(this.d.dex) ? p.legs.find((l) => l.market.equals(this.d.market)) : undefined;
+    for (const a of await this.chain.programAccounts(this.P(), portfolioFilters(this.client.cfg))) {
+      const leg = L.parsePortfolio(a.data).legs.find((l) => l.market.equals(this.d.market));
       if (leg) legs.push({ pubkey: a.pubkey, leg });
     }
     const live = legs.filter((x) => x.leg.rawBasis > 0n && x.leg.side !== L.SIDE.FLAT);
@@ -207,7 +216,7 @@ export class Guardian {
       const sig = await this.chain.send("deficit reset 3/3: Reopen", [L.reopenMarket(this.P(), { market: this.d.market, admin: this.admin.publicKey })], [this.admin]);
       delete this.state.deficitReset; this.save();
       await this.event("deficit-reset", "market reopened", sig);
-    } catch (e) { if (!(e instanceof TxError)) throw e; this.say(`[guardian] reopen not possible yet: ${e.message}`); }
+    } catch (e) { if (!(e instanceof TxFailure)) throw e; this.say(`[guardian] reopen not possible yet: ${e.message}`); }
   }
 
   /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, opening, active claim. */
