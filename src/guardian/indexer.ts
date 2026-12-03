@@ -4,7 +4,8 @@
 // events and account activity from the core's events (sol_log_64) and the instruction data. A local validator keeps
 // only minutes of history, so the indexer must run continuously; a gap after a longer outage cannot be filled from
 // that node and is reported as a guardian warning. Progress is kept as a slot per followed account, not as a
-// signature: a pruned signature cannot serve as a getSignaturesForAddress cursor.
+// signature: a pruned signature cannot serve as a getSignaturesForAddress cursor. The LimitMatcher program is shared by
+// every deployment on a cluster, so a fresh store starts at the deployment's first transaction, not at slot 0.
 import { Connection, PublicKey, type VersionedTransactionResponse } from "@solana/web3.js";
 import * as L from "../percolator/index.ts";
 import { LM } from "../percolator/index.ts";
@@ -21,7 +22,9 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 type ActivityBody = DistributiveOmit<Activity, "id" | "signature" | "slot" | "blockTime">;
 interface At { signature: string; slot: number; blockTime: number | null }
 interface Party { owner: string; portfolio: string }
-const BATCH = 25;
+/** Transactions per getTransactions batch. The public devnet endpoint refused batches of 8 or more getTransaction
+ *  calls and allowed about 6 per 10 seconds (measured 2026-12-03); web3.js retries HTTP 429 with backoff. */
+const BATCH = { local: 25, public: 5 };
 
 export class Indexer {
   health: { lastSlot: number | null; lastPollAt: string | null; lastError: string | null } = { lastSlot: null, lastPollAt: null, lastError: null };
@@ -34,9 +37,11 @@ export class Indexer {
   private others = new Set<string>();
   private readonly market: string;
   private readonly dex: string;
+  private readonly batchSize: number;
   constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number) {
     this.market = cfg.market.toBase58();
     this.dex = cfg.dex.toBase58();
+    this.batchSize = cfg.cluster === "localnet" ? BATCH.local : BATCH.public;
   }
 
   /** `onError` hears about a failed poll; the next poll starts again from the same slots. */
@@ -60,9 +65,10 @@ export class Indexer {
       // per followed account, the slot of the newest transaction processed; that slot is listed again and deduplicated
       const floors = this.store.meta<Record<string, number>>("floors") ?? {}, newest: Record<string, number> = {};
       if (!this.gapChecked) await this.checkGap(slot);
+      const origin = await this.origin();
       const found = new Map<string, { slot: number; ok: boolean; pos: number }>();
       for (const address of [this.cfg.market, this.cfg.dex, this.cfg.limitMatcher]) {
-        const key = address.toBase58(), floor = floors[key] ?? 0;
+        const key = address.toBase58(), floor = floors[key] ?? origin;
         let before: string | undefined, pos = 0, done = false;
         while (!done) {
           const page = await this.conn.getSignaturesForAddress(address, { before, limit: 1000 }, "confirmed");
@@ -78,8 +84,8 @@ export class Indexer {
       // oldest first; a list is newest first, so a higher position is older within the same slot
       const todo = [...found].filter(([sig]) => !this.store.isSeen(sig)).sort(([, a], [, b]) => a.slot - b.slot || b.pos - a.pos);
       let missing = 0;
-      for (let i = 0; i < todo.length; i += BATCH) {
-        const batch = todo.slice(i, i + BATCH), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
+      for (let i = 0; i < todo.length; i += this.batchSize) {
+        const batch = todo.slice(i, i + this.batchSize), live = batch.filter(([, s]) => s.ok).map(([sig]) => sig);
         const txs = live.length ? await this.conn.getTransactions(live, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }) : [];
         const bySig = new Map(live.map((sig, j) => [sig, txs[j]]));
         await this.learnOwners([...bySig.values()]);
@@ -102,6 +108,23 @@ export class Indexer {
       this.store.setMeta("indexedThrough", slot);
       this.health = { lastSlot: slot, lastPollAt: new Date().toISOString(), lastError: null };
     } finally { this.busy = false; }
+  }
+
+  /** The slot from which history can concern this market: the oldest transaction of its Dex, which the deployment
+   *  created before the market, the portfolios and the books. Older transactions of the shared LimitMatcher program
+   *  belong to other deployments. 0 when the node keeps none of the Dex's transactions. Computed once. */
+  private async origin(): Promise<number> {
+    const known = this.store.meta<number>("origin");
+    if (typeof known === "number") return known;
+    let before: string | undefined, oldest = 0;
+    for (;;) {
+      const page = await this.conn.getSignaturesForAddress(this.cfg.dex, { before, limit: 1000 }, "confirmed");
+      if (page.length) oldest = page[page.length - 1].slot;
+      if (page.length < 1000) break;
+      before = page[page.length - 1].signature;
+    }
+    this.store.setMeta("origin", oldest);
+    return oldest;
   }
 
   /** At start: if the node's history begins after the slot the indexer had reached, transactions in between are

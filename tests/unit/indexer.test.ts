@@ -16,7 +16,16 @@ class FakeNode {
   txs: { signature: string; slot: number; price: bigint }[] = [];
   first = 0;
   slot = 100;
+  /** Transactions of other followed addresses (the Dex, the LimitMatcher program) that carry no core event, newest first. */
+  other = new Map<string, { signature: string; slot: number }[]>();
+  /** Every signature passed to getTransactions. */
+  requested: string[] = [];
   add(slot: number, price: bigint) { this.txs.unshift({ signature: `sig${slot}`, slot, price }); this.slot = Math.max(this.slot, slot + 2); }
+  addOther(address: { toBase58(): string }, slot: number) {
+    const k = address.toBase58(), list = this.other.get(k) ?? [];
+    list.unshift({ signature: `${k.slice(0, 6)}-${slot}`, slot });
+    this.other.set(k, list);
+  }
   prune(first: number) { this.first = first; this.txs = this.txs.filter((t) => t.slot >= first); }
   conn(): Connection {
     const node = this, market = Buffer.alloc(L.MARKET_SIZE);
@@ -28,14 +37,23 @@ class FakeNode {
       getAccountInfo: async () => ({ data: market, owner: cfg.percolator, lamports: 1, executable: false }),
       getProgramAccounts: async () => [],
       getMultipleAccountsInfo: async (keys: unknown[]) => keys.map(() => null),
-      async getSignaturesForAddress(address: { equals(k: unknown): boolean }, o: { before?: string; until?: string; limit?: number }): Promise<ConfirmedSignatureInfo[]> {
-        if (!address.equals(cfg.market)) return [];
+      async getSignaturesForAddress(address: { equals(k: unknown): boolean; toBase58(): string }, o: { before?: string; until?: string; limit?: number }): Promise<ConfirmedSignatureInfo[]> {
+        if (!address.equals(cfg.market)) {
+          const list = node.other.get(address.toBase58()) ?? [], from = o.before ? list.findIndex((t) => t.signature === o.before) + 1 : 0;
+          return list.slice(from, from + (o.limit ?? 1000)).map((t) => ({ signature: t.signature, slot: t.slot, err: null, memo: null, blockTime: null }));
+        }
         for (const ref of [o.before, o.until]) if (ref && !node.txs.some((t) => t.signature === ref)) throw new Error(`failed to get signatures for address: Transaction ${ref} not found`);
         const from = o.before ? node.txs.findIndex((t) => t.signature === o.before) + 1 : 0;
         return node.txs.slice(from, from + (o.limit ?? 1000)).map((t) => ({ signature: t.signature, slot: t.slot, err: null, memo: null, blockTime: null }));
       },
       async getTransactions(sigs: string[]): Promise<(VersionedTransactionResponse | null)[]> {
+        node.requested.push(...sigs);
         return sigs.map((s) => {
+          const o = [...node.other.values()].flat().find((x) => x.signature === s);
+          if (o) {
+            const message = new TransactionMessage({ payerKey: oracle, recentBlockhash: key().toBase58(), instructions: [] }).compileToV0Message();
+            return { slot: o.slot, blockTime: null, transaction: { message, signatures: [s] }, meta: { err: null, logMessages: [], fee: 0, preBalances: [], postBalances: [] } } as unknown as VersionedTransactionResponse;
+          }
           const t = node.txs.find((x) => x.signature === s);
           if (!t) return null;
           const ix = L.updateOracle(cfg.percolator, { market: cfg.market, oracleAuth: oracle, price: t.price });
@@ -80,4 +98,22 @@ test("after an outage longer than the node's history, the gap is reported once a
   assert.equal(warnings.length, 1);
   assert.match(warnings[0].message, /stopped at slot 100 and the RPC node keeps history only from slot 500/);
   assert.deepEqual(store.marks().map((m) => m.slot), [10, 600]);
+});
+
+test("a fresh store starts at the deployment's first transaction, not at the shared LimitMatcher's history", async () => {
+  const node = new FakeNode(), store = new Store(":memory:");
+  for (const slot of [1, 2, 3, 4, 5]) node.addOther(cfg.limitMatcher, slot); // orders of an older deployment
+  node.addOther(cfg.dex, 8); // this deployment creates its Dex
+  node.add(10, 5_000_000n);
+  node.addOther(cfg.limitMatcher, 12); // an order in this market
+  const ix = new Indexer(node.conn(), cfg, store, 1_000);
+  await ix.poll();
+  assert.equal(ix.health.lastError, null);
+  assert.deepEqual(node.requested.sort(), [`${cfg.dex.toBase58().slice(0, 6)}-8`, `${cfg.limitMatcher.toBase58().slice(0, 6)}-12`, "sig10"].sort(),
+    "only transactions from the Dex's first slot on are fetched");
+  node.addOther(cfg.limitMatcher, 14);
+  node.requested = [];
+  await ix.poll();
+  assert.deepEqual(node.requested, [`${cfg.limitMatcher.toBase58().slice(0, 6)}-14`]);
+  assert.deepEqual(store.marks().map((m) => m.slot), [10]);
 });

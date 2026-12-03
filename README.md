@@ -226,6 +226,9 @@ reclaims SOL from abandoned loader buffers.
 - A transaction is signed again only after its blockhash expired without it, or when it was never sent. If its
   outcome is unknown, the code reports `timeout` and the guardian decides again in its next step from chain state.
 - The guardian and the indexer retry a failed step in their next round. `GET /health` shows the last error of each.
+- The public devnet endpoint limits `getTransaction` more strictly than other calls. On 2026-12-03 it refused batches
+  of 8 or more of these calls and allowed about 6 in 10 seconds. Off a local validator, the indexer reads at most 5
+  transactions per batch, and web3.js waits and retries when the endpoint answers HTTP 429.
 
 ### Run plan
 
@@ -236,7 +239,8 @@ Do not start this without the lead's go-ahead: it spends devnet SOL from the adm
 2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. The faucet sends 0.02 SOL per new
    wallet from the admin key; `FAUCET_SOL_LAMPORTS=0` turns that off.
 3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
-   the market's whole transaction history, in pages of 1,000 signatures.
+   the market's transaction history from the first transaction of its Dex, in pages of 1,000 signatures. The
+   LimitMatcher program is shared by all markets on the cluster, so its older transactions are not read.
 4. Make sure that `GET /health` answers `ok: true` and that `indexer.lagSlots` stays below a few hundred.
 5. Run `pnpm test:wallet` first, then `pnpm test:e2e`. Each test creates its own market and starts its own guardian
    and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test's two wallets
