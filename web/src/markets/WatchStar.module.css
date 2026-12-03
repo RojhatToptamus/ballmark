@@ -1,0 +1,51 @@
+/* Off: an outline in the icon color. Hover: ink. Pressed: a short scale. On: filled ink. */
+.star {
+  position: relative;
+  z-index: var(--z-raised);
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--icon);
+  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+}
+
+.star svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transition: fill var(--dur-1) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .star:hover {
+    background: var(--fill);
+    color: var(--text);
+  }
+}
+
+.star:active {
+  transform: scale(var(--press-scale));
+}
+
+.star[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+@media (pointer: coarse) {
+  .star {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+}

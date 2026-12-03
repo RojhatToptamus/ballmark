@@ -1,0 +1,32 @@
+.box {
+  display: block;
+  width: 100%;
+}
+
+.sm { height: var(--spark-h); }
+.lg { height: var(--spark-h-lg); }
+
+.line {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.box[data-direction="up"] .line { stroke: var(--positive); }
+.box[data-direction="down"] .line { stroke: var(--negative); }
+
+.loading {
+  border-radius: var(--radius-xs);
+  background: var(--fill-subtle);
+}
+
+.none {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: auto;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}

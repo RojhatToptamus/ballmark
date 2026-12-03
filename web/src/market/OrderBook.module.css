@@ -34,7 +34,13 @@
   font-variant-numeric: tabular-nums;
   appearance: none;
   cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+
+.select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-halo);
 }
 
 @media (hover: hover) and (pointer: fine) {

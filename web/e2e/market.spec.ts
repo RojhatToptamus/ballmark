@@ -10,11 +10,34 @@ test("the markets index lists the deployment's market and opens it", async ({ pa
   for (const column of ["Market", "Mark", "24h change", "Open interest", "24h volume", "State"]) await expect(table.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
   // Search narrows the list; a query that matches nothing says so.
   await page.getByRole("searchbox", { name: "Search markets" }).fill("no such player");
-  await expect(page.getByText('No market matches "no such player".')).toBeVisible();
+  await expect(page.getByText('No market matches "no such player"')).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).first().click();
+  await expect(page.getByRole("searchbox", { name: "Search markets" })).toHaveValue("");
   await page.getByRole("searchbox", { name: "Search markets" }).fill(config.market.player.name.split(" ")[0]);
   await table.getByRole("link", { name: config.market.player.name }).click();
   await expect(page).toHaveURL(new RegExp(`/markets/${config.market.id}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
+});
+
+test("the watchlist stars a market, filters to it and survives a reload", async ({ page, request }) => {
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  const name = config.market.player.name;
+  await page.goto("/");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("link", { name })).toBeVisible();
+  // An empty watchlist says how to fill it.
+  await page.getByRole("radio", { name: /^Watchlist/ }).click();
+  await expect(page.getByText("No markets in your watchlist")).toBeVisible();
+  await page.getByRole("button", { name: "Show all markets" }).click();
+  const star = table.getByRole("button", { name: `Add ${name} to the watchlist` });
+  await star.click();
+  await expect(table.getByRole("button", { name: `Remove ${name} from the watchlist` })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("radio", { name: /^Watchlist/ }).click();
+  await expect(table.getByRole("link", { name })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("table").getByRole("button", { name: `Remove ${name} from the watchlist` })).toBeVisible();
+  await page.getByRole("table").getByRole("button", { name: `Remove ${name} from the watchlist` }).click();
+  await expect(page.getByRole("table").getByRole("button", { name: `Add ${name} to the watchlist` })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the market page shows the deployment's player and state from the guardian", async ({ page, request }) => {

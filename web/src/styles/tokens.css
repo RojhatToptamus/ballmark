@@ -87,6 +87,9 @@
   --chart-label-bg: var(--gray-12);
   --chart-label-text: var(--gray-0);
 
+  /* The focus ring of fields: an accent border plus this soft halo, the same on every input. */
+  --focus-halo: 0 0 0 3px var(--accent-tint);
+
   /* ---- depth (6.2) */
   --shadow-overlay: 0 1px 2px oklch(0.200 0.012 255 / 0.06), 0 8px 24px oklch(0.200 0.012 255 / 0.10);
   --shadow-modal: 0 2px 4px oklch(0.200 0.012 255 / 0.06), 0 16px 48px oklch(0.200 0.012 255 / 0.16);
@@ -186,6 +189,11 @@
   --col-amount: 152px;
   --col-amount-wide: 168px;
   --col-state: 160px;
+  --col-state-narrow: 128px;
+  --col-spark: 128px;
+  --col-star: 40px;
+  --row-market: 64px;
+  --w-card-min: 300px;
   --col-time: 96px;
   --col-side: 88px;
   --col-action: 96px;
@@ -194,6 +202,9 @@
   --col-status: 144px;
   --col-timeline: 200px;
   --col-tx: 136px;
+  --spark-h: 28px;
+  --spark-h-lg: 48px;
+  --kbd: 20px;
   --h-chart: 360px;
   --h-document: 640px;
   --h-document-mobile: 480px;

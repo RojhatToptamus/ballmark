@@ -1,6 +1,7 @@
-// The markets index (DESIGN.md 10.4): every market of this deployment, from GET /markets. A table from 768 px, cards
-// below. Sort and search work on the loaded list. 24 h change and volume come only from indexed history and show "—"
-// with the reason when the history does not cover the period.
+// The markets index (DESIGN.md 10.4): every market of this deployment, from GET /markets. A table on one column grid
+// from 1024 px, cards below. Search, an All / Watchlist filter and sorting work on the loaded list. The 24-hour
+// sparkline, change and volume come only from indexed history; without coverage they show a dash and the reason.
+import type { MarketSummary } from "@ballmark/sdk/api-types";
 import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
@@ -9,90 +10,186 @@ import { describeFailure } from "../lib/failure";
 import { changePercentE6, DASH, eurMillions, price, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useLiveMarketState } from "../network/queries";
-import { SortIcon, Search } from "../ui/icons";
+import { useLiveMarketState, useMarkHistory } from "../network/queries";
+import { Button } from "../ui/Button";
+import { ChevronDown, SortIcon } from "../ui/icons";
+import { Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/Menu";
 import { Num } from "../ui/Num";
-import { PageHeader } from "../ui/PageHeader";
-import { Failure, Skeleton } from "../ui/states";
+import { SearchField } from "../ui/SearchField";
+import { Segmented } from "../ui/Segmented";
+import { Empty, Failure, Skeleton } from "../ui/states";
 import { Tag, type TagTone } from "../ui/Tag";
 import { InfoTip } from "../ui/Tip";
-import type { MarketSummary } from "@ballmark/sdk/api-types";
+import { type SparkSeries, sparkSeries } from "./spark";
+import { Sparkline } from "./Sparkline";
 import { change24h, type Covered, matches, oiValue, PHASE_LABEL, type SortDir, type SortKey, sortMarkets, volume24h } from "./summary";
 import { useMarkets } from "./useMarkets";
+import { useWatchlist } from "./watchlist";
+import { WatchStar } from "./WatchStar";
 import s from "./MarketsPage.module.css";
 
-const COLUMNS: { key: SortKey | "state"; label: string; numeric?: boolean }[] = [
-  { key: "name", label: "Market" },
-  { key: "mark", label: "Mark", numeric: true },
-  { key: "change", label: "24h change", numeric: true },
-  { key: "oi", label: "Open interest", numeric: true },
-  { key: "volume", label: "24h volume", numeric: true },
-  { key: "state", label: "State" },
+type Filter = "all" | "watchlist";
+
+const SORTS: { key: SortKey; label: string; dir: SortDir }[] = [
+  { key: "oi", label: "Open interest", dir: "desc" },
+  { key: "volume", label: "24h volume", dir: "desc" },
+  { key: "change", label: "24h change", dir: "desc" },
+  { key: "mark", label: "Mark", dir: "desc" },
+  { key: "name", label: "Name", dir: "asc" },
 ];
 
 export function MarketsPage() {
   const markets = useMarkets();
+  const watch = useWatchlist();
   const now = Math.floor(useNow(30_000) / 1000);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "oi", dir: "desc" });
   const q = useDeferredValue(query);
-  const rows = useMemo(() => (markets.data ? sortMarkets(markets.data.filter((m) => matches(m, q)), sort.key, sort.dir, now) : null), [markets.data, q, sort, now]);
-  const count = markets.data?.length;
-  const toggle = (key: SortKey) => setSort((cur) => (cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "name" ? "asc" : "desc" }));
+  const spark = useSparks(markets.data, now);
+  const all = markets.data ?? null;
+  const watched = useMemo(() => (all ? all.filter((m) => watch.list.includes(m.address)) : null), [all, watch.list]);
+  const rows = useMemo(() => {
+    const base = filter === "watchlist" ? watched : all;
+    return base ? sortMarkets(base.filter((m) => matches(m, q)), sort.key, sort.dir, now) : null;
+  }, [all, watched, filter, q, sort, now]);
+  const toggleSort = (key: SortKey) => setSort((cur) => (cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "name" ? "asc" : "desc" }));
+
+  const empty =
+    rows && rows.length === 0 ? (
+      q.trim() ? (
+        <Empty title={`No market matches "${q.trim()}"`} action={<Button size="sm" onClick={() => setQuery("")}>Clear search</Button>}>
+          Search looks at the player, the club and the position.
+        </Empty>
+      ) : filter === "watchlist" ? (
+        <Empty title="No markets in your watchlist" action={<Button size="sm" onClick={() => setFilter("all")}>Show all markets</Button>}>
+          Select the star on a market to follow it here. The watchlist is kept in this browser.
+        </Empty>
+      ) : (
+        <Empty title="No markets yet">This deployment has no market.</Empty>
+      )
+    ) : null;
 
   return (
     <div className={s.page}>
-      <PageHeader
-        title="Markets"
-        meta={count === undefined ? <Skeleton width="8ch" /> : `${count} ${count === 1 ? "market" : "markets"}`}
-        actions={
-          <label className={s.search}>
-            <Search className={s.searchIcon} />
-            <span className="visually-hidden">Search markets</span>
-            <input type="search" placeholder="Search player or club" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false} />
-          </label>
-        }
-      />
+      <header className={s.toolbar}>
+        <div className={s.titleRow}>
+          <div className={s.titles}>
+            <h1 className={s.title}>Markets</h1>
+            <p className={s.meta}>{all ? `${all.length} ${all.length === 1 ? "market" : "markets"} on players' transfer values` : <Skeleton width="24ch" />}</p>
+          </div>
+          <SearchField className={s.search} value={query} onChange={setQuery} label="Search markets" placeholder="Search player, club or position" />
+        </div>
+        <div className={s.filterRow}>
+          <Segmented<Filter>
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: <>All <span className={s.count}>{all ? all.length : " "}</span></> },
+              { value: "watchlist", label: <>Watchlist <span className={s.count}>{watched ? watched.length : " "}</span></> },
+            ]}
+          />
+          <SortMenu sort={sort} onChange={setSort} />
+        </div>
+      </header>
+
       {markets.isError && !markets.data ? (
         <Failure title="Markets unavailable">{describeFailure(markets.error)}</Failure>
       ) : (
         <>
           <table className={s.table} aria-busy={!rows || undefined}>
-            <caption className="visually-hidden">Markets, sorted by {COLUMNS.find((c) => c.key === sort.key)?.label.toLowerCase()}, {sort.dir === "asc" ? "ascending" : "descending"}</caption>
+            <caption className="visually-hidden">
+              Markets, sorted by {SORTS.find((x) => x.key === sort.key)?.label.toLowerCase()}, {sort.dir === "asc" ? "ascending" : "descending"}
+            </caption>
             <colgroup>
               <col />
+              <col className={s.colSpark} />
               <col className={s.colMark} />
               <col className={s.colChange} />
               <col className={s.colOi} />
               <col className={s.colVolume} />
               <col className={s.colState} />
+              <col className={s.colStar} />
             </colgroup>
             <thead>
               <tr>
-                {COLUMNS.map((c) => (
-                  <th key={c.key} scope="col" className={c.numeric ? s.numeric : undefined} aria-sort={c.key === sort.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
-                    {c.key === "state" ? (
-                      c.label
-                    ) : (
-                      <button type="button" className={s.sort} onClick={() => toggle(c.key as SortKey)}>
-                        {c.label}
-                        <SortIcon sorted={c.key === sort.key ? sort.dir : null} className={s.sortIcon} data-active={c.key === sort.key} />
-                      </button>
-                    )}
-                  </th>
-                ))}
+                <SortHeader label="Market" k="name" sort={sort} onSort={toggleSort} />
+                <th scope="col">24h</th>
+                <SortHeader label="Mark" k="mark" sort={sort} onSort={toggleSort} numeric />
+                <SortHeader label="24h change" k="change" sort={sort} onSort={toggleSort} numeric />
+                <SortHeader label="Open interest" k="oi" sort={sort} onSort={toggleSort} numeric />
+                <SortHeader label="24h volume" k="volume" sort={sort} onSort={toggleSort} numeric />
+                <th scope="col">State</th>
+                <th scope="col">
+                  <span className="visually-hidden">Watchlist</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {rows ? rows.map((m) => <Row key={m.id} m={m} now={now} />) : <SkeletonRow />}
+              {rows ? rows.map((m) => <Row key={m.id} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonRow />}
             </tbody>
           </table>
           <ul className={s.cards} aria-busy={!rows || undefined} aria-label="Markets">
-            {rows ? rows.map((m) => <Card key={m.id} m={m} now={now} />) : <SkeletonCard />}
+            {rows ? rows.map((m) => <Card key={m.id} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonCard />}
           </ul>
-          {rows && rows.length === 0 && <p className={s.none}>{markets.data?.length ? `No market matches "${query.trim()}".` : "This deployment has no market yet."}</p>}
+          {empty && <div className={s.empty}>{empty}</div>}
         </>
       )}
+    </div>
+  );
+}
+
+/** Sparkline series per market. Indexed mark history is served for this deployment's market only. */
+function useSparks(markets: MarketSummary[] | undefined, now: number): (m: MarketSummary) => SparkSeries | null {
+  const { config } = useNetwork();
+  const history = useMarkHistory();
+  const own = config.data?.market.address;
+  const ownSeries = useMemo((): SparkSeries | null => {
+    const m = markets?.find((x) => x.address === own);
+    if (!m) return null;
+    if (history.data) return sparkSeries(history.data.points, m.opening, now);
+    return history.isError ? { ok: false, reason: "The price history could not be read." } : null;
+  }, [markets, own, history.data, history.isError, now]);
+  return (m) => (m.address === own ? ownSeries : { ok: false, reason: "This deployment serves no price history for this market." });
+}
+
+function SortHeader({ label, k, sort, onSort, numeric = false }: { label: string; k: SortKey; sort: { key: SortKey; dir: SortDir }; onSort: (k: SortKey) => void; numeric?: boolean }) {
+  const active = sort.key === k;
+  return (
+    <th scope="col" className={numeric ? s.numeric : undefined} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+      <button type="button" className={s.sort} data-active={active} onClick={() => onSort(k)}>
+        {numeric && <SortIcon sorted={active ? sort.dir : null} className={s.sortIcon} />}
+        {label}
+        {!numeric && <SortIcon sorted={active ? sort.dir : null} className={s.sortIcon} />}
+      </button>
+    </th>
+  );
+}
+
+/** Below 1024 px the cards have no column headers; this menu sorts them. */
+function SortMenu({ sort, onChange }: { sort: { key: SortKey; dir: SortDir }; onChange: (s: { key: SortKey; dir: SortDir }) => void }) {
+  const current = SORTS.find((x) => x.key === sort.key)!;
+  return (
+    <div className={s.sortMenu}>
+      <Menu>
+        <MenuTrigger asChild>
+          <Button size="sm" variant="ghost" aria-label={`Sort by ${current.label}`}>
+            Sort: {current.label}
+            <ChevronDown />
+          </Button>
+        </MenuTrigger>
+        <MenuContent>
+          <MenuLabel>Sort by</MenuLabel>
+          <MenuRadioGroup value={sort.key} onValueChange={(v) => onChange({ key: v as SortKey, dir: SORTS.find((x) => x.key === v)!.dir })}>
+            {SORTS.map((x) => (
+              <MenuRadioItem key={x.key} value={x.key}>
+                {x.label}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuContent>
+      </Menu>
     </div>
   );
 }
@@ -103,13 +200,13 @@ function usePhase(m: MarketSummary): { label: string; tone: TagTone } {
   const live = useLiveMarketState().data;
   if (live && config.data && config.data.market.address === m.address) {
     const st = marketStatus(live, config.data.market.params);
-    return { label: st.label, tone: st.tone === "positive" ? "neutral" : st.tone === "caution" ? "warning" : st.tone === "negative" ? "negative" : "neutral" };
+    return { label: st.label, tone: st.tone === "caution" ? "warning" : st.tone === "negative" ? "negative" : "neutral" };
   }
   const tone: TagTone = m.phase === "DEFICIT" || m.phase === "WIND_DOWN" ? "negative" : m.phase.startsWith("FIXING") ? "warning" : "neutral";
   return { label: PHASE_LABEL[m.phase], tone };
 }
 
-function StateCell({ m }: { m: MarketSummary }) {
+function State({ m }: { m: MarketSummary }) {
   const st = usePhase(m);
   return st.label === "Open" ? <span className={s.open}>Open</span> : <Tag tone={st.tone}>{st.label}</Tag>;
 }
@@ -139,24 +236,27 @@ function Derived({ v, render }: { v: Covered<bigint>; render: (x: bigint) => Rea
         {DASH} <InfoTip label="Why this value is not shown">{v.reason}</InfoTip>
       </span>
     );
-  return (
-    <span title={v.note ? `${v.note} Derived from indexed history.` : "Derived from indexed history."}>
-      {render(v.value)}
-    </span>
-  );
+  return <span title={v.note ? `${v.note} Derived from indexed history.` : "Derived from indexed history."}>{render(v.value)}</span>;
 }
 
 const Change = ({ value }: { value: bigint }) => <Num className={value > 0n ? s.up : value < 0n ? s.down : undefined}>{changePercentE6(value)}</Num>;
 
-function Row({ m, now }: { m: MarketSummary; now: number }) {
+interface ItemProps { m: MarketSummary; now: number; spark: SparkSeries | null; watched: boolean; onWatch: () => void }
+
+const NOT_OPEN: SparkSeries = { ok: false, reason: "The market has not opened yet." };
+
+function Row({ m, now, spark, watched, onWatch }: ItemProps) {
   const mark = BigInt(m.markPrice), pre = m.phase === "PRE_OPENING";
   return (
     <tr className={s.row}>
       <td>
         <Identity m={m} size="md" />
       </td>
+      <td className={s.sparkCell}>
+        <Sparkline series={pre ? NOT_OPEN : spark} />
+      </td>
       <td className={s.numeric} title={pre ? "No traded price before the opening" : `${price(mark)} (€m)`}>
-        {pre ? DASH : <Num>{eurMillions(mark)}</Num>}
+        {pre ? DASH : <Num className={s.strong}>{eurMillions(mark)}</Num>}
       </td>
       <td className={s.numeric}>
         <Derived v={change24h(m, now)} render={(x) => <Change value={x} />} />
@@ -173,31 +273,31 @@ function Row({ m, now }: { m: MarketSummary; now: number }) {
         <Derived v={volume24h(m, now)} render={(x) => <Num>{`${usdc(x)} USDC`}</Num>} />
       </td>
       <td>
-        <StateCell m={m} />
+        <State m={m} />
+      </td>
+      <td className={s.starCell}>
+        <WatchStar on={watched} name={m.player.name} onToggle={onWatch} />
       </td>
     </tr>
   );
 }
 
-function Card({ m, now }: { m: MarketSummary; now: number }) {
+function Card({ m, now, spark, watched, onWatch }: ItemProps) {
   const mark = BigInt(m.markPrice), pre = m.phase === "PRE_OPENING";
   return (
     <li className={s.card}>
       <div className={s.cardHead}>
         <Identity m={m} size="lg" />
-        <StateCell m={m} />
+        <WatchStar on={watched} name={m.player.name} onToggle={onWatch} />
+      </div>
+      <div className={s.cardSpark}>
+        <Sparkline size="lg" series={pre ? NOT_OPEN : spark} />
+      </div>
+      <div className={s.cardPrice}>
+        <span className={s.cardMark}>{pre ? DASH : <Num>{eurMillions(mark)}</Num>}</span>
+        <Derived v={change24h(m, now)} render={(x) => <Change value={x} />} />
       </div>
       <dl className={s.cardStats}>
-        <div>
-          <dt>Mark</dt>
-          <dd>{pre ? DASH : <Num>{eurMillions(mark)}</Num>}</dd>
-        </div>
-        <div>
-          <dt>24h change</dt>
-          <dd>
-            <Derived v={change24h(m, now)} render={(x) => <Change value={x} />} />
-          </dd>
-        </div>
         <div>
           <dt>Open interest</dt>
           <dd>
@@ -208,6 +308,12 @@ function Card({ m, now }: { m: MarketSummary; now: number }) {
           <dt>24h volume</dt>
           <dd>
             <Derived v={volume24h(m, now)} render={(x) => <><Num>{usdc(x)}</Num> USDC</>} />
+          </dd>
+        </div>
+        <div>
+          <dt>State</dt>
+          <dd>
+            <State m={m} />
           </dd>
         </div>
       </dl>
@@ -222,16 +328,20 @@ function SkeletonRow() {
         <span className={s.identity}>
           <span className={s.avatarSkeleton} />
           <span className={s.names}>
-            <Skeleton width="18ch" className={s.name} />
-            <Skeleton width="24ch" className={s.facts} />
+            <Skeleton width="16ch" className={s.name} />
+            <Skeleton width="22ch" className={s.facts} />
           </span>
         </span>
       </td>
-      <td className={s.numeric}><Skeleton width="7ch" /></td>
+      <td className={s.sparkCell}>
+        <Sparkline series={null} />
+      </td>
+      <td className={s.numeric}><Skeleton width="6ch" /></td>
       <td className={s.numeric}><Skeleton width="6ch" /></td>
       <td className={s.numeric}><Skeleton width="12ch" lines={2} /></td>
-      <td className={s.numeric}><Skeleton width="11ch" /></td>
-      <td><Skeleton width="6ch" /></td>
+      <td className={s.numeric}><Skeleton width="10ch" /></td>
+      <td><Skeleton width="5ch" /></td>
+      <td />
     </tr>
   );
 }
@@ -241,19 +351,26 @@ function SkeletonCard() {
     <li className={s.card} aria-hidden="true">
       <div className={s.cardHead}>
         <span className={s.identity}>
-          <span className={s.avatarSkeletonLg} />
+          <span className={`${s.avatarSkeleton} ${s.avatarSkeletonLg}`} />
           <span className={s.names}>
-            <Skeleton width="18ch" className={s.name} />
-            <Skeleton width="24ch" className={s.facts} />
+            <Skeleton width="16ch" className={s.name} />
+            <Skeleton width="22ch" className={s.facts} />
           </span>
         </span>
-        <Skeleton width="5ch" />
+      </div>
+      <div className={s.cardSpark}>
+        <Sparkline size="lg" series={null} />
+      </div>
+      <div className={s.cardPrice}>
+        <Skeleton width="6ch" className={s.cardMark} />
       </div>
       <dl className={s.cardStats}>
-        {["Mark", "24h change", "Open interest", "24h volume"].map((l) => (
+        {["Open interest", "24h volume", "State"].map((l) => (
           <div key={l}>
             <dt>{l}</dt>
-            <dd><Skeleton width="9ch" /></dd>
+            <dd>
+              <Skeleton width="8ch" />
+            </dd>
           </div>
         ))}
       </dl>

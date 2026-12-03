@@ -36,9 +36,35 @@
   height: var(--h-chart);
 }
 
+.chartWrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
 .chart {
   width: 100%;
   height: 100%;
+}
+
+/* Price and time of the hovered update (or the latest), over the plot's top left. */
+.readout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-raised);
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-xs);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.readout[data-hover="true"] {
+  color: var(--text);
 }
 
 .skeleton {

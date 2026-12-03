@@ -4,7 +4,7 @@
 import type { MarkPoint } from "@ballmark/sdk/api-types";
 import {
   AreaSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi,
-  LineStyle, type Time, TickMarkType, type UTCTimestamp,
+  LineStyle, LineType, type Time, TickMarkType, type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 import { useTheme } from "../app/theme";
@@ -46,6 +46,17 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
   const band = useRef(bandWidth);
   const short = useRef(false);
   const { theme } = useTheme();
+  const readout = useRef<HTMLParagraphElement>(null);
+  const latest = useRef<{ value: number; time: number } | null>(null);
+  // Written straight to the element: the crosshair moves many times a second and must not re-render the page.
+  const showReadout = (v: { value: number; time: number } | null) => {
+    const r = v ?? latest.current, box = readout.current;
+    if (!box) return;
+    box.textContent = r ? `€${r.value.toFixed(2)}m · ${r.value.toFixed(precisionRef.current)} · ${local(r.time as Time, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "";
+    box.dataset.hover = v ? "true" : "false";
+  };
+  const precisionRef = useRef(precision);
+  precisionRef.current = precision;
 
   useEffect(() => {
     click.current = onMarkerClick;
@@ -72,7 +83,11 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
           }
         },
       },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: {
+        mode: CrosshairMode.Magnet,
+        vertLine: { style: LineStyle.Dashed, width: 1 },
+        horzLine: { style: LineStyle.Dashed, width: 1 },
+      },
       localization: {
         locale: "en-GB",
         timeFormatter: (t: Time) => local(t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" }),
@@ -80,8 +95,13 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
       },
     });
     chart.current = c;
+    // A step line: the mark holds its value until the next oracle update, so nothing is drawn between two updates that
+    // did not happen.
     series.current = c.addSeries(AreaSeries, {
       lineWidth: 2,
+      lineType: LineType.WithSteps,
+      crosshairMarkerRadius: 4,
+      crosshairMarkerBorderWidth: 2,
       priceLineStyle: LineStyle.Dashed,
       priceFormat: { type: "price", precision: 4, minMove: 0.0001 },
       autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
@@ -96,6 +116,11 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
     markerApi.current = createSeriesMarkers(series.current, []);
     c.subscribeClick((p) => {
       if (typeof p.hoveredObjectId === "string") click.current(p.hoveredObjectId);
+    });
+    // The readout in the top left: the hovered update's price and time, or the latest one.
+    c.subscribeCrosshairMove((p) => {
+      const point = p.time !== undefined && series.current ? (p.seriesData.get(series.current) as { value?: number } | undefined) : undefined;
+      showReadout(point?.value !== undefined ? { value: point.value, time: seconds(p.time!) } : null);
     });
     c.timeScale().subscribeVisibleTimeRangeChange((r) => {
       const next = r !== null && seconds(r.to) - seconds(r.from) < SECONDS_BELOW;
@@ -145,6 +170,11 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
 
   useEffect(() => {
     series.current?.setData(points.map((p) => ({ time: p.blockTime as UTCTimestamp, value: Number(p.price) / 1e6 })));
+    const last = points.at(-1);
+    latest.current = last ? { value: Number(last.price) / 1e6, time: last.blockTime! } : null;
+    showReadout(null);
+    // showReadout reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points]);
 
   useEffect(() => {
@@ -179,5 +209,10 @@ export default function MarkChart({ points, range, markers, onMarkerClick, preci
     };
   }, [range, points]);
 
-  return <div ref={el} className={s.chart} role="img" aria-label={`Mark price chart, ${points.length} oracle updates${markers.length ? `, ${markers.length} marked events` : ""}`} />;
+  return (
+    <div className={s.chartWrap}>
+      <div ref={el} className={s.chart} role="img" aria-label={`Mark chart, ${points.length} oracle updates${markers.length ? `, ${markers.length} marked events` : ""}`} />
+      <p ref={readout} className={s.readout} aria-hidden="true" />
+    </div>
+  );
 }

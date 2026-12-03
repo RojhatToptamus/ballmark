@@ -1,0 +1,110 @@
+/* Search field. From Polymarket: a filled field without a resting border and the "/" shortcut hint. From Aave: the
+   placeholder names what is searchable and the field sits on the toolbar row. From Wise: a clear focus state and a
+   clear button. Our height, radius and colors come from the control tokens. */
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: var(--w-search);
+  height: var(--control-md);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .field:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.field:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: var(--focus-halo);
+}
+
+.icon {
+  position: absolute;
+  left: var(--space-3);
+  color: var(--icon);
+  pointer-events: none;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-2) 0 calc(var(--space-3) + var(--icon-sm) + var(--space-2));
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+/* The browser's own cancel button would duplicate ours. */
+.input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: var(--kbd);
+  height: var(--kbd);
+  margin-right: var(--space-2);
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--line-control);
+  border-radius: var(--radius-xs);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+.field:focus-within .kbd {
+  visibility: hidden;
+}
+
+.clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  margin-right: var(--space-1-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--icon);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease-out);
+}
+
+.clear:active {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clear:hover {
+    background: var(--fill-hover);
+    color: var(--text);
+  }
+}
+
+/* Touch screens have no keyboard shortcut and need 16 px text against zoom. */
+@media (pointer: coarse) {
+  .kbd {
+    display: none;
+  }
+  .input {
+    font-size: var(--text-lg);
+  }
+}
