@@ -9,7 +9,7 @@ import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
 import { CLUSTER, GUARDIAN, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { AuctionState, BookSnapshot, Health, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, BookSnapshot, Health, MarketSummary, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -17,6 +17,8 @@ import { Guardian } from "./guardian.ts";
 import { addressKey, Faucet } from "./faucet.ts";
 import { claimView } from "./transfer-oracle.ts";
 import { RequestError } from "./request-error.ts";
+import * as L from "../percolator/index.ts";
+import { indexedFigures } from "./markets.ts";
 
 export interface ApiOptions { port: number; host: string; adminToken: string; publicRpc: string; faucet: Faucet }
 
@@ -182,6 +184,15 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     return mine.length < PROPOSALS.perIpPerHour ? 0 : Math.ceil((mine[mine.length - PROPOSALS.perIpPerHour].at + 3_600_000 - now) / 1000);
   };
   const state = cached(1_000, () => g.marketState(reads.conn));
+  /** GET /markets: this deployment's market, read on the API's own connection; the 24-hour figures from the store. */
+  const markets = cached(1_000, async (): Promise<MarketSummary[]> => {
+    const { context, value } = await reads.conn.getAccountInfoAndContext(g.d.market, "confirmed");
+    if (!value) throw new Error(`market account ${g.d.market.toBase58()} not found`);
+    const mk = L.parseMarket(value.data), asOfSlot = context.slot;
+    const figures = indexedFigures(g.store, { now: Math.floor(Date.now() / 1000), createdAt: Math.floor(Date.parse(g.d.createdAt) / 1000), indexedThrough: g.indexer.health.lastSlot, asOfSlot });
+    return [{ id: g.d.marketId.toString(), address: g.d.market.toBase58(), player: g.d.player, phase: g.phase(mk, L.deficitMode(value.data)),
+      markPrice: mk.markPrice.toString(), oiLong: mk.oiLong.toString(), maxOi: mk.maxOi.toString(), ...figures, asOfSlot }];
+  });
   const cachedHealth = cached(1_000, health);
 
   /** The derived addresses only (one RPC call); the getProgramAccounts scan for accounts at other addresses is left
@@ -201,6 +212,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     if (get && seg.length === 1 && seg[0] === "health") return reply(200, await cachedHealth());
     if (get && seg.length === 1 && seg[0] === "config") return reply(200, await publicConfig());
     if (get && seg.length === 1 && seg[0] === "state") return reply(200, await state());
+    if (get && seg.length === 1 && seg[0] === "markets") return reply(200, await markets());
     if (get && seg.length === 1 && seg[0] === "book") return reply(200, await book());
     if (get && seg.length === 2 && seg[0] === "accounts") return reply(200, await tradingAccounts(walletParam(seg[1], "owner")));
     if (get && seg.length === 3 && seg[0] === "accounts" && seg[2] === "activity") return reply(200, g.store.activity(walletParam(seg[1], "owner").toBase58(), pageQuery()));

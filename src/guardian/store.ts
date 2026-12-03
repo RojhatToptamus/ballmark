@@ -97,6 +97,16 @@ export class Store {
       : this.db.prepare(`SELECT * FROM (${select} ORDER BY m.slot DESC LIMIT ?) ORDER BY slot ASC`).all(limit)) as { signature: string; slot: number; block_time: number | null; price: string; kind: OracleUpdateKind }[];
     return rows.map((r) => ({ slot: r.slot, blockTime: r.block_time, price: r.price, kind: r.kind, signature: r.signature }));
   }
+  /** The last indexed oracle update with a block time at or before `time` (unix seconds). */
+  markAtTime(time: number): { price: string; slot: number; blockTime: number } | null {
+    const r = this.db.prepare("SELECT price, slot, block_time FROM marks WHERE block_time IS NOT NULL AND block_time <= ? ORDER BY block_time DESC, slot DESC LIMIT 1").get(time) as { price: string; slot: number; block_time: number } | undefined;
+    return r ? { price: r.price, slot: r.slot, blockTime: r.block_time } : null;
+  }
+  /** The latest indexed oracle update of one kind that has a block time. */
+  latestMarkOfKind(kind: OracleUpdateKind): { price: string; slot: number; blockTime: number } | null {
+    const r = this.db.prepare("SELECT m.price, m.slot, m.block_time FROM marks m JOIN oracle_kinds k ON k.signature = m.signature WHERE k.kind = ? AND m.block_time IS NOT NULL ORDER BY m.slot DESC LIMIT 1").get(kind) as { price: string; slot: number; block_time: number } | undefined;
+    return r ? { price: r.price, slot: r.slot, blockTime: r.block_time } : null;
+  }
   /** The mark in effect at `slot`: the last indexed oracle update at or before it. */
   markAt(slot: number): string | null {
     return (this.db.prepare("SELECT price FROM marks WHERE slot <= ? ORDER BY slot DESC LIMIT 1").get(slot) as { price: string } | undefined)?.price ?? null;
@@ -107,6 +117,23 @@ export class Store {
   trades(q: { limit?: number; before?: string } = {}): Page<Trade> {
     const limit = pageSize(q.limit);
     return page(this.db.prepare(`SELECT ord, slot, json FROM trades WHERE ${ORDER}`).all(...cursor(q.before), limit + 1) as Row[], limit);
+  }
+  /** Quantity and price of every indexed trade with a block time after `time` (unix seconds), and whether a trade
+   *  without a block time could fall in that window: one that is later than every trade or mark known to be at or
+   *  before `time`. */
+  tradesAfter(time: number): { trades: { qty: bigint; price: bigint }[]; undated: boolean } {
+    const rows = this.db.prepare("SELECT json_extract(json, '$.qty') AS qty, json_extract(json, '$.price') AS price FROM trades WHERE json_extract(json, '$.blockTime') > ?").all(time) as { qty: string; price: string }[];
+    const known = this.db.prepare(`SELECT MAX(s) AS s FROM (
+      SELECT MAX(slot) AS s FROM trades WHERE json_extract(json, '$.blockTime') <= ?
+      UNION ALL SELECT MAX(slot) AS s FROM marks WHERE block_time IS NOT NULL AND block_time <= ?)`).get(time, time) as { s: number | null };
+    const undated = this.db.prepare("SELECT 1 FROM trades WHERE json_extract(json, '$.blockTime') IS NULL AND slot > ? LIMIT 1").get(known.s ?? -1) !== undefined;
+    return { trades: rows.map((r) => ({ qty: BigInt(r.qty), price: BigInt(r.price) })), undated };
+  }
+  /** Time (unix seconds) of the latest gap in the indexed history: a range of transactions the node no longer had,
+   *  or a transaction that could not be indexed. null when there is none. */
+  lastGapTime(): number | null {
+    const r = this.db.prepare("SELECT json_extract(json, '$.at') AS at FROM events WHERE id LIKE 'gap:%' OR id LIKE 'skipped:%' ORDER BY json_extract(json, '$.at') DESC LIMIT 1").get() as { at: string } | undefined;
+    return r ? Math.floor(Date.parse(r.at) / 1000) : null;
   }
   addActivity(owner: string, a: Activity) { this.db.prepare("INSERT OR IGNORE INTO activity (id, owner, slot, json) VALUES (?, ?, ?, ?)").run(a.id, owner, a.slot, JSON.stringify(a)); }
   activity(owner: string, q: { limit?: number; before?: string } = {}): Page<Activity> {

@@ -1,6 +1,6 @@
 // Typed client for the guardian HTTP API (wire format: api-types.ts).
 import type {
-  Activity, AuctionState, BookSnapshot, DecisionInput, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, Page,
+  Activity, AuctionState, BookSnapshot, DecisionInput, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page,
   ProposalInput, PublicConfig, Trade, TradingAccounts, TransferClaimView,
 } from "./api-types.ts";
 
@@ -18,6 +18,8 @@ export interface ApiClient {
   health(): Promise<Health>;
   config(): Promise<PublicConfig>;
   state(): Promise<MarketState>;
+  /** The markets index (today one entry, this deployment's market). */
+  markets(): Promise<MarketSummary[]>;
   book(): Promise<BookSnapshot>;
   accounts(owner: string): Promise<TradingAccounts>;
   markHistory(q?: { since?: number; limit?: number }): Promise<MarkHistory>;
@@ -63,6 +65,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     health: () => json("GET", "/health"),
     config: () => json("GET", "/config"),
     state: () => json("GET", "/state"),
+    markets: () => json("GET", "/markets"),
     book: () => json("GET", "/book"),
     accounts: (owner) => json("GET", `/accounts/${id(owner)}`),
     markHistory: (q) => json("GET", `/history/mark${query(q)}`),
