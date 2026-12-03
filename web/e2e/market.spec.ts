@@ -15,7 +15,7 @@ test("a test wallet connects and the faucet funds it, read back from chain", asy
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
 
-  const walletUsdc = page.locator("dt", { hasText: "Wallet test USDC" }).locator("xpath=following-sibling::dd[1]");
+  const walletUsdc = page.locator("dt", { hasText: /^Test USDC$/ }).locator("xpath=following-sibling::dd[1]");
   await expect(walletUsdc).toHaveText(/^0\.00 USDC$/);
   await page.getByRole("button", { name: "Get test funds" }).click();
   await expect(page.getByText(/^Received [\d,]+\.\d\d test USDC/)).toBeVisible();

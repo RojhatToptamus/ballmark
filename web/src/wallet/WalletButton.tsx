@@ -9,6 +9,7 @@ import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
+import { TestWalletIcon } from "./TestWalletIcon";
 import { useWalletUi } from "./walletUi";
 import s from "./WalletButton.module.css";
 
@@ -54,7 +55,7 @@ export function WalletButton() {
       <Menu>
         <MenuTrigger asChild>
           <button type="button" className={s.trigger} aria-label={`Wallet ${address}`}>
-            <img src={wallet.adapter.icon} alt="" width={20} height={20} className={s.icon} />
+            {isTest ? <TestWalletIcon size={20} /> : <img src={wallet.adapter.icon} alt="" width={20} height={20} className={s.icon} />}
             <span className={s.address}>{shortAddress(address)}</span>
             <ChevronDown />
           </button>

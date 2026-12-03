@@ -97,3 +97,11 @@
   display: flex;
   gap: var(--sp-2);
 }
+
+.subhead {
+  margin-top: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  line-height: 16px;
+}

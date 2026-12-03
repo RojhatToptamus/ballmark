@@ -42,7 +42,7 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
   await expect(prompt.getByRole("button", { name: "Decline" })).toBeFocused();
   await prompt.getByRole("button", { name: "Decline" }).click();
   await expect(toastOf(page, "Create trading account")).toContainText("The wallet did not sign the transaction. Nothing was sent.");
-  await expect(page.locator("dt", { hasText: "Trading account" }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
+  await expect(page.locator("dt", { hasText: /^Address$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
 
   // The choice is kept in this browser.
   await page.reload();
@@ -83,6 +83,6 @@ for (const [method, message] of [
     await refuse(page, config.rpcUrl, method);
     await ticketOf(page).getByRole("button", { name: "Create trading account" }).click();
     await expect(toastOf(page, "Create trading account")).toContainText(message, { timeout: 30_000 });
-    await expect(page.locator("dt", { hasText: "Trading account" }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
+    await expect(page.locator("dt", { hasText: /^Address$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("Not created");
   });
 }
