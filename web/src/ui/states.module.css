@@ -1,0 +1,69 @@
+.skeleton {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: var(--surface-2);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-8) 0;
+  max-width: 52ch;
+}
+
+.compact {
+  padding: var(--sp-4) 0;
+}
+
+.fill {
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  max-width: none;
+  padding: var(--sp-6);
+  text-align: center;
+}
+
+.fill > p {
+  max-width: 40ch;
+}
+
+.emptyTitle {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.emptyBody {
+  color: var(--text-2);
+}
+
+.failure .emptyTitle::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--sp-2);
+  border-radius: 50%;
+  background: var(--short);
+  vertical-align: 2px;
+}
+
+.action {
+  margin-top: var(--sp-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

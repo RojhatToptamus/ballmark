@@ -1,0 +1,7 @@
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.punct {
+  font-variant-numeric: normal;
+}

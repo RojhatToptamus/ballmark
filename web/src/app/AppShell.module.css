@@ -1,0 +1,256 @@
+.shell {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100dvh;
+}
+
+.skip {
+  position: absolute;
+  left: var(--sp-4);
+  top: -48px;
+  z-index: calc(var(--z-header) + 1);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--brand-strong);
+  color: var(--on-brand-strong);
+}
+
+.skip:focus-visible {
+  top: var(--sp-2);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.headerInner {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: "brand nav badge tools";
+  align-items: center;
+  column-gap: var(--sp-8);
+  max-width: var(--content-max);
+  height: var(--header-h);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.brand {
+  grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  border-radius: var(--r-sm);
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.nav {
+  grid-area: nav;
+  display: flex;
+  align-self: stretch;
+  gap: var(--sp-6);
+}
+
+.navLink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-2);
+  font-weight: 500;
+  transition: color var(--dur-press) var(--ease);
+}
+
+.navLink:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.navLink.active {
+  color: var(--text);
+}
+
+.navLink.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--text);
+}
+
+.navLink:focus-visible {
+  outline-offset: -2px;
+}
+
+.tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.badge {
+  grid-area: badge;
+  display: flex;
+  align-items: center;
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-2);
+  transition: background-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease);
+}
+
+@media (hover: hover) {
+  .iconButton:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+}
+
+.iconButton[data-state="open"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.main {
+  min-width: 0;
+}
+
+.main:focus {
+  outline: none;
+}
+
+.refusal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-width: 60ch;
+  margin: var(--sp-16) auto;
+  padding: 0 var(--gutter);
+}
+
+.refusal h1 {
+  font-size: var(--fs-title);
+  line-height: 32px;
+  letter-spacing: -0.02em;
+}
+
+.refusal p {
+  color: var(--text-2);
+}
+
+.statusBar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+.statusInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  max-width: var(--content-max);
+  min-height: var(--status-h);
+  margin: 0 auto;
+  padding: var(--sp-1) var(--gutter);
+}
+
+.statusLeft,
+.statusRight {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-1);
+  color: var(--text-2);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.status[data-tone="ok"] .statusDot {
+  background: var(--long);
+}
+
+.status[data-tone="warn"] .statusDot {
+  background: var(--caution);
+}
+
+.status[data-tone="down"] .statusDot {
+  background: var(--short);
+}
+
+
+
+.slot {
+  color: var(--text-2);
+}
+
+.operator {
+  color: var(--text-2);
+}
+
+/* 1024 and below: the navigation keeps its place; the header tightens. */
+@media (max-width: 1023px) {
+  .headerInner {
+    column-gap: var(--sp-6);
+  }
+}
+
+/* Below 768: the navigation moves to a second row under the wordmark and the tools. */
+@media (max-width: 767px) {
+  .headerInner {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "brand tools"
+      "nav badge";
+    column-gap: var(--sp-3);
+    height: auto;
+    row-gap: 0;
+    padding-top: var(--sp-2);
+  }
+  .nav {
+    height: 40px;
+    gap: var(--sp-5);
+  }
+  .statusBar {
+    position: static;
+  }
+  .statusInner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--gutter) calc(var(--sp-3) + env(safe-area-inset-bottom));
+  }
+}

@@ -1,0 +1,169 @@
+/* Desktop (1280 and up): chart (fluid) | book (300) | ticket (344). */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px 344px;
+  grid-template-areas:
+    "head  head side"
+    "chart book side"
+    "tabs  tabs side";
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  column-gap: var(--sp-6);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--sp-5) var(--gutter) var(--sp-12);
+}
+
+.head {
+  grid-area: head;
+  padding-bottom: var(--sp-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.chart {
+  grid-area: chart;
+  min-width: 0;
+  padding-top: var(--sp-4);
+}
+
+.book {
+  grid-area: book;
+  position: relative;
+  min-width: 0;
+  padding-top: var(--sp-4);
+  container-type: inline-size;
+}
+
+/* Hairline in the middle of the gap between chart and book. */
+.book::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--sp-3));
+  width: 1px;
+  background: var(--line);
+}
+
+.side {
+  grid-area: side;
+  position: sticky;
+  top: calc(var(--header-h) + var(--sp-5));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.tabs {
+  grid-area: tabs;
+  min-width: 0;
+  margin-top: var(--sp-6);
+}
+
+.switch,
+.tape,
+.tradeBar {
+  display: none;
+}
+
+.unavailable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--sp-8) var(--gutter);
+}
+
+.unavailable h1 {
+  font-size: var(--fs-title);
+  line-height: 32px;
+  letter-spacing: -0.02em;
+}
+
+/* 1024 to 1279: book narrower (260), ticket 320. */
+@media (max-width: 1279px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) 260px 320px;
+  }
+}
+
+/* 768 to 1023: chart full width; book and ticket side by side below. */
+@media (max-width: 1023px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-areas:
+      "head  head"
+      "chart chart"
+      "book  side"
+      "tabs  tabs";
+    grid-template-rows: auto auto auto auto;
+  }
+  .book {
+    margin-top: var(--sp-6);
+    padding-top: 0;
+  }
+  .book::before {
+    display: none;
+  }
+  .side {
+    position: static;
+    margin-top: var(--sp-6);
+  }
+}
+
+/* Below 768: one column. Chart, book and trades share one slot behind a switch; the ticket is a sheet. */
+@media (max-width: 767px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "switch"
+      "panel"
+      "side"
+      "tabs";
+    padding-top: var(--sp-4);
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  .head {
+    padding-bottom: var(--sp-4);
+  }
+  .switch {
+    grid-area: switch;
+    display: block;
+    margin-top: var(--sp-4);
+  }
+  .chart,
+  .book,
+  .tape {
+    grid-area: panel;
+    margin-top: var(--sp-3);
+    padding-top: 0;
+  }
+  .chart[data-active="false"],
+  .book[data-active="false"],
+  .tape[data-active="false"] {
+    display: none;
+  }
+  .tape {
+    display: block;
+  }
+  .side {
+    margin-top: var(--sp-6);
+  }
+  .tradeBar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sticky);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--gutter) calc(var(--sp-3) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+}
