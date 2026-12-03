@@ -59,7 +59,7 @@ console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (close
 // 2. guardian and API, as `pnpm guardian` runs them
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA);
 const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
-startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
 const api = sdk.createApiClient(url);
 for (let n = 0; !(await api.health().then((h) => h.ok, () => false)); n++) {

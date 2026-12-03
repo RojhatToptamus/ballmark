@@ -147,7 +147,13 @@ reverse proxy in front of the API adds. `GET /config` shows in `faucet.solLampor
 
 A proposal can name a document URL that the guardian then downloads. Off a local validator the URL must be https, the
 host must resolve only to public addresses (checked again on every redirect, at most 3), and the document is limited
-to 10 MB and 15 seconds. On a local validator http and private addresses are allowed for the test document server.
+to 10 MB and 15 seconds. On a local validator http and private addresses are allowed for the test document server
+(`DOCUMENTS_ALLOW_PRIVATE_HOSTS`, on by default on localnet only).
+
+The cluster is decided at start from the node's genesis hash, not from the RPC URL: an SSH tunnel to devnet on
+127.0.0.1 is devnet. Mainnet-beta is refused. Another hash counts as a local validator only when the RPC host name is
+exactly a loopback name. Off localnet the guardian refuses to start without `PUBLIC_RPC_URL`, because `GET /config`
+would otherwise publish its own RPC endpoint, which can carry a private API key.
 
 `GET /config` is cached for 10 seconds. An unexpected error answers HTTP 500 with `{ "error": "internal error" }`;
 the details go to the guardian's log. The API sends `access-control-allow-origin: *`. It has no TLS and one shared

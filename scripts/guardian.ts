@@ -23,6 +23,7 @@ function adminToken(): { token: string; source: string } {
 }
 
 const { token, source } = adminToken();
+if (!PUBLIC_RPC) throw new Error("set PUBLIC_RPC_URL: off localnet, GET /config must not publish the guardian's own RPC endpoint, which can carry a private API key");
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin), d = loadDeployment();
 chain.keepLog = false; // a long-running service keeps no in-memory transaction list
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA);

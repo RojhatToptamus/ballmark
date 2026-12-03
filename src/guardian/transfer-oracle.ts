@@ -10,7 +10,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import type { PublicKey } from "@solana/web3.js";
-import { CLUSTER } from "../config.ts";
+import { CLUSTER, DOCUMENTS_ALLOW_PRIVATE_HOSTS } from "../config.ts";
 import { downloadDocument } from "./download.ts";
 import type { ClaimStatus, ProposalInput, TransferClaimView } from "../sdk/api-types.ts";
 import { RequestError } from "./request-error.ts";
@@ -99,7 +99,7 @@ export class AdminApprovalOracle implements TransferOracle {
     if (i.documentBase64) body = Buffer.from(i.documentBase64, "base64");
     else if (i.documentUrl) {
       // private hosts only on a local validator, where the end-to-end test serves its document from 127.0.0.1
-      const d = await downloadDocument(i.documentUrl, { allowPrivate: CLUSTER === "localnet", maxBytes: MAX_DOCUMENT_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS });
+      const d = await downloadDocument(i.documentUrl, { allowPrivate: DOCUMENTS_ALLOW_PRIVATE_HOSTS, maxBytes: MAX_DOCUMENT_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS });
       body = d.body; contentType = mediaType(d.contentType ?? i.documentContentType);
     }
     else throw new RequestError("an official document is required (documentUrl or documentBase64)");
