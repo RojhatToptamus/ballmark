@@ -216,6 +216,8 @@
   border-left: var(--hairline) solid var(--line-overlay);
   background: var(--surface);
   box-shadow: var(--shadow-modal);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   animation: drawer-in var(--dur-4) var(--ease-drawer);
 }
 

@@ -25,6 +25,14 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Dialogs, sheets and the menu drawer lock scrolling (react-remove-scroll). The lock removes the page's scrollbar
+   and adds a margin of its width to the body; the page already reserves that space (scrollbar-gutter above), so the
+   margin would move everything by a scrollbar's width. The selector is more specific than the lock's own rule. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;

@@ -95,10 +95,13 @@
   color: var(--text-2);
 }
 
+/* The scrollbar's space is reserved on both edges, so long content does not move when it starts to scroll and the
+   body stays centered. */
 .body {
   padding: var(--space-5) var(--space-6) var(--space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
 }
 
 @keyframes fade-in {

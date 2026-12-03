@@ -8,8 +8,18 @@ import { onboard } from "./wallet";
 
 const LIMIT = 0.02;
 
-// Runs in the page; kept as text because the browser tests are type-checked without DOM types.
-const OBSERVE = `window.__shifts = [];
+// Runs in the page; kept as text because the browser tests are type-checked without DOM types. Headless Chrome draws
+// overlay scrollbars that take no space; styling the scrollbar makes it a classic 15 px one, as a mouse user sees it, so
+// a scrollbar that appears or disappears would show up as a shift.
+const CLASSIC_SCROLLBARS = `(() => {
+  const style = document.createElement("style");
+  style.textContent = "::-webkit-scrollbar{width:15px;height:15px}::-webkit-scrollbar-thumb{background:rgba(128,128,128,.5)}";
+  const add = () => document.head ? document.head.append(style) : requestAnimationFrame(add);
+  add();
+})();`;
+
+const OBSERVE = `${CLASSIC_SCROLLBARS}
+window.__shifts = [];
 new PerformanceObserver((list) => {
   for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ t: e.startTime, v: e.value });
 }).observe({ type: "layout-shift", buffered: true });`;
@@ -69,6 +79,27 @@ test("no layout shift and no sideways scroll with a funded wallet", async ({ bro
     await context.close();
   }
   await desktop.close();
+});
+
+test("opening and closing a dialog moves nothing on the page", async ({ page }) => {
+  await page.addInitScript({ content: CLASSIC_SCROLLBARS });
+  const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
+  for (const url of ["/", `/markets/${config.market.id}`, "/portfolio"]) {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const edges = () =>
+      page.evaluate(`(() => {
+        const r = (e) => e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().right)] : null;
+        return JSON.stringify([r(document.querySelector("header button:last-of-type")), r(document.querySelector("main h1"))]);
+      })()`);
+    const before = await edges();
+    await page.getByRole("contentinfo").getByRole("button", { name: "Risk disclosure" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await edges(), `${url} with a dialog open`).toBe(before);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await edges(), `${url} after the dialog closed`).toBe(before);
+  }
 });
 
 test("the skip link is the first stop and moves focus to the page", async ({ page }) => {
