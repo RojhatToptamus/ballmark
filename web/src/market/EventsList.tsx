@@ -55,7 +55,7 @@ function sentence(e: MarketEvent): ReactNode {
     }
     case "deficit":
       return {
-        started: "The market entered deficit mode. The guardian started the wind-down.",
+        started: "The market entered deficit mode. The guardian, the operator's service, started the wind-down.",
         wind_down: "Wind-down: the remaining positions are being closed at the mark.",
         reset_done: "The deficit reset is finished. The market is open again without positions.",
       }[e.stage];
@@ -87,7 +87,7 @@ export function EventsList() {
     <>
       {events.isError && <Delayed>Not updated: {describeFailure(events.error)}</Delayed>}
       <div className={t.scroll}>
-        <table role="table" className={`${t.table} ${t.stack}`}>
+        <table role="table" className={`${t.table} ${t.stack} ${t.events}`}>
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col">Time</th>
@@ -108,7 +108,7 @@ export function EventsList() {
                     </time>
                   </td>
                   <td role="cell" data-label="Event">{title(e)}</td>
-                  <td role="cell" data-label="Details" className={t.wrap}>
+                  <td role="cell" data-label="Details" className={`${t.wrap} ${t.prose}`}>
                     {sentence(e)}
                     {e.type === "fixing" && (
                       <>

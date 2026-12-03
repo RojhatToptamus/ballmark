@@ -256,7 +256,7 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
         open={confirming === "approve"}
         onOpenChange={close}
         title="Approve this transfer?"
-        description="Approval cannot be undone. The guardian then moves the mark to the fee in steps, and every open position is re-priced in place."
+        description="Approval cannot be undone. The guardian, the operator's service that runs the oracle, then moves the mark to the fee in steps, and every open position is re-priced in place."
       >
         {mark !== null && bps !== undefined && (
           <ApproveSummary fee={fee} mark={mark} maxMoveBps={bps} oi={state ? { long: BigInt(state.oiLong), short: BigInt(state.oiShort) } : null} />
@@ -420,7 +420,7 @@ function Opening({ token }: { token: string | null }) {
       >
         {priceE6 !== null && (
           <p className={a.warning}>
-            The mark becomes <Eur value={priceE6} />. If the books change first, the guardian opens at the clearing price at that moment.
+            The mark becomes <Eur value={priceE6} />. If the books change first, the guardian (the operator's service) opens at the clearing price at that moment.
           </p>
         )}
         {open.isError && (

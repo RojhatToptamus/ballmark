@@ -132,7 +132,9 @@ export function ActivityList() {
                     )}
                   </td>
                   <td role="cell" data-label="Event">{activityLabel[a.type]}</td>
-                  <td role="cell" data-label="Details">{activityDetail(a)}</td>
+                  <td role="cell" data-label="Details" className={t.prose}>
+                    {activityDetail(a)}
+                  </td>
                   <td role="cell" data-label="Transaction" className={t.num}>
                     {a.signature ? (
                       link ? (

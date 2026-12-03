@@ -96,7 +96,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       open={open}
       onOpenChange={onOpenChange}
       title="Propose a transfer"
-      description="A proposal has no effect on the market until an administrator reviews and approves it. The guardian stores the official document with its SHA-256 so that anyone can check it."
+      description="A proposal has no effect on the market until an administrator reviews and approves it. The guardian, the operator's service, stores the official document with its SHA-256 so that anyone can check it."
       initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>

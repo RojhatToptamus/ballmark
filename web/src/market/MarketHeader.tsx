@@ -156,7 +156,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
       </div>
       <div className={s.stat}>
         <dt>
-          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The guardian turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
+          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The guardian, the operator's service that runs the oracle, turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
             Cap
           </Term>
         </dt>

@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, ApiFailure } from "../lib/api";
 import { describeFailure } from "../lib/failure";
-import { duration, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
+import { duration, oncePer, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
@@ -190,8 +190,7 @@ function TestFaucet({ owner }: { owner: PublicKey }) {
         <p className={s.faucetText}>
           <span className={s.faucetTitle}>Test faucet</span>
           <span className={s.note}>
-            {local ? grantText(BigInt(info.usdc), BigInt(info.solLamports)) : grantText(BigInt(info.usdc), 0n)} per request, once every{" "}
-            {duration(info.cooldownSeconds)}.{" "}
+            {local ? grantText(BigInt(info.usdc), BigInt(info.solLamports)) : grantText(BigInt(info.usdc), 0n)} per request, {oncePer(info.cooldownSeconds)}.{" "}
             {!local && BigInt(info.solLamports) > 0n && `A wallet with almost no SOL also gets ${sol(BigInt(info.solLamports))} SOL for fees, once. `}
             Test funds have no value.
           </span>

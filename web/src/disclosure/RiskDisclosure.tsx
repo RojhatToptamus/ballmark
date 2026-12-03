@@ -100,8 +100,9 @@ function RiskText() {
       <section>
         <h3>Test network, test token</h3>
         <p>
-          Test USDC has no value and cannot be redeemed. The programs are unaudited prototypes. The patched core is
-          not formally verified: three proofs of the upstream core fail on the patched version.
+          Test USDC has no value and cannot be redeemed. The programs are unaudited prototypes. The trading engine is a
+          modified open-source engine. The modified version fails three of the original's formal proofs, so it is not
+          formally verified.
         </p>
       </section>
       <section>
