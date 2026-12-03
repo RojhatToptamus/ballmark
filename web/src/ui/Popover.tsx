@@ -10,7 +10,19 @@ export const PopoverClose = P.Close;
 export function PopoverContent({ children, align = "end", label }: { children: ReactNode; align?: "start" | "center" | "end"; label: string }) {
   return (
     <P.Portal>
-      <P.Content align={align} sideOffset={6} collisionPadding={12} className={s.content} aria-label={label}>
+      {/* Focus goes to the panel, not its first control, so a definition's tooltip does not open by itself. */}
+      <P.Content
+        align={align}
+        sideOffset={6}
+        collisionPadding={12}
+        className={s.content}
+        aria-label={label}
+        tabIndex={-1}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+      >
         {children}
       </P.Content>
     </P.Portal>

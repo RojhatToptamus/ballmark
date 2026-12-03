@@ -140,8 +140,8 @@ export function ActivityList() {
   const incomplete = !activity.hasNextPage && !items.some((a) => a.type === "account_created");
   const notes = (
     <p className={t.caption}>
-      {incomplete && items.length > 0 && "Older activity is not available: the indexer started later, and the network keeps only recent transactions. "}
-      Auto-deleveraging is listed only when the operator's keeper sent the liquidation that caused it. Your position on chain is always current.
+      {incomplete && items.length > 0 && "Older activity is not available: indexing started later. "}
+      Auto-deleveraging appears only when the operator's keeper caused it; your position on chain is always current.
     </p>
   );
   if (items.length === 0)
@@ -164,7 +164,7 @@ export function ActivityList() {
     <>
       {activity.isError && <Delayed>Not updated: {describeFailure(activity.error)}</Delayed>}
       <div className={t.scroll}>
-        <table className={`${t.table} ${t.stack} ${s.table}`}>
+        <table className={`${t.table} ${t.stack} ${t.list} ${s.table}`}>
           <thead>
             <tr>
               <th scope="col" className={s.colTime}>Time</th>
@@ -186,16 +186,16 @@ export function ActivityList() {
                 const amt = amount(a);
                 return (
                   <tr key={a.id}>
-                    <td data-label="Time" className={s.time}>
+                    <td data-label="Time" data-slot="meta" className={s.time}>
                       {a.blockTime ? <time dateTime={new Date(a.blockTime * 1000).toISOString()} title={fullTime(a.blockTime * 1000)}>{clock.format(a.blockTime * 1000)}</time> : <>Slot <Num>{String(a.slot)}</Num></>}
                     </td>
-                    <td data-label="Event" className={t.strong}>
+                    <td data-label="Event" data-slot="title" className={t.strong}>
                       {activityLabel[a.type]}
                     </td>
-                    <td data-label="Details" className={t.muted}>
+                    <td data-label="Details" data-slot="detail" className={t.muted}>
                       {details(a)}
                     </td>
-                    <td data-label="Amount (USDC)" className={t.num}>
+                    <td data-label="Amount (USDC)" data-slot="value" className={t.num}>
                       {amt ? (
                         <>
                           <Num className={amt.tone === "negative" ? t.short : undefined}>{amt.value}</Num>
@@ -205,7 +205,7 @@ export function ActivityList() {
                         <span className={t.muted}>{DASH}</span>
                       )}
                     </td>
-                    <td data-label="Transaction" className={t.num}>
+                    <td data-label="Transaction" data-slot="end" className={t.num}>
                       {a.signature ? (
                         link ? (
                           <a href={link} target="_blank" rel="noopener noreferrer" className={s.tx} aria-label={`Transaction ${a.signature} on Solana Explorer`}>

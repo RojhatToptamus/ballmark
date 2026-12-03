@@ -24,7 +24,7 @@ export function TransfersPage() {
     <div className={s.page}>
       <PageHeader
         title="Transfers"
-        meta="An approved transfer moves the mark to the officially disclosed fee, and every open position gains or loses the difference. A proposal changes nothing until an administrator approves it."
+        meta="An approved transfer moves the mark to the disclosed fee. A proposal changes nothing until it is approved."
         actions={
           <Button variant="primary" onClick={() => setProposing(true)}>
             Propose a transfer
@@ -37,7 +37,7 @@ export function TransfersPage() {
           <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision on them.</Empty>
         ) : (
           <div className={t.scroll}>
-            <table role="table" className={`${t.table} ${t.stack}`}>
+            <table role="table" className={`${t.table} ${t.stack} ${t.list}`}>
               <thead role="rowgroup">
                 <tr role="row">
                   <th role="columnheader" scope="col">Player</th>
@@ -53,24 +53,24 @@ export function TransfersPage() {
                   const fee = BigInt(c.feeEur);
                   return (
                     <tr role="row" key={c.id} className={s.linkRow}>
-                      <td role="cell" data-label="Player">
+                      <td role="cell" data-label="Player" data-slot="title">
                         {/* The link covers the whole row. */}
                         <Link to={`/transfers/${encodeURIComponent(c.id)}`} className={s.rowLink}>
                           {c.player}
                         </Link>
                       </td>
-                      <td role="cell" data-label="Fee" className={t.num} title={`€${fixed(fee * 1_000_000n, 0)}`}>
+                      <td role="cell" data-label="Fee" data-slot="value" className={t.num} title={`€${fixed(fee * 1_000_000n, 0)}`}>
                         <Num>{eurMillions(fee)}</Num>
                       </td>
-                      <td role="cell" data-label="Source" className={t.muted}>
+                      <td role="cell" data-label="Source" data-slot="detail" className={t.muted}>
                         {c.source}
                       </td>
-                      <td role="cell" data-label="Proposed">
+                      <td role="cell" data-label="Proposed" data-slot="meta">
                         <time dateTime={c.proposedAt} title={fullTime(at)}>
                           {absolute(at, now)}
                         </time>
                       </td>
-                      <td role="cell" data-label="Status">
+                      <td role="cell" data-label="Status" data-slot="end">
                         <ClaimStatusText status={c.status} />
                       </td>
                     </tr>

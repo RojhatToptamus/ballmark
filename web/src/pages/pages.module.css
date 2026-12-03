@@ -31,10 +31,11 @@
   padding: var(--space-8) 0 0;
 }
 
+/* One section title size on every page (portfolio, transfer, operator): the panel title one step up. */
 .sectionTitle {
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
-  letter-spacing: var(--tracking-xl);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  font-weight: var(--weight-semibold);
 }
 
 .facts {
@@ -83,8 +84,7 @@
   display: grid;
   grid-template-columns: var(--col-timeline) minmax(0, 1fr);
   gap: var(--space-4);
-  padding: var(--space-2) 0;
-  border-bottom: var(--hairline) solid var(--line);
+  padding: var(--space-1-5) 0;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }

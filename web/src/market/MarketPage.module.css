@@ -1,4 +1,4 @@
-/* Market page grid (DESIGN.md 5.3). Regions are separated by hairlines; only the ticket has a surface. */
+/* Market page grid (DESIGN.md 5.3). Regions are grouped by space, not lines; only the ticket has a surface. */
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--w-book) var(--w-ticket);
@@ -7,6 +7,7 @@
     "chart book side"
     "tabs tabs side";
   grid-template-rows: auto auto 1fr;
+  column-gap: var(--space-8);
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 0 var(--gutter) var(--space-12);
@@ -14,37 +15,33 @@
 
 .head {
   grid-area: head;
-  border-bottom: var(--hairline) solid var(--line);
 }
 
 .chart {
   grid-area: chart;
   min-width: 0;
-  padding: var(--space-4) var(--space-5) var(--space-4) 0;
-  border-right: var(--hairline) solid var(--line);
-  border-bottom: var(--hairline) solid var(--line);
+  padding: var(--space-2) 0 var(--space-4);
 }
 
 .book {
   grid-area: book;
   min-width: 0;
-  padding: var(--space-4) var(--space-5) var(--space-4) var(--space-5);
-  border-bottom: var(--hairline) solid var(--line);
+  padding: var(--space-2) 0 var(--space-4);
 }
 
 .side {
   grid-area: side;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-width: 0;
-  padding: var(--space-4) 0 0 var(--space-5);
+  padding: var(--space-2) 0 0;
 }
 
 .tabs {
   grid-area: tabs;
   min-width: 0;
-  padding: var(--space-2) var(--space-5) 0 0;
+  padding: var(--space-6) 0 0;
 }
 
 .switch,
@@ -69,20 +66,8 @@
       "tabs tabs";
     grid-template-rows: auto auto auto auto;
   }
-  .chart {
-    padding-right: 0;
-    border-right: 0;
-  }
-  .book {
-    padding-left: 0;
-    border-right: var(--hairline) solid var(--line);
-  }
   .side {
-    border-bottom: var(--hairline) solid var(--line);
-    padding-bottom: var(--space-6);
-  }
-  .tabs {
-    padding-right: 0;
+    padding-bottom: var(--space-4);
   }
 }
 
@@ -126,9 +111,9 @@
   .summary {
     grid-area: summary;
     display: block;
-    padding: var(--space-3) 0;
-    border-top: var(--hairline) solid var(--line);
-    border-bottom: var(--hairline) solid var(--line);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--fill-subtle);
   }
   .side {
     padding: var(--space-6) 0 0;

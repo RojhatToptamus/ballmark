@@ -47,7 +47,7 @@ test("the market page shows the deployment's player and state from the guardian"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
   // Before the opening the headline is the auction's indicative price; afterwards the mark.
   if (state.phase === "PRE_OPENING") await expect(page.getByText("Indicative opening price", { exact: true })).toBeVisible();
-  else await expect(page.getByRole("button", { name: "Mark", exact: true })).toBeVisible();
+  else await expect(page.getByRole("button", { name: "About the mark" })).toBeVisible();
   if (config.market.player.fictional) await expect(page.getByText(/Fictional player$/)).toBeVisible();
   // The network control names the test network on every page and reports the connection.
   await expect(page.getByRole("button", { name: /, test network\. Live\. Connection details$/ })).toBeVisible();

@@ -3,7 +3,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
 import { describeFailure } from "../lib/failure";
-import { shortAddress, sol, usdc } from "../lib/format";
+import { sol, usdc } from "../lib/format";
 import { netDeposits } from "../lib/pnl";
 import { ActivityList } from "../market/ActivityList";
 import { NotDerived, Pnl } from "../market/derived";
@@ -26,7 +26,7 @@ export function PortfolioPage() {
   const { openConnect } = useWalletUi();
   return (
     <div className={s.page}>
-      <PageHeader title="Portfolio" meta={publicKey ? <>Wallet {shortAddress(publicKey.toBase58())}</> : "Your balances, positions and history."} />
+      <PageHeader title="Portfolio" />
       {publicKey ? (
         <>
           <Overview />
@@ -101,9 +101,7 @@ function Overview() {
       {snap && snapshot.isError && <Delayed>Balances not updated: {describeFailure(snapshot.error)}</Delayed>}
       <dl className={s.stats}>
         <div className={s.main}>
-          <dt>
-            <Term definition="Your collateral with profit and loss settled so far. Positions are valued at the mark.">Equity</Term>
-          </dt>
+          <dt>Equity</dt>
           <dd>{value(pf ? <><AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> <span className={s.unit}>USDC</span></> : none ? <span className={s.muted}>No trading account</span> : "—", "12ch")}</dd>
         </div>
         <div>
@@ -114,7 +112,7 @@ function Overview() {
         </div>
         <div>
           <dt>
-            <Term definition="Derived: equity minus deposits plus withdrawals, from this wallet's indexed history. Shown only when that history reaches back to the account creation.">P&L since deposit (derived)</Term>
+            <Term definition="Derived: equity minus deposits plus withdrawals, from this wallet's indexed history. Shown only when that history reaches back to the account creation.">P&L since deposit</Term>
           </dt>
           <dd>{value(!pf ? "—" : net.ok ? <><Pnl value={pf.equity - net.value} /> <span className={s.unit}>USDC</span></> : <NotDerived reason={net.reason} />)}</dd>
         </div>
@@ -139,7 +137,7 @@ function Overview() {
           </Button>
         )}
       </div>
-      {none && <p className={s.note}>Create a trading account from the ticket on a market page. It holds your collateral, positions and orders.</p>}
+      {none && <p className={s.note}>Create a trading account from the ticket on a market page.</p>}
     </section>
   );
 }

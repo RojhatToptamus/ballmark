@@ -34,7 +34,7 @@ test("a proposal changes nothing until reviewed, and a review turns new position
     await expect(page).toHaveURL(/\/transfers\/[^/]+$/);
     claimId = decodeURIComponent(page.url().split("/").pop()!);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${config.market.player.name}, €7.50m`);
-    await expect(page.getByText("This proposal has no effect on the market until an administrator reviews and approves it.")).toBeVisible();
+    await expect(page.getByText("No effect on the market until an administrator approves it.")).toBeVisible();
     expect(((await (await request.get("/api/state")).json()) as MarketState).phase).toBe("OPEN");
 
     await page.goto("/admin");

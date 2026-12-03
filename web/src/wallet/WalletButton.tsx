@@ -8,7 +8,7 @@ import { explorerUrl } from "../lib/network";
 import { useFaucet } from "../market/faucet";
 import { useFunds } from "../market/Funds";
 import { useNetwork } from "../network/NetworkProvider";
-import { useTradingAccounts, useUserSnapshot } from "../network/queries";
+import { useUserSnapshot } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
@@ -22,7 +22,6 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
   const { publicKey, wallet, connecting, disconnect } = useWallet();
   const { openConnect, testWallet } = useWalletUi();
   const { network, config } = useNetwork();
-  const accounts = useTradingAccounts(publicKey).data;
   const snap = useUserSnapshot(publicKey).data;
   const openFunds = useFunds();
   const faucet = useFaucet(publicKey);
@@ -71,14 +70,6 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
           {isTest && testWallet && !testWallet.persistent && <p className={s.warn}>This browser does not keep the key. It is lost when you close this tab, with its test funds.</p>}
           {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored key could not be read. It was kept aside, not overwritten, and a new key was created.</p>}
           <dl className={s.balances}>
-            <div>
-              <dt>Equity</dt>
-              <dd>{pf ? <><Num>{usdc(pf.equity)}</Num> USDC</> : accounts && !accounts.portfolio ? "No trading account" : "—"}</dd>
-            </div>
-            <div>
-              <dt>Withdrawable</dt>
-              <dd>{pf ? <><Num>{usdc(pf.withdrawable, "floor")}</Num> USDC</> : "—"}</dd>
-            </div>
             <div>
               <dt>Wallet</dt>
               <dd>{snap ? <><Num>{usdc(snap.usdc, "floor")}</Num> test USDC</> : "—"}</dd>

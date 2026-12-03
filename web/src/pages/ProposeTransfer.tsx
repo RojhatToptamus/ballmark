@@ -96,7 +96,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       open={open}
       onOpenChange={onOpenChange}
       title="Propose a transfer"
-      description="A proposal has no effect on the market until an administrator reviews and approves it. The guardian, the operator's service, stores the official document with its SHA-256 so that anyone can check it."
+      description="Nothing changes until an administrator approves it. The official document is stored with its SHA-256, so anyone can check it."
       initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>
@@ -134,7 +134,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
                   .
                 </>
               ) : (
-                "The guaranteed fee from the filing, without VAT and without contingent bonuses."
+                "The guaranteed fee only: no VAT, no contingent bonuses."
               ))}
           </p>
         </div>
@@ -207,7 +207,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
           <p className={show(problems.document) || fileError ? s.problem : s.note}>
             {show(problems.document) ??
               fileError ??
-              (docSource === "link" ? "The guardian downloads the document now and keeps that copy." : "PDF, image or text, up to 10 MB.")}
+              (docSource === "link" ? "The guardian keeps a copy." : "PDF, image or text, up to 10 MB.")}
           </p>
         </fieldset>
 

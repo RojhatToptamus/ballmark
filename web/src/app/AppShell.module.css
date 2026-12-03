@@ -107,6 +107,12 @@
   margin-left: auto;
 }
 
+@media (width < 48rem) {
+  .tools {
+    gap: var(--space-1-5);
+  }
+}
+
 /* Equity readout: a slot of fixed minimum width, so its appearance moves nothing else. */
 .equitySlot {
   min-width: var(--w-equity);
@@ -279,7 +285,6 @@
   justify-content: space-between;
   min-height: var(--touch-min);
   padding: var(--space-2) 0;
-  border-bottom: var(--hairline) solid var(--line);
   color: var(--text-2);
 }
 

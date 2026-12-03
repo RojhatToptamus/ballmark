@@ -84,14 +84,6 @@
   line-height: var(--leading-sm);
 }
 
-.priceLabel {
-  color: var(--text-2);
-}
-
-.exact {
-  color: var(--text-2);
-}
-
 .change {
   min-width: 8ch;
   color: var(--text-2);
@@ -101,7 +93,43 @@
 .change[data-direction="up"] { color: var(--positive); }
 .change[data-direction="down"] { color: var(--negative); }
 
-/* ---- stats */
+/* ---- stats: two that matter now, the rest behind Details */
+.statsRow {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+}
+
+.more {
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.details > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.details dt {
+  color: var(--text-2);
+}
+
+.details dd {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .stats {
   display: flex;
   flex-wrap: wrap;

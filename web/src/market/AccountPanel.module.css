@@ -43,13 +43,8 @@
   gap: var(--space-3);
   min-height: var(--control-sm);
   padding: var(--space-1) 0;
-  border-bottom: var(--hairline) solid var(--line);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-}
-
-.row:last-child {
-  border-bottom: 0;
 }
 
 .row dt {
@@ -76,8 +71,6 @@
   justify-content: space-between;
   gap: var(--space-3);
   margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: var(--hairline) solid var(--line);
 }
 
 .faucetText {
@@ -97,4 +90,66 @@
   color: var(--text-2);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
+}
+
+/* Margin and address: a disclosure row in the dropdown trigger's language (ghost, chevron that turns). */
+.more {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1-5);
+  height: var(--control-sm);
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-medium);
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .summary:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+.summary:active {
+  background: var(--surface-active);
+}
+
+.chevron {
+  color: var(--icon);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.more[open] .chevron {
+  transform: rotate(180deg);
+}
+
+/* The account block keeps one height while loading, without an account and loaded: three rows, the panel gap and
+   the disclosure row. */
+.reserve,
+.none {
+  min-height: calc(4 * var(--control-sm) + var(--space-2));
+}
+
+.none {
+  padding: var(--space-1) 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }

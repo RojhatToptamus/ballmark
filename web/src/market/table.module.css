@@ -28,7 +28,6 @@
 .table td {
   height: var(--row);
   padding: var(--space-2) var(--space-3);
-  border-bottom: var(--hairline) solid var(--line);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   vertical-align: middle;
@@ -150,9 +149,12 @@
     display: block;
     width: 100%;
   }
+  /* Records are separated only from each other: no line after the last one. */
   .stack tr {
     padding: var(--space-2) 0;
-    border-bottom: var(--hairline) solid var(--line);
+  }
+  .stack tr + tr {
+    border-top: var(--hairline) solid var(--line);
   }
   .stack td,
   .stack td:first-child,
@@ -185,4 +187,43 @@
     display: inline;
     margin-left: var(--space-1);
   }
+
+  /* A list table (activity, transfers) reads as two short lines per record instead of a label per value:
+     title and amount, then the details, then the time and the link or state. */
+  .list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title value"
+      "detail detail"
+      "meta end";
+    column-gap: var(--space-3);
+    row-gap: var(--space-0-5);
+    padding: var(--space-3) 0;
+    border-bottom: 0;
+  }
+  .list tr,
+  .list tr + tr,
+  .list tr:has(th) {
+    border-top: 0;
+  }
+  .list tr:has(th) {
+    display: block;
+    padding: 0;
+  }
+  .list td,
+  .list td:first-child,
+  .list td:last-child {
+    min-height: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .list td::before {
+    content: none;
+  }
+  .list td[data-slot="title"] { grid-area: title; }
+  .list td[data-slot="value"] { grid-area: value; text-align: right; }
+  .list td[data-slot="detail"] { grid-area: detail; font-size: var(--text-xs); line-height: var(--leading-xs); }
+  .list td[data-slot="meta"] { grid-area: meta; color: var(--text-3); font-size: var(--text-xs); line-height: var(--leading-xs); }
+  .list td[data-slot="end"] { grid-area: end; text-align: right; font-size: var(--text-xs); line-height: var(--leading-xs); }
 }

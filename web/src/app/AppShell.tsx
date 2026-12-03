@@ -42,7 +42,7 @@ export function AppShell() {
       <header className={s.header}>
         <div className={s.headerInner}>
           <Link to="/" className={s.brand} aria-label="Ballmark, markets">
-            <Lockup />
+            <Lockup collapse />
           </Link>
           {!phone && (
             <nav className={s.nav} aria-label="Main">

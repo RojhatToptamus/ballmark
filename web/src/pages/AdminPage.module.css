@@ -61,6 +61,12 @@
   background: var(--fill-hover);
 }
 
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .hint,
 .problem {
   font-size: var(--text-xs);

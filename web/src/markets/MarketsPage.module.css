@@ -89,7 +89,6 @@
 .table td {
   height: var(--row-market);
   padding: var(--space-2) var(--space-3);
-  border-bottom: var(--hairline) solid var(--line);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   vertical-align: middle;
@@ -299,6 +298,12 @@
   gap: var(--space-3);
 }
 
+.cardTools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .cardSpark {
   padding: var(--space-1) 0;
 }
@@ -321,10 +326,9 @@
 
 .cardStats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: var(--hairline) solid var(--line);
+  padding-top: var(--space-1);
 }
 
 .cardStats dt {

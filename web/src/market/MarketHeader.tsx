@@ -1,21 +1,24 @@
-// The market header (DESIGN.md 10.5): the market's identity and state, the mark as a transfer fee, and the numbers
-// that explain it. Every value comes from GET /state, indexed history and the market's on-chain parameters.
+// The market header (DESIGN.md 10.5): the market's identity and state, the two numbers a trader needs now (trade band,
+// open interest) and the rest under Details. The live price is the chart's readout; before the opening the header
+// shows the auction's indicative price. Every value comes from GET /state and the market's on-chain parameters.
 import { ORDER_FLAG } from "@ballmark/sdk";
 import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { useNow } from "../hooks/useNow";
 import { Avatar } from "../identity/Avatar";
 import { describeFailure } from "../lib/failure";
-import { ago, changePercentE6, DASH, eurMillions, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
+import { ago, DASH, eurMillions, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useAuction, useBlockTime, useBook, useLiveMarketState, useMarkHistory } from "../network/queries";
+import { useAuction, useBlockTime, useBook, useLiveMarketState } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
 import { Delayed, Skeleton } from "../ui/states";
 import { Tag } from "../ui/Tag";
+import { Button } from "../ui/Button";
+import { ChevronDown } from "../ui/icons";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import { Term } from "../ui/Tip";
 import { FixingBanner } from "./FixingBanner";
 import s from "./MarketHeader.module.css";
-import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 export function MarketHeader() {
   const { config } = useNetwork();
@@ -38,7 +41,11 @@ export function MarketHeader() {
             <p className={s.facts}>{facts ?? <Skeleton width="28ch" />}</p>
           </div>
         </div>
-        <div className={s.price}>{st && c ? st.phase === "PRE_OPENING" ? <OpeningHeadline /> : <Headline mark={BigInt(st.markPrice)} /> : <HeadlineSkeleton failed={state.isError} />}</div>
+        {st?.phase === "PRE_OPENING" && (
+          <div className={s.price}>
+            <OpeningHeadline />
+          </div>
+        )}
       </div>
 
       {st && c ? <Stats state={st} config={c} /> : state.isError ? null : <StatsSkeleton />}
@@ -65,62 +72,6 @@ export function MarketHeader() {
   );
 }
 
-/**
- * The change of the mark against a reference every viewer shares, read from indexed history: the point 24 hours
- * ago when the history covers a day, otherwise the first indexed point, named by its local time. Null without at
- * least one earlier point.
- */
-function useMarkChange(mark: bigint): { ratio: bigint; label: string; reference: bigint } | null {
-  const points = useMarkHistory().data?.points;
-  const now = useNow(60_000);
-  if (!points?.length) return null;
-  const dayAgo = Math.floor(now / 1000) - 86_400;
-  const first = points.find((p) => p.blockTime !== null);
-  if (!first || first.blockTime === null) return null;
-  let ref = first, label: string;
-  if (first.blockTime <= dayAgo) {
-    ref = points.filter((p) => p.blockTime !== null && p.blockTime <= dayAgo).at(-1)!;
-    label = "24h";
-  } else {
-    const sameDay = new Date(first.blockTime * 1000).toDateString() === new Date(now).toDateString();
-    label = `since ${new Intl.DateTimeFormat("en-GB", sameDay ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(first.blockTime * 1000)}`;
-  }
-  const reference = BigInt(ref.price);
-  return reference > 0n ? { ratio: ((mark - reference) * 1_000_000n) / reference, label, reference } : null;
-}
-
-const MARK_DEFINITION = (mark: bigint) =>
-  `The price every position is valued at, as a transfer fee: ${price(mark)} = ${eurMillions(mark)}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation.`;
-
-function Headline({ mark }: { mark: bigint }) {
-  const change = useMarkChange(mark);
-  const direction = change ? (change.ratio > 0n ? "up" : change.ratio < 0n ? "down" : null) : null;
-  return (
-    <>
-      <p className={s.priceValue} title={`${price(mark)} (€m)`}>
-        <AnimatedNumber text={eurMillions(mark)} value={mark} indicator />
-      </p>
-      <p className={s.priceLine}>
-        <span className={s.priceLabel}>
-          <Term definition={MARK_DEFINITION(mark)}>Mark</Term>
-        </span>
-        <span className={s.exact} data-testid="mark-exact">
-          <Num>{price(mark)}</Num>
-        </span>
-        <span className={s.change} data-direction={direction ?? undefined} title={change ? `Against ${price(change.reference)} (€m), from indexed oracle updates.` : undefined}>
-          {change ? (
-            <>
-              <AnimatedNumber text={changePercentE6(change.ratio)} value={change.ratio} /> {change.label}
-            </>
-          ) : (
-            " "
-          )}
-        </span>
-      </p>
-    </>
-  );
-}
-
 /** Before the opening the headline is the auction's indicative price; the market has no traded price yet. */
 function OpeningHeadline() {
   const auction = useAuction();
@@ -141,17 +92,6 @@ function OpeningHeadline() {
   );
 }
 
-function HeadlineSkeleton({ failed }: { failed: boolean }) {
-  return (
-    <>
-      <p className={s.priceValue}>{failed ? DASH : <Skeleton width="5ch" />}</p>
-      <p className={s.priceLine}>
-        <Skeleton width="12ch" />
-      </p>
-    </>
-  );
-}
-
 function Stats({ state: st, config: c }: { state: MarketState; config: PublicConfig }) {
   const p = c.market.params;
   const oi = BigInt(st.oiLong);
@@ -160,6 +100,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
   // Before the opening the mark is the deployment's placeholder, not a traded price: mark, band and premium are hidden.
   const traded = st.phase !== "PRE_OPENING";
   return (
+    <div className={s.statsRow}>
     <dl className={s.stats}>
       {traded && (
         <>
@@ -181,46 +122,68 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
           <Num>{units(oi)}</Num> units
         </dd>
       </div>
-      <div className={s.stat}>
-        <dt>
-          <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The operator's service turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
-            Cap
-          </Term>
-        </dt>
-        <dd>
-          {reduceOnly ? (
-            "New positions off"
-          ) : (
-            <>
-              <Num>{units(BigInt(st.maxOi), "floor")}</Num> units
-            </>
-          )}
-        </dd>
-      </div>
-      {traded && (
+      {reduceOnly && (
         <div className={s.stat}>
-          <dt>
-            <Term definition="How far recent opening trades executed from the mark, on average. The oracle moves the mark toward it gradually.">Premium</Term>
-          </dt>
-          <dd>
-            <Num>{withSign(premium, percentE6(premium))}</Num>
-          </dd>
+          <dt>New positions</dt>
+          <dd>Off</dd>
         </div>
       )}
-      <div className={s.stat}>
-        <dt>Last update</dt>
-        <dd title={`Oracle update at slot ${integer(st.lastOracleSlot)}. New positions and liquidations pause after ${integer(p.maxStalenessSlots)} slots without an update.`}>
-          <OracleAge slot={st.lastOracleSlot} ageSlots={st.oracleAgeSlots} />
-        </dd>
-      </div>
     </dl>
+      <div className={s.more}>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button size="sm" variant="ghost">
+              Details <ChevronDown />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent label="Market details" align="start">
+            <dl className={s.details}>
+              <div>
+                <dt>
+                  <Term definition={`Largest open interest the market accepts: ${usdc(BigInt(c.oiCapUsdc))} USDC divided by the mark. The operator's service turns new positions off (a cap of one millionth of a unit) before the opening and during a transfer fixing.`}>
+                    Cap
+                  </Term>
+                </dt>
+                <dd>
+                  {reduceOnly ? (
+                    "New positions off"
+                  ) : (
+                    <>
+                      <Num>{units(BigInt(st.maxOi), "floor")}</Num> units
+                    </>
+                  )}
+                </dd>
+              </div>
+              {traded && (
+                <div>
+                  <dt>
+                    <Term definition="How far recent opening trades executed from the mark, on average. The oracle moves the mark toward it gradually.">Premium</Term>
+                  </dt>
+                  <dd>
+                    <Num>{withSign(premium, percentE6(premium))}</Num>
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>
+                  <Term definition={`Oracle update at slot ${integer(st.lastOracleSlot)}. New positions and liquidations pause after ${integer(p.maxStalenessSlots)} slots without an update.`}>Last update</Term>
+                </dt>
+                <dd>
+                  <OracleAge slot={st.lastOracleSlot} ageSlots={st.oracleAgeSlots} />
+                </dd>
+              </div>
+            </dl>
+          </PopoverContent>
+        </Popover>
+      </div>
+    </div>
   );
 }
 
 function StatsSkeleton() {
   return (
     <dl className={s.stats} aria-hidden="true">
-      {["Trade band", "Open interest", "Cap", "Premium", "Last update"].map((l) => (
+      {["Trade band", "Open interest"].map((l) => (
         <div key={l} className={s.stat}>
           <dt>{l}</dt>
           <dd>

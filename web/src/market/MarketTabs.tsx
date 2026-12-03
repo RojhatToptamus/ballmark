@@ -113,16 +113,16 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
             <th role="columnheader" scope="col">Position</th>
             <th role="columnheader" scope="col" className={t.num}>
               <Term definition="Derived: the size-weighted average price of this wallet's indexed fills since the position opened. Shown only when the indexed history reaches back to the account creation and adds up to the position on chain.">
-                Entry (€m, derived)
+                Entry (€m)
               </Term>
             </th>
             <th role="columnheader" scope="col" className={t.num}>Value (USDC)</th>
             <th role="columnheader" scope="col" className={t.num}>
-              <Term definition="Derived: (mark − entry) × size, the other way round for a short. Fees and the spread are not included. Pending profit is shown under it when there is any.">P&L (USDC, derived)</Term>
+              <Term definition="Derived: (mark − entry) × size, the other way round for a short. Fees and the spread are not included. Pending profit is shown under it when there is any.">P&L (USDC)</Term>
             </th>
             <th role="columnheader" scope="col">
               <Term definition={`Derived from the on-chain margin rule: the maintenance margin is ${mm} of the position's value. Past the first level another trader can take the position over; past the second, the keeper liquidates it. Rounding, the minimum margin and later fees are ignored.`}>
-                Risk levels (derived)
+                Risk levels
               </Term>
             </th>
             <th role="columnheader" scope="col" className={t.actionCol}>
@@ -141,13 +141,13 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
               <span className={`${t.strong} ${pos.side === "long" ? t.long : t.short}`}>{pos.side === "long" ? "Long" : "Short"}</span>{" "}
               <Num>{units(pos.qty, "floor")}</Num> units
             </td>
-            <td role="cell" data-label="Entry (€m, derived)" className={t.num}>
+            <td role="cell" data-label="Entry (€m)" className={t.num}>
               {entry.ok ? <Num>{price(entry.value, 4)}</Num> : <NotDerived reason={entry.reason} />}
             </td>
             <td role="cell" data-label="Value (USDC)" className={t.num}>
               <Num>{usdc(value)}</Num>
             </td>
-            <td role="cell" data-label="P&L (USDC, derived)" className={t.num}>
+            <td role="cell" data-label="P&L (USDC)" className={t.num}>
               {entry.ok ? <Pnl value={positionPnl(pos.side, pos.qty, entry.value, market.markPrice)} /> : <NotDerived reason={entry.reason} />}
               {pos.pendingProfit !== 0n && (
                 <span className={t.sub}>
@@ -155,7 +155,7 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
                 </span>
               )}
             </td>
-            <td role="cell" data-label="Risk levels (derived)">
+            <td role="cell" data-label="Risk levels">
               {!current ? (
                 <NotDerived reason="The position was last settled before the latest oracle update, so the levels would be out of date. They return after the next refresh." />
               ) : marks.adl === null ? (

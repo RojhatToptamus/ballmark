@@ -34,3 +34,9 @@
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-3xl);
 }
+
+@media (width < 48rem) {
+  .collapse .word {
+    display: none;
+  }
+}

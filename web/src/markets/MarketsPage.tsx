@@ -10,7 +10,7 @@ import { describeFailure } from "../lib/failure";
 import { changePercentE6, DASH, eurMillions, price, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
-import { useLiveMarketState, useMarkHistory } from "../network/queries";
+import { useLiveMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dropdown } from "../ui/Dropdown";
 import { SortIcon } from "../ui/icons";
@@ -141,18 +141,10 @@ export function MarketsPage() {
   );
 }
 
-/** Sparkline series per market. Indexed mark history is served for this deployment's market only. */
+/** Sparkline series per market, from each summary's own `mark24h`: no request per row. */
 function useSparks(markets: MarketSummary[] | undefined, now: number): (m: MarketSummary) => SparkSeries | null {
-  const { config } = useNetwork();
-  const history = useMarkHistory();
-  const own = config.data?.market.address;
-  const ownSeries = useMemo((): SparkSeries | null => {
-    const m = markets?.find((x) => x.address === own);
-    if (!m) return null;
-    if (history.data) return sparkSeries(history.data.points, m.opening, now);
-    return history.isError ? { ok: false, reason: "The price history could not be read." } : null;
-  }, [markets, own, history.data, history.isError, now]);
-  return (m) => (m.address === own ? ownSeries : { ok: false, reason: "This deployment serves no price history for this market." });
+  const series = useMemo(() => new Map((markets ?? []).map((m) => [m.address, sparkSeries(m, now)])), [markets, now]);
+  return (m) => series.get(m.address) ?? null;
 }
 
 function SortHeader({ label, k, sort, onSort, numeric = false }: { label: string; k: SortKey; sort: { key: SortKey; dir: SortDir }; onSort: (k: SortKey) => void; numeric?: boolean }) {
@@ -199,6 +191,12 @@ function usePhase(m: MarketSummary): { label: string; tone: TagTone } {
 function State({ m }: { m: MarketSummary }) {
   const st = usePhase(m);
   return st.label === "Open" ? <span className={s.open}>Open</span> : <Tag tone={st.tone}>{st.label}</Tag>;
+}
+
+/** In a card the normal state goes unsaid; any other state is a tag beside the star. */
+function CardState({ m }: { m: MarketSummary }) {
+  const st = usePhase(m);
+  return st.label === "Open" ? null : <Tag tone={st.tone}>{st.label}</Tag>;
 }
 
 function Identity({ m, size }: { m: MarketSummary; size: "md" | "lg" }) {
@@ -289,7 +287,10 @@ function Card({ m, now, spark, watched, onWatch }: ItemProps) {
     <li className={s.card}>
       <div className={s.cardHead}>
         <Identity m={m} size="lg" />
-        <WatchStar on={watched} name={m.player.name} onToggle={onWatch} />
+        <span className={s.cardTools}>
+          <CardState m={m} />
+          <WatchStar on={watched} name={m.player.name} onToggle={onWatch} />
+        </span>
       </div>
       <div className={s.cardSpark}>
         <Sparkline size="lg" series={pre ? NOT_OPEN : spark} />
@@ -309,12 +310,6 @@ function Card({ m, now, spark, watched, onWatch }: ItemProps) {
           <dt>24h volume</dt>
           <dd>
             <Derived v={volume24h(m, now)} render={(x) => <><Num>{usdc(x)}</Num> USDC</>} />
-          </dd>
-        </div>
-        <div>
-          <dt>State</dt>
-          <dd>
-            <State m={m} />
           </dd>
         </div>
       </dl>
@@ -366,7 +361,7 @@ function SkeletonCard() {
         <Skeleton width="6ch" className={s.cardMark} />
       </div>
       <dl className={s.cardStats}>
-        {["Open interest", "24h volume", "State"].map((l) => (
+        {["Open interest", "24h volume"].map((l) => (
           <div key={l}>
             <dt>{l}</dt>
             <dd>

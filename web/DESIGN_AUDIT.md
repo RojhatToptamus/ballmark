@@ -104,3 +104,78 @@ body margin, added on top of the reserved scrollbar gutter, is removed, and `lay
 the page title before, during and after a dialog. In the pre-opening phase the market page and the operator page
 render once the phase is known (CLS before that fix: up to 0.08 on the market page and 0.20 on the phone operator
 page).
+
+## Round five: one system, less on screen
+
+The owner asked for one coherent system with the order book and the shared dropdown as the reference, fewer values
+and fewer lines on every page, and nothing hidden that a safe decision needs. The rules are in DESIGN.md 8.3 (a local
+file). Per page, what was removed, what was moved and why:
+
+### Markets
+
+- Removed: the line under every table row, the line above the card stats, and "State: Open" on cards.
+- Moved: a state other than Open is a tag beside the card's star.
+- Data: every sparkline is drawn from `mark24h` in the `/markets` answer. The page no longer fetches `/history/mark`.
+- Why: rows read by their height and the hover background, the normal state needs no words, and one request replaces
+  one request per row.
+
+### Market
+
+- Removed: the header's price block. The price was on screen four times (header, chart readout, axis label, book);
+  the chart readout is now the one live price and rolls. Also removed: the six-decimal mark line (the exact value is
+  in the readout's title and in the mark's definition), the lines between header, chart, book and tabs, the row lines
+  in the account panel and the tables, the lines in the ticket, "(derived)" in three column headers (it is in their
+  definitions, DESIGN.md 11.2), and "Initial margin after" in the trade preview (at 1x it equals the position value).
+- Moved: Cap, Premium and Last update into a Details popover. Initial margin, maintenance margin, locked margin and
+  the address into a "Margin and address" disclosure. The quick-amount chips directly under the amount field.
+- Changed: a wallet without a trading account sees one line ("No trading account yet. The ticket creates it.")
+  instead of six dashes. The chips are filled, like the dropdown trigger. "New positions: Off" appears when the cap
+  stops new positions.
+- Kept visible: the trade band, open interest, every fee in the preview, the 1x note with the risk disclosure link,
+  the risk levels of each position, the reason a button is disabled, and the test faucet.
+
+### Portfolio
+
+- Removed: the wallet line under the title (the navbar shows it), the divider in the overview, the underline on
+  Equity, "(derived)" in labels and headers, the lines under the activity day labels, and half of the activity
+  footnote.
+- Changed: section titles one step smaller. On phones, activity reads as two lines per record instead of five
+  labelled rows, and position and order records have a line only between them.
+
+### Transfers
+
+- Removed: the two sentences of mechanics under the title (one short line remains) and the row lines.
+- Changed: on phones each proposal is two lines (player and fee, then source, time and state).
+
+### Transfer detail
+
+- Changed: section titles one step smaller, a shorter label and value for the document's source address, the
+  history without row lines, and shorter status lines under the title.
+
+### Operator
+
+- Moved: the explanation of the admin token from the page description to a one-line note under the token field.
+- Changed: "Your name, recorded with each decision" became "Your name", and the fields are 16 px apart.
+
+### Not found
+
+- No change beyond the shared navbar and footer.
+
+### Navbar, menus and dialogs
+
+- Navbar on phones: the mark without the wordmark. Measured before: the page scrolled sideways by 4 px at 360 px,
+  by 44 px at 320 px, and by 6 px at 375 px while the network control showed "Delayed". After: no sideways scroll at
+  320, 360 and 375 px, with and without the alert.
+- Network control on phones: the alert's word is in the panel and the accessible name; the icon and the tint stay.
+- Wallet menu: Equity and Withdrawable removed (the navbar and the account panel show them); the wallet balance and
+  SOL stay.
+- Network panel, signing prompt and the phone drawer: no row lines.
+- Propose a transfer: a shorter introduction and shorter helper texts.
+- Popovers: focus moves to the panel, so a definition's tooltip does not open by itself.
+
+### Still different, on purpose
+
+- Risk disclosure: long legal text, with a line above its sticky actions.
+- Document view: a framed box, because it shows a stored document.
+- Ticket: the one raised card on the market page.
+- Tabs: the bar line and the underline are the selected mark.

@@ -18,10 +18,13 @@ export function Mark({ size = "md", color = false, className }: MarkProps) {
   );
 }
 
-/** Mark and wordmark. The wordmark is text in the UI family, so it scales and stays sharp. */
-export function Lockup({ className }: { className?: string }) {
+/**
+ * Mark and wordmark. The wordmark is text in the UI family, so it scales and stays sharp. With `collapse`, phones show
+ * the mark alone, so the navbar fits at 320 px with the network name, an alert and the wallet.
+ */
+export function Lockup({ className, collapse = false }: { className?: string; collapse?: boolean }) {
   return (
-    <span className={className ? `${s.lockup} ${className}` : s.lockup}>
+    <span className={[s.lockup, collapse && s.collapse, className].filter(Boolean).join(" ")}>
       <Mark />
       <span className={s.word}>Ballmark</span>
     </span>

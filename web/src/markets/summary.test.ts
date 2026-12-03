@@ -5,7 +5,7 @@ import { change24h, matches, oiValue, sortMarkets, volume24h } from "./summary";
 const NOW = 1_800_000_000;
 const base: MarketSummary = {
   id: "1", address: "252FNYQ2zxnKv5UwiDtG3tJBHoCrzz9q8qd17EFYqG4N", player: { name: "Tomas Quillfeather", club: "Saltmarsh Albion FC", position: "Forward", fictional: true },
-  phase: "OPEN", markPrice: "5000000", oiLong: "15000000", maxOi: "5000000000", mark24hAgo: null, opening: null, volume24hUsdc: null, trades24h: null, indexedSince: null, asOfSlot: 1,
+  phase: "OPEN", markPrice: "5000000", oiLong: "15000000", maxOi: "5000000000", mark24hAgo: null, opening: null, volume24hUsdc: null, trades24h: null, mark24h: null, indexedSince: null, asOfSlot: 1,
 };
 const m = (over: Partial<MarketSummary>): MarketSummary => ({ ...base, ...over });
 

@@ -72,7 +72,7 @@ export function AdminPage() {
   const nameField = (
     <div className={s.form}>
       <label htmlFor="admin-name" className={s.label}>
-        Your name, recorded with each decision
+        Your name
       </label>
       <input
         id="admin-name"
@@ -91,7 +91,7 @@ export function AdminPage() {
 
   return (
     <div className={s.page}>
-      <PageHeader title="Operator" meta="Review transfer proposals and open the market. Each decision needs this deployment's admin token, which stays in this browser tab and goes with each request." />
+      <PageHeader title="Operator" meta="Review transfer proposals and open the market." />
 
       <section className={s.section} aria-labelledby="token-title">
         <h2 id="token-title" className={s.sectionTitle}>
@@ -108,8 +108,13 @@ export function AdminPage() {
             {nameField}
           </>
         ) : (
-          <form className={s.form} onSubmit={save}>
-            <input aria-labelledby="token-title" className={s.input} type="password" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <form className={a.fields} onSubmit={save}>
+            <div className={s.form}>
+              <input aria-labelledby="token-title" aria-describedby="token-note" className={s.input} type="password" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} />
+              <p id="token-note" className={a.hint}>
+                Kept in this tab and sent with each decision.
+              </p>
+            </div>
             {nameField}
             <div className={s.row}>
               <Button type="submit" variant="primary" disabled={!draft.trim()} aria-describedby="token-reason">

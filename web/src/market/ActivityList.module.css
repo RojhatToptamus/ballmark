@@ -10,8 +10,7 @@
 .day th {
   height: auto;
   padding: var(--space-4) 0 var(--space-1);
-  border-bottom: var(--hairline) solid var(--line);
-  color: var(--text);
+  color: var(--text-2);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
   font-weight: var(--weight-semibold);

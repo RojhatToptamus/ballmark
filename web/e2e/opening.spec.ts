@@ -63,8 +63,8 @@ test("before the opening orders rest and trading waits; the market opens at the 
   expect(after.markPrice).toBe(opened.openingPrice);
 
   await gotoMarket(buyer);
-  await expect(buyer.getByRole("button", { name: "Mark", exact: true })).toBeVisible();
-  await expect(buyer.getByTestId("mark-exact")).toHaveText(price(BigInt(after.markPrice)));
+  await expect(buyer.getByRole("button", { name: "About the mark" })).toBeVisible();
+  await expect(buyer.getByTestId("mark")).toHaveAttribute("title", `${price(BigInt(after.markPrice))} (€m)`);
   await expect(buyer.getByRole("main").getByText("Open", { exact: true })).toBeVisible();
   // Auction orders do not fill by themselves; the page says how many units can be taken at the opening price.
   const book = (await (await request.get("/api/book")).json()) as BookSnapshot;

@@ -35,9 +35,9 @@ export function TransferPage() {
             title={`${c.player}, ${eurMillions(BigInt(c.feeEur))}`}
             meta={
               c.status === "PROPOSED"
-                ? "This proposal has no effect on the market until an administrator reviews and approves it."
+                ? "No effect on the market until an administrator approves it."
                 : c.status === "UNDER_REVIEW"
-                  ? "Under review: new positions are off on-chain until an administrator approves or rejects it. The mark moves only after approval."
+                  ? "Under review: new positions are off until a decision. The mark moves only after approval."
                   : undefined
             }
             actions={<ClaimStatusText status={c.status} />}
@@ -83,10 +83,10 @@ export function TransferPage() {
                 <dd className={s.mono}>{c.document.sha256}</dd>
               </div>
               <div className={s.fact}>
-                <dt>Address given by the proposer</dt>
+                <dt>Source address</dt>
                 <dd>
                   {c.document.url === null ? (
-                    <span className={s.muted}>None: the document was uploaded with the proposal</span>
+                    <span className={s.muted}>None (uploaded with the proposal)</span>
                   ) : /^https?:\/\//i.test(c.document.url) ? (
                     <a href={c.document.url} target="_blank" rel="noopener noreferrer">
                       {c.document.url}

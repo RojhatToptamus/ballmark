@@ -387,18 +387,18 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
             />
           }
         />
+        <div className={s.chips} role="group" aria-label={reducing ? "Share of your position" : "Share of the amount you can open"}>
+          {([25n, 50n, 75n, 100n] as const).map((p) => (
+            <button key={String(p)} type="button" className={s.chip} disabled={!ready || maxQty === null || maxQty === 0n} onClick={() => setShare(p)}>
+              {p === 100n ? "Max" : `${p}%`}
+            </button>
+          ))}
+        </div>
         <p id={ids.derived} className={s.hint}>
           {derived}
         </p>
       </div>
 
-      <div className={s.chips} role="group" aria-label={reducing ? "Share of your position" : "Share of the amount you can open"}>
-        {([25n, 50n, 75n, 100n] as const).map((p) => (
-          <button key={String(p)} type="button" className={s.chip} disabled={!ready || maxQty === null || maxQty === 0n} onClick={() => setShare(p)}>
-            {p === 100n ? "Max" : `${p}%`}
-          </button>
-        ))}
-      </div>
 
       {shownPreview && <PreviewRows p={shownPreview} stale={shownPreview !== fresh} />}
       {kind === "limit" && ready && qty && limitPrice && mk && status && (

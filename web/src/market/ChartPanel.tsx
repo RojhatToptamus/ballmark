@@ -7,10 +7,11 @@ import { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } 
 import { useNavigate } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
-import { absolute, changePercentE6, eurMillions, fullTime, integer } from "../lib/format";
+import { absolute, changePercentE6, eurMillions, fullTime, integer, price } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
 import { claimLabel } from "../pages/claims";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
 import { Num } from "../ui/Num";
 import { Segmented } from "../ui/Segmented";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
@@ -82,8 +83,8 @@ export function ChartPanel() {
       <div className={s.top}>
         <div className={s.heading}>
           <h2 className={s.title}>Mark</h2>
-          <InfoTip label="About the price history">
-            Every point is a confirmed oracle update, in your time zone. The mark holds its value until the next update, so the line moves in steps.
+          <InfoTip label="About the mark">
+            The price every position is valued at, as a transfer fee{state ? ` (${price(BigInt(state.markPrice))} = ${eurMillions(BigInt(state.markPrice))})` : ""}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation. Every point is a confirmed oracle update, in your time zone; the line moves in steps because the mark holds until the next update.
             {network?.kind === "test" && network.name === "localnet" && " On a local validator, history starts when the operator began indexing."}
           </InfoTip>
         </div>
@@ -117,7 +118,7 @@ export function ChartPanel() {
   );
 }
 
-interface Window { from: number; to: number; first: number; reference: number; last: { value: number; time: number }; direction: Direction; starts: number | null }
+interface Window { from: number; to: number; first: number; reference: number; last: { value: number; time: number }; lastE6: bigint; direction: Direction; starts: number | null }
 
 /**
  * The visible window for a range, fitted to the data: from the later of the range's start and the first update, to
@@ -135,6 +136,7 @@ function fitWindow(points: Timed[], range: Range): Window | null {
   return {
     from, to, first, reference,
     last: { value, time: to },
+    lastE6: BigInt(lastP.price),
     direction: value > reference ? "up" : value < reference ? "down" : "flat",
     starts: range !== "All" && first > want ? first : null,
   };
@@ -150,8 +152,8 @@ function Readout({ store, win, range, single }: { store: ReturnType<typeof hover
   const span = range === "All" ? `since ${absolute(win.from * 1000, now)}` : win.starts !== null ? null : range;
   return (
     <div className={s.readout} aria-live="off">
-      <p className={s.readPrice}>
-        <Num>{eurMillions(BigInt(Math.round(shown.value * 1e6)))}</Num>
+      <p className={s.readPrice} data-testid="mark" title={hover ? undefined : `${price(win.lastE6)} (€m)`}>
+        {hover ? <Num>{eurMillions(BigInt(Math.round(shown.value * 1e6)))}</Num> : <AnimatedNumber text={eurMillions(win.lastE6)} value={win.lastE6} indicator />}
       </p>
       <p className={s.readMeta}>
         {single ? (

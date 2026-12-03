@@ -74,9 +74,6 @@ export function TradePreviewRows({ p, stale = false }: { p: TradePreview; stale?
         {/* With several transactions each was simulated on the current state alone, so the values after are not known. */}
         {after && p.exact && (
           <>
-            <PreviewRow label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x).">Initial margin after</Term>}>
-              <Num>{usdc(after.initialMargin)}</Num> USDC
-            </PreviewRow>
             <PreviewRow label={<Term definition="Collateral you could withdraw after this trade.">Withdrawable after</Term>}>
               <Num>{usdc(after.withdrawable, "floor")}</Num> USDC
             </PreviewRow>
