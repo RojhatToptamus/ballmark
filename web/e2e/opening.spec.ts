@@ -1,0 +1,56 @@
+import type { AuctionState, MarketState } from "@ballmark/sdk/api-types";
+import { expect, test } from "@playwright/test";
+import { price } from "../src/lib/format";
+import { limitOrder, onboard, ticketOf } from "./wallet";
+
+// Acceptance criterion 2 on a fresh market, before the opening: order entry works, taking is off with the reason
+// shown, and after the operator opens the market the mark equals the auction price. It needs a market in the
+// pre-opening phase (a new `pnpm bootstrap`) and the guardian's admin token in ADMIN_TOKEN; otherwise it skips.
+
+const token = process.env.ADMIN_TOKEN;
+
+test("before the opening orders rest and trading waits; the market opens at the auction price", async ({ browser, request }) => {
+  const state = (await (await request.get("/api/state")).json()) as MarketState;
+  test.skip(!token || state.phase !== "PRE_OPENING", "needs ADMIN_TOKEN and a market in the pre-opening phase");
+  test.setTimeout(240_000);
+  const placeholder = BigInt(state.markPrice);
+
+  const buyer = await (await browser.newContext()).newPage();
+  const seller = await (await browser.newContext()).newPage();
+  await onboard(buyer, "1000");
+  await onboard(seller, "1000");
+
+  // Taking is off, with the reason next to the action.
+  const ticket = ticketOf(buyer);
+  await ticket.getByRole("radio", { name: "Units" }).click();
+  await ticket.getByLabel("Amount", { exact: true }).fill("5");
+  await expect(ticket.getByText("Opens after the auction")).toBeVisible();
+
+  // Crossing orders rest in both books.
+  await limitOrder(buyer, "Long", placeholder + placeholder / 100n, "20", true);
+  await limitOrder(seller, "Short", placeholder - placeholder / 100n, "20", true);
+
+  await expect(buyer.getByText(/^Indicative opening price [\d.]+ \(€[\d.]+m\), with 20 units matched\.$/)).toBeVisible({ timeout: 30_000 });
+  const auction = (await (await request.get("/api/auction")).json()) as AuctionState;
+  expect(auction.indicativePrice).not.toBeNull();
+
+  // The operator opens the market from the operator page.
+  await buyer.goto("/admin");
+  await buyer.getByRole("textbox", { name: "Admin token" }).fill(token!);
+  await buyer.getByRole("button", { name: "Use token" }).click();
+  await buyer.getByRole("button", { name: `Open the market at ${price(BigInt(auction.indicativePrice!), 4)}` }).click();
+  await buyer.getByRole("dialog", { name: "Open the market?" }).getByRole("button", { name: "Open the market" }).click();
+  await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });
+
+  const after = (await (await request.get("/api/state")).json()) as MarketState;
+  const opened = (await (await request.get("/api/auction")).json()) as AuctionState;
+  expect(after.phase).toBe("OPEN");
+  expect(opened.openingPrice).toBe(auction.indicativePrice);
+  expect(after.markPrice).toBe(opened.openingPrice);
+
+  await buyer.goto("/");
+  await expect(buyer.locator("dt", { hasText: /^Mark$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText(price(BigInt(after.markPrice)));
+  await expect(buyer.getByRole("main").getByText("Open", { exact: true })).toBeVisible();
+  // Auction orders do not fill by themselves; the page says that they can be taken at the opening price.
+  await expect(buyer.getByText(/^The market opened at [\d.]+\. Auction orders do not fill by themselves: resting orders for 40 units fill at this price now/)).toBeVisible();
+});
