@@ -19,7 +19,17 @@ export default defineConfig(({ mode }) => {
       alias: [{ find: /^@ballmark\/sdk(?=\/|$)/, replacement: path.resolve(here, "../src/sdk") }],
       dedupe: ["@solana/web3.js", "buffer"],
     },
-    server: { port, strictPort: true, fs: { allow: [path.resolve(here, "..")] }, proxy },
+    server: {
+      port,
+      strictPort: true,
+      // Serve only what the app needs: the app, the shared SDK and types, and dependencies. The repository root holds
+      // the admin keypair (.keys/) and deployment records with the oracle secret (data/), so they are denied too.
+      fs: {
+        allow: [here, path.resolve(here, "../src"), path.resolve(here, "../types"), path.resolve(here, "../node_modules")],
+        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.keys/**", "**/data/**", "**/results/**", "**/*keypair*.json"],
+      },
+      proxy,
+    },
     preview: { port, strictPort: true, proxy },
     build: {
       rolldownOptions: {

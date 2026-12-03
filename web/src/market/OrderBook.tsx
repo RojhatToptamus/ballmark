@@ -1,28 +1,28 @@
 // Order book from GET /book: asks above, bids below, depth bars from the right, the mark and spread between.
 // Levels outside the trade band are dimmed behind a labelled boundary. The wallet's own orders carry a dot.
 import { useWallet } from "@solana/wallet-adapter-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { aggregate, type Level } from "../lib/book";
 import { describeFailure } from "../lib/failure";
 import { fixed, percentE6, price, units, usdc } from "../lib/format";
 import { useMarketState, useBook } from "../network/queries";
 import { Num } from "../ui/Num";
 import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { type Precision, usePrecision } from "./precision";
 import { ChevronDown } from "../ui/icons";
 import { InfoTip } from "../ui/Tip";
 import s from "./OrderBook.module.css";
 
-type Precision = "2" | "3" | "4";
-const STEP: Record<Precision, bigint> = { "2": 10_000n, "3": 1_000n, "4": 100n };
+const STEP: Record<Precision, bigint> = { 2: 10_000n, 3: 1_000n, 4: 100n };
 const E6 = 1_000_000n;
 
 export function OrderBook() {
   const book = useBook();
   const phase = useMarketState().data?.phase;
   const owner = useWallet().publicKey?.toBase58() ?? null;
-  const [precision, setPrecision] = useState<Precision>("3");
+  const [precision, setPrecision] = usePrecision();
   const precisionId = useId();
-  const decimals = Number(precision);
+  const decimals = precision;
   const data = book.data;
   const open = phase !== undefined && phase !== "PRE_OPENING";
   const levels = useMemo(
@@ -43,7 +43,7 @@ export function OrderBook() {
           Price precision
         </label>
         <span className={s.precision}>
-          <select id={precisionId} className={s.select} value={precision} onChange={(e) => setPrecision(e.target.value as Precision)}>
+          <select id={precisionId} className={s.select} value={precision} onChange={(e) => setPrecision(Number(e.target.value) as Precision)}>
             <option value="2">0.01</option>
             <option value="3">0.001</option>
             <option value="4">0.0001</option>
@@ -69,9 +69,10 @@ export function OrderBook() {
               <span role="columnheader">Units</span>
               <span role="columnheader">Total (USDC)</span>
             </div>
-            <Side levels={levels.asks} side="ask" decimals={decimals} band={data.band.high} max={maxCumulative(levels.asks, levels.bids)} />
-            <Mid id="book-mid" mark={BigInt(data.markPrice)} bestAsk={levels.bestAsk} bestBid={levels.bestBid} decimals={decimals} />
-            <Side levels={levels.bids} side="bid" decimals={decimals} band={data.band.low} max={maxCumulative(levels.asks, levels.bids)} />
+            {/* Before the opening the mark is a placeholder nobody traded: no mark row and no band boundary. */}
+            <Side levels={levels.asks} side="ask" decimals={decimals} band={open ? data.band.high : null} max={maxCumulative(levels.asks, levels.bids)} />
+            <Mid id="book-mid" mark={open ? BigInt(data.markPrice) : null} bestAsk={levels.bestAsk} bestBid={levels.bestBid} decimals={decimals} />
+            <Side levels={levels.bids} side="bid" decimals={decimals} band={open ? data.band.low : null} max={maxCumulative(levels.asks, levels.bids)} />
           </div>
         )
       ) : book.isError ? (
@@ -93,10 +94,10 @@ export function OrderBook() {
 
 const maxCumulative = (a: Level[], b: Level[]) => [...a, ...b].reduce((m, l) => (l.cumulative > m ? l.cumulative : m), 0n);
 
-function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "ask" | "bid"; decimals: number; band: string; max: bigint }) {
+function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "ask" | "bid"; decimals: number; band: string | null; max: bigint }) {
   let total = 0n;
   const rows = levels.map((l) => ({ level: l, total: (total += l.notional) }));
-  const boundary = levels.findIndex((l) => !l.inBand);
+  const boundary = band === null ? -1 : levels.findIndex((l) => !l.inBand);
   return (
     <div className={`${s.side} ${s[side]}`} role="rowgroup" aria-label={side === "ask" ? "Asks, lowest first" : "Bids, highest first"}>
       {rows.map(({ level: l, total: t }, i) => (
@@ -104,11 +105,11 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
           {i === boundary && (
             <div className={s.boundary} role="row">
               <span role="cell">
-                Trade band limit <Num>{price(BigInt(band), 4)}</Num>
+                Trade band limit <Num>{price(BigInt(band!), 4)}</Num>
               </span>
             </div>
           )}
-          <div className={s.row} role="row" data-out={!l.inBand || undefined}>
+          <div className={s.row} role="row" data-out={(band !== null && !l.inBand) || undefined}>
             <span className={s.depth} style={{ width: `${max ? Number((l.cumulative * 1000n) / max) / 10 : 0}%` }} aria-hidden="true" />
             <span role="cell" className={s.price}>
               {l.own && <span className={s.own} title="Includes your order" />}
@@ -128,21 +129,37 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
   );
 }
 
-function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigint; bestAsk: bigint | null; bestBid: bigint | null; decimals: number }) {
+function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigint | null; bestAsk: bigint | null; bestBid: bigint | null; decimals: number }) {
   const spread = bestAsk !== null && bestBid !== null ? bestAsk - bestBid : null;
   return (
     <div className={s.mid} role="row" id={id}>
       <span role="cell" className={s.mark}>
-        <Num>{price(mark)}</Num> <span className={s.midLabel}>Mark</span>
+        {mark !== null && (
+          <>
+            <Num>{price(mark)}</Num> <span className={s.midLabel}>Mark</span>
+          </>
+        )}
       </span>
       <span role="cell" className={s.spread}>
         {spread === null ? null : spread < 0n ? (
-          <>
-            Crossed by <Num>{fixed(-spread, decimals)}</Num>
-          </>
+          mark === null ? (
+            <>
+              Bids and asks overlap by <Num>{fixed(-spread, decimals)}</Num>; they match at the opening
+            </>
+          ) : (
+            <>
+              Crossed by <Num>{fixed(-spread, decimals)}</Num>
+            </>
+          )
         ) : (
           <>
-            Spread <Num>{fixed(spread, decimals)}</Num> (<Num>{percentE6((spread * E6) / mark)}</Num>)
+            Spread <Num>{fixed(spread, decimals)}</Num>
+            {mark !== null && (
+              <>
+                {" "}
+                (<Num>{percentE6((spread * E6) / mark)}</Num>)
+              </>
+            )}
           </>
         )}
       </span>

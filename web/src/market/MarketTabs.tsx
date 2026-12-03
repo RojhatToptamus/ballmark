@@ -1,6 +1,6 @@
 // Under chart and book: the wallet's position and orders (read from chain), the market's trades and the wallet's
 // activity (indexed).
-import { cancelOrderIxs, liquidationMarks, ORDER_FLAG, type OwnOrder, type UserSnapshot } from "@ballmark/sdk";
+import { cancelOrderIxs, liquidationMarks, ORDER_FLAG, type OwnOrder, readUserSnapshot, type UserSnapshot } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { type ReactNode, useState } from "react";
 import { describeFailure } from "../lib/failure";
@@ -17,6 +17,7 @@ import { ActivityList } from "./ActivityList";
 import { EventsList } from "./EventsList";
 import { ClosePositionDialog } from "./ClosePosition";
 import { ConnectFirst } from "./ConnectFirst";
+import { sameOrder } from "./orderSlots";
 import { TradesTape } from "./TradesTape";
 import t from "./table.module.css";
 
@@ -142,7 +143,7 @@ const flagNames = (flags: number) =>
 
 export function Orders() {
   const own = useOwnData("your orders");
-  const { chain } = useNetwork();
+  const { connection, chain } = useNetwork();
   const { publicKey } = useWallet();
   const keys = useTradingAccounts(publicKey).data;
   const run = useTx();
@@ -151,11 +152,18 @@ export function Orders() {
   if (orders.length === 0) return <Empty title="No open orders">Limit orders rest in your own book, up to 8 at a time. They do not reserve collateral.</Empty>;
 
   const cancel = (target: OwnOrder | "all") => {
-    if (!chain || !publicKey || !keys?.book) return;
-    const book = keys.book;
+    if (!connection || !chain || !publicKey || !keys?.book) return;
+    const accounts = keys, book = keys.book;
     void run({
       title: target === "all" ? "Cancel all orders" : `Cancel ${target.side === "bid" ? "buy" : "sell"} order at ${price(target.price, 4)}`,
-      build: () => cancelOrderIxs(chain, publicKey, { book }, target === "all" ? "all" : target.index),
+      build: async () => {
+        if (target === "all") return cancelOrderIxs(chain, publicKey, { book }, "all");
+        // The slot may hold a different order by now (filled, cancelled, or replaced from another tab).
+        const fresh = await readUserSnapshot(connection, chain, publicKey, accounts);
+        const now = fresh.orders.find((o) => o.index === target.index);
+        if (!now || !sameOrder(now, target)) throw new Error("This order was filled, cancelled or replaced since you chose to cancel it.");
+        return cancelOrderIxs(chain, publicKey, { book }, target.index);
+      },
     });
   };
 

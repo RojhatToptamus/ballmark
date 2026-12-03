@@ -3,12 +3,12 @@
 // Until the wallet has a funded trading account, the main button is the next setup step. Every disabled action says
 // why next to it.
 import {
-  createTradingAccountIxs, describeFailure as describeTxFailure, E6, freeOrderSlot, ORDER_FLAG, orderFromWire, placeOrderIxs,
+  createTradingAccountIxs, describeFailure as describeTxFailure, E6, freeOrderSlot, ORDER_FLAG, orderFromWire, placeOrderIxs, readUserSnapshot,
   planTake, previewTake, takeIxs, type TakeRequest, type TradePreview,
 } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRiskAcknowledgement, useShowDisclosure } from "../disclosure/RiskDisclosure";
 import { useDebounced } from "../hooks/useDebounced";
 import { parseAmount } from "../lib/amount";
@@ -25,6 +25,8 @@ import { TextButton } from "../ui/TextButton";
 import { Term } from "../ui/Tip";
 import { useWalletUi } from "../wallet/walletUi";
 import { useFunds } from "./Funds";
+import { reserveSlot, type Slot } from "./orderSlots";
+import { listText, previewChanges } from "./previewChanges";
 import { PreviewRow as Row, TradePreviewRows as PreviewRows } from "./TradePreview";
 import s from "./Ticket.module.css";
 
@@ -68,6 +70,11 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const showDisclosure = useShowDisclosure();
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<Kind>("market");
+  // Before the opening only limit orders are possible, so the ticket opens on Limit.
+  const preOpening = st?.phase === "PRE_OPENING";
+  useEffect(() => {
+    if (preOpening) setKind("limit");
+  }, [preOpening]);
   const [unit, setUnit] = useState<Unit>("usdc");
   const [amount, setAmount] = useState("");
   const [limit, setLimit] = useState("");
@@ -150,13 +157,26 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   const switchKind = (next: Kind) => {
     setKind(next);
     setNotice(null);
-    if (next === "limit" && !limit && mark) setLimit(inputValue(mark));
+    // Before the opening the mark is a placeholder nobody traded, so it does not pre-fill the limit price.
+    if (next === "limit" && !limit && mark && status?.phase !== "PRE_OPENING") setLimit(inputValue(mark));
   };
 
   // ---- actions
-  const createAccount = () => {
-    if (!connection || !chain || !publicKey) return;
-    void run({ title: "Create trading account", build: async () => (await createTradingAccountIxs(connection, chain, publicKey)).ixs });
+  const createAccount = async () => {
+    if (!connection || !chain || !publicKey || busy) return;
+    setBusy(true);
+    try {
+      await run({
+        title: "Create trading account",
+        build: async () => {
+          const { ixs } = await createTradingAccountIxs(connection, chain, publicKey);
+          if (ixs.length === 0) throw new Error("Your trading account already exists.");
+          return ixs;
+        },
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submitMarket = async () => {
@@ -168,9 +188,10 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     try {
       // Plan again on the current book: what the wallet signs must be what the preview showed.
       const fresh = await previewTake(connection, chain, publicKey, { portfolio: keys.portfolio }, request(previewQty), orders);
-      if (fresh.failure || fresh.filledQty !== shown.filledQty || fresh.averagePrice !== shown.averagePrice) {
+      const changed = previewChanges(shown, fresh);
+      if (changed.length) {
         queryClient.setQueryData(previewKey, fresh);
-        setNotice("The order book changed. Check the new preview, then submit again.");
+        setNotice(`The preview changed: ${listText(changed)}. Check the new preview, then submit again.`);
         return;
       }
       const plan = fresh.plan, portfolioKey = keys.portfolio;
@@ -184,16 +205,27 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
   };
 
   const submitLimit = async () => {
-    if (!chain || !publicKey || !keys?.book || !snap || !limitPrice || !qty || !status) return;
-    const index = freeOrderSlot(snap.orders);
-    if (index === null) return;
+    if (!connection || !chain || !publicKey || !keys?.book || !snap || !limitPrice || !qty || !status || busy) return;
     if (!(await acknowledge(publicKey.toBase58()))) return;
-    const bookKey = keys.book, orderQty = qty, flags = status.phase === "PRE_OPENING" ? ORDER_FLAG.PRICE_IMPROVE : 0;
-    const ok = await run({
-      title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
-      build: () => placeOrderIxs(chain, publicKey, { book: bookKey }, { side: side === "long" ? "bid" : "ask", price: limitPrice, qty: orderQty, index, flags }),
-    });
-    if (ok) setAmount("");
+    const accounts = keys, bookKey = keys.book, orderQty = qty, flags = status.phase === "PRE_OPENING" ? ORDER_FLAG.PRICE_IMPROVE : 0;
+    let slot: Slot | null = null;
+    setBusy(true);
+    try {
+      const ok = await run({
+        title: `Place ${side} order: ${units(orderQty, "floor")} units at ${price(limitPrice, 4)}`,
+        // The slot comes from a fresh read of the book, just before signing (see orderSlots.ts).
+        build: async () => {
+          const fresh = await readUserSnapshot(connection, chain, publicKey, accounts);
+          slot = reserveSlot(bookKey.toBase58(), fresh.orders);
+          if (!slot) throw new Error("All 8 order slots are in use or being filled. Cancel an order first.");
+          return placeOrderIxs(chain, publicKey, { book: bookKey }, { side: side === "long" ? "bid" : "ask", price: limitPrice, qty: orderQty, index: slot.index, flags });
+        },
+      });
+      if (ok) setAmount("");
+    } finally {
+      (slot as Slot | null)?.release();
+      setBusy(false);
+    }
   };
 
   const action = ((): Action => {
@@ -208,7 +240,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
       if (rent === undefined) return { label, variant: "primary", reason: creation.isError ? "The account cost could not be read" : "Reading the account cost" };
       const need = rent + FEE_RESERVE_LAMPORTS;
       if (snap.lamports < need) return { label, variant: "primary", reason: `Your wallet needs ${sol(need, "ceil")} SOL for rent and fees. Use the test faucet in the account panel.` };
-      return { label, variant: "primary", onClick: createAccount, reason: null, note: `One transaction. Your wallet pays ${sol(rent, "ceil")} SOL of rent for the two accounts.` };
+      return { label, variant: "primary", onClick: () => void createAccount(), reason: null, note: `One transaction. Your wallet pays ${sol(rent, "ceil")} SOL of rent for the two accounts.` };
     }
     if (needsDeposit) return { label: "Deposit test USDC", variant: "primary", onClick: () => openFunds("deposit"), reason: null, note: "Your trading account is empty. Deposit collateral to trade." };
 
@@ -383,9 +415,9 @@ function LimitNotes(props: { qty: bigint; limitPrice: bigint; side: TicketSide; 
           <Num>{usdc(value + fee)}</Num> USDC
         </Row>
       </dl>
-      {preOpening && <p className={s.hint}>Auction order: it fills at the opening price when that is better than your limit.</p>}
-      {outside && <p className={s.hint}>This price is outside the trade band. The order rests until the mark comes within reach.</p>}
-      {crosses && <p className={s.hint}>This price crosses resting orders. Orders do not fill each other by themselves: use Market to take them.</p>}
+      {preOpening && <p className={s.hint}>Your order rests in your book. It fills at the opening price if that price is at least as good as your limit.</p>}
+      {!preOpening && outside && <p className={s.hint}>This price is outside the trade band. The order rests until the mark comes within reach.</p>}
+      {!preOpening && crosses && <p className={s.hint}>This price crosses resting orders. Orders do not fill each other by themselves: use Market to take them.</p>}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { useBook, useTradingAccounts, useUserSnapshot } from "../network/queries
 import { useTx } from "../tx/TxProvider";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { listText, previewChanges } from "./previewChanges";
 import { TradePreviewRows } from "./TradePreview";
 import s from "./ClosePosition.module.css";
 
@@ -46,9 +47,24 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
     setNotice(null);
     try {
       const fresh = await previewTake(connection, chain, publicKey, { portfolio: keys.portfolio }, request, orders);
-      if (fresh.failure || fresh.filledQty !== shown.filledQty || fresh.averagePrice !== shown.averagePrice) {
+      // The position itself may have changed since the dialog opened (a resting order filled): the close quantity
+      // must be the one the chain reports now, or the close could flip the position.
+      const now = fresh.before?.position ?? null;
+      if (!now || now.side !== position!.side || now.closeQty !== request.qty) {
+        setNotice(now ? "Your position changed. Check the new preview, then close again." : "There is no open position any more.");
+        void queryClient.invalidateQueries({ queryKey: ["snapshot"] });
+        return;
+      }
+      const after = fresh.after?.position ?? null;
+      if (after && (after.side !== now.side || after.qty > now.qty)) {
         queryClient.setQueryData(key, fresh);
-        setNotice("The order book changed. Check the new preview, then close again.");
+        setNotice("This close would open a position on the other side, so it was not sent. Check the new preview.");
+        return;
+      }
+      const changed = previewChanges(shown, fresh);
+      if (changed.length) {
+        queryClient.setQueryData(key, fresh);
+        setNotice(`The preview changed: ${listText(changed)}. Check the new preview, then close again.`);
         return;
       }
       const plan = fresh.plan, portfolio = keys.portfolio;

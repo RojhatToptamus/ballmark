@@ -52,6 +52,9 @@ export function TxProvider({ children }: { children: ReactNode }) {
     setToasts((all) => [...all, { id, title: job.title, step: "preparing", index: 0, count, signatures: [], error: null }]);
     const signatures: string[] = [];
     try {
+      // Ballmark is a test-network prototype: nothing is signed until the RPC endpoint's genesis hash identifies a
+      // test network. A failed or pending check fails closed.
+      if (network?.kind !== "test") throw new Error("The network is not identified as a test network, so nothing is signed.");
       if (!connection || !publicKey) throw new Error("Connect a wallet first.");
       if (!signTransaction) throw new Error("This wallet cannot sign transactions.");
       if (wallet && !wallet.adapter.supportedTransactionVersions?.has(0)) throw new Error("This wallet cannot sign version 0 transactions, which Ballmark uses.");
@@ -59,6 +62,8 @@ export function TxProvider({ children }: { children: ReactNode }) {
       for (let i = 0; i < count; i++) {
         update(id, { index: i, step: "preparing" });
         const ixs = await job.build(i);
+        // An empty transaction would still be signed and pay the network fee.
+        if (ixs.length === 0) throw new Error("There is nothing to send.");
         const { signature } = await sendAndConfirm(connection, signer, ixs, { onStatus: (step) => update(id, { step }) });
         signatures.push(signature);
         update(id, { signatures: [...signatures] });
@@ -72,7 +77,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
       update(id, { step: "failed", error: failureText(e) + partial });
       return false;
     }
-  }, [connection, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
+  }, [connection, network, publicKey, signTransaction, wallet, queryClient, update, dismiss]);
 
   return (
     <TxContext.Provider value={run}>

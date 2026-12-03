@@ -203,9 +203,15 @@
 }
 
 .spread {
+  min-width: 0;
   color: var(--text-2);
   font-size: var(--fs-caption);
-  white-space: nowrap;
+  text-align: right;
+}
+
+/* Without a mark (before the opening) the overlap text takes the whole row. */
+.mark:empty {
+  display: none;
 }
 
 .area {
