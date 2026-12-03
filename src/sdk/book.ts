@@ -23,6 +23,9 @@ export interface RestingOrder {
   flags: number;
   /** 0 = no expiry. */
   expirySlot: bigint;
+  /** Slot of the one-cancels-other partner in the same book; absent when there is none (or not known, as in the API's
+   *  wire format). Filling one of the two cancels the other. */
+  ocoLink?: number;
 }
 
 /** Highest price first; ties in book and slot order, so the result is stable. */
@@ -58,7 +61,7 @@ export async function fetchRestingOrders(conn: Connection, cfg: ChainConfig): Pr
       const live = o.expirySlot === 0n || BigInt(slot) <= o.expirySlot;
       if (o.marketId !== cfg.marketId || o.type !== LM.ORD.LIMIT || o.remainingQty === 0n || !live) continue;
       orders.push({ book: pubkey, owner: b.owner, portfolio, index: o.slot, side: o.isBuy ? "bid" : "ask",
-        price: o.limitPrice, qty: o.remainingQty, flags: o.flags, expirySlot: o.expirySlot });
+        price: o.limitPrice, qty: o.remainingQty, flags: o.flags, expirySlot: o.expirySlot, ...(o.ocoLink !== LM.OCO_NONE ? { ocoLink: o.ocoLink } : {}) });
     }
   }
   return { slot, orders: orders.sort(compareOrders) };
