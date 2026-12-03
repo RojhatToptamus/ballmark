@@ -11,6 +11,7 @@ import { keypairSigner, sendAndConfirm, simulate, type WalletSigner } from "./sd
 import { rpcFetch } from "./sdk/rpc.ts";
 import { TxFailure } from "./sdk/errors.ts";
 import { readTokenAccount } from "./sdk/token.ts";
+import { requirePrivateFile } from "./files.ts";
 
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +23,8 @@ export function loadAdminKeypair(file: string, isLocal: boolean): Keypair {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify([...Keypair.generate().secretKey]), { mode: 0o600 });
   }
+  // the key controls the programs, the Dex and the mint: off localnet it must be private already
+  requirePrivateFile(file, "admin keypair", { fix: isLocal });
   return loadKeypair(file);
 }
 

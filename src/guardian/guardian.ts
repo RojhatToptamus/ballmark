@@ -51,17 +51,22 @@ export function carryStep(mk: L.Market, target: bigint): bigint {
   return M - target > lim ? M - lim : target;
 }
 
-/** State files written before the per-market store existed were per cluster. They belong to the deployment that is
- *  current when this version first starts; their content moves into that market's store and the file is renamed. */
-function adoptLegacyState(dataDir: string, store: Store): State | null {
+/** A state file of the older per-cluster format names no market. Its events and deficit-reset progress move into this
+ *  market's store only when it was last written after the market was created (`writtenAfter`, ms); whether the market
+ *  is open is never taken from it. Returns the adopted part, or null. */
+export function adoptLegacyState(dataDir: string, store: Store, writtenAfter: number): Pick<State, "openingPrice" | "deficitReset"> | null {
   const file = path.join(dataDir, `guardian-state.${CLUSTER}.json`);
   if (!fs.existsSync(file)) return null;
+  if (fs.statSync(file).mtimeMs < writtenAfter) {
+    console.log(`[guardian] ${file} (older per-cluster format) was last written before this market was created; it is left as it is`);
+    return null;
+  }
   const old = JSON.parse(fs.readFileSync(file, "utf8")) as State & { events?: { at: string; slot: string; kind: string; detail: string; sig?: string }[] };
   store.atomic(() => (old.events ?? []).forEach((e, n) => store.addEvent({ type: "guardian", level: "info", id: `legacy:${n}`, at: e.at, slot: Number(e.slot),
     signature: e.sig?.split(" ")[0] ?? null, message: `${e.kind}: ${e.detail}` })));
   fs.renameSync(file, `${file}.migrated`);
   console.log(`[guardian] adopted ${file} (older per-cluster format) into this market's store and renamed it ${path.basename(file)}.migrated`);
-  return { opened: old.opened, openingPrice: old.openingPrice, deficitReset: old.deficitReset };
+  return { openingPrice: old.openingPrice, deficitReset: old.deficitReset };
 }
 
 /** What the keeper knows about its own liquidation: the position before, and the opposite side's ADL index before
@@ -85,6 +90,7 @@ export class Guardian {
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
+  private dataDir: string;
   /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
   health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
@@ -96,7 +102,8 @@ export class Guardian {
     const market = d.market.toBase58();
     this.lockFile = path.join(dataDir, `guardian-${market}.lock`);
     this.store = new Store(path.join(dataDir, `store.${CLUSTER}.${market}.sqlite`));
-    this.state = this.store.meta<State>("guardian") ?? adoptLegacyState(dataDir, this.store) ?? { opened: false };
+    this.dataDir = dataDir;
+    this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
     // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
     // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
@@ -213,7 +220,20 @@ export class Guardian {
     try { return await fn(); } finally { this.busy = false; }
   }
 
+  /** Files of the older per-cluster format are taken over on the first tick, when the market's state on chain is known. */
+  private adoptLegacy(mk: L.Market) {
+    if (this.store.meta<boolean>("legacyChecked")) return;
+    const writtenAfter = Date.parse(this.d.createdAt);
+    // positions above one raw unit exist only after an opening; maxOi is 1 before the opening and during a fixing
+    const opened = mk.maxOi > 1n || mk.oiLong > 1n || mk.oiShort > 1n;
+    const old = adoptLegacyState(this.dataDir, this.store, writtenAfter);
+    if (old) { this.state = { ...this.state, ...old, opened }; this.save(); }
+    this.oracle.adoptLegacy?.({ writtenAfter, allowActive: opened && mk.maxOi === 1n });
+    this.store.setMeta("legacyChecked", true);
+  }
+
   private async step(data: Buffer, mk: L.Market, slot: bigint) {
+    this.adoptLegacy(mk);
     if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
     if (mk.status !== L.STATUS.ACTIVE) return;
     if (L.deficitMode(data) && this.state.opened && !this.state.deficitReset) {

@@ -14,6 +14,7 @@ import { CLUSTER, DOCUMENTS_ALLOW_PRIVATE_HOSTS } from "../config.ts";
 import { downloadDocument } from "./download.ts";
 import type { ClaimStatus, ProposalInput, TransferClaimView } from "../sdk/api-types.ts";
 import { RequestError } from "./request-error.ts";
+import { writeFileAtomic } from "../files.ts";
 
 export type { ClaimStatus, ProposalInput };
 export interface StoredDocument { url: string | null; file: string; sha256: string; bytes: number; contentType: string; fetchedAt: string }
@@ -43,6 +44,8 @@ export interface TransferOracle {
   carryStepped(id: string): void;
   /** Called after every status change, including the proposal. */
   onChange(listener: (claim: TransferClaim) => void): void;
+  /** Take over a claims file of the older per-cluster format, if there is one (see AdminApprovalOracle). */
+  adoptLegacy?(o: { writtenAfter: number; allowActive: boolean }): void;
 }
 
 /** The published form of a claim: the stored file path stays on the server. */
@@ -71,21 +74,37 @@ export class AdminApprovalOracle implements TransferOracle {
   private claims: TransferClaim[] = [];
   private file: string; private docs: string;
   private listeners: ((c: TransferClaim) => void)[] = [];
-  /** Claims are kept per market. A claims file of the older per-cluster format belongs to the market that is
-   *  current when this version first starts, and is renamed to that market's file. */
-  constructor(dir: string, market: PublicKey) {
+  private legacy: string;
+  /** Claims are kept per market, in transfer-claims.<cluster>.<market>.json. */
+  constructor(dir: string, private market: PublicKey) {
     this.file = path.join(dir, `transfer-claims.${CLUSTER}.${market.toBase58()}.json`); this.docs = path.join(dir, "documents", market.toBase58());
+    this.legacy = path.join(dir, `transfer-claims.${CLUSTER}.json`);
     fs.mkdirSync(this.docs, { recursive: true });
-    const legacy = path.join(dir, `transfer-claims.${CLUSTER}.json`);
-    if (!fs.existsSync(this.file) && fs.existsSync(legacy)) {
-      fs.renameSync(legacy, this.file);
-      console.log(`[guardian] adopted ${legacy} (older per-cluster format) as the transfer claims of market ${market.toBase58()}`);
-    }
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
+  }
+  /** A claims file of the older per-cluster format names no market. It is taken over only when this market has no
+   *  claims file yet and the old file was last written after the market was created (`writtenAfter`, ms). An active
+   *  claim in it (under review, approved or carrying) is taken over only with `allowActive` (the guardian passes: the
+   *  market is open and new positions are disabled, as during a fixing); otherwise it is marked rejected, with a note. */
+  adoptLegacy(o: { writtenAfter: number; allowActive: boolean }) {
+    if (fs.existsSync(this.file) || !fs.existsSync(this.legacy)) return;
+    if (fs.statSync(this.legacy).mtimeMs < o.writtenAfter) {
+      console.log(`[guardian] ${this.legacy} (older per-cluster format) was last written before market ${this.market.toBase58()} was created; it is left as it is`);
+      return;
+    }
+    const claims = JSON.parse(fs.readFileSync(this.legacy, "utf8")) as TransferClaim[], now = new Date().toISOString();
+    for (const c of claims) if (!o.allowActive && (c.status === "UNDER_REVIEW" || c.status === "APPROVED" || c.status === "CARRYING")) {
+      c.status = "REJECTED";
+      c.history.push({ at: now, status: "REJECTED", by: "guardian", note: "taken over from the older per-cluster claims file, but this market is not in a fixing" });
+    }
+    this.claims = claims;
+    this.save();
+    fs.renameSync(this.legacy, `${this.legacy}.migrated`);
+    console.log(`[guardian] adopted ${this.legacy} (older per-cluster format) as the transfer claims of market ${this.market.toBase58()}; renamed it ${path.basename(this.legacy)}.migrated`);
   }
   onChange(listener: (c: TransferClaim) => void) { this.listeners.push(listener); }
   private changed(c: TransferClaim) { for (const l of this.listeners) l(c); }
-  private save() { fs.writeFileSync(this.file, JSON.stringify(this.claims, null, 1)); }
+  private save() { writeFileAtomic(this.file, JSON.stringify(this.claims, null, 1)); }
   private must(id: string) { const c = this.get(id); if (!c) throw new RequestError(`unknown claim ${id}`, 404); return c; }
 
   /** `i` may come straight from a request body, so every field is checked here. */
@@ -99,7 +118,15 @@ export class AdminApprovalOracle implements TransferOracle {
     if (i.documentBase64) body = Buffer.from(i.documentBase64, "base64");
     else if (i.documentUrl) {
       // private hosts only on a local validator, where the end-to-end test serves its document from 127.0.0.1
-      const d = await downloadDocument(i.documentUrl, { allowPrivate: DOCUMENTS_ALLOW_PRIVATE_HOSTS, maxBytes: MAX_DOCUMENT_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS });
+      let d;
+      try { d = await downloadDocument(i.documentUrl, { allowPrivate: DOCUMENTS_ALLOW_PRIVATE_HOSTS, maxBytes: MAX_DOCUMENT_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS }); }
+      catch (e) {
+        // the details (resolved addresses, network errors) stay in the log: they would tell a caller about the network
+        console.error(`[guardian] document download for a proposal failed: ${(e as Error).message}`);
+        const status = e instanceof RequestError ? e.status : 502;
+        if (status === 400 && /must be an https? URL|not a valid URL/.test((e as Error).message)) throw e;
+        throw new RequestError(status === 413 ? "the document is larger than 10 MB" : "the document could not be downloaded from documentUrl", status === 400 ? 400 : status);
+      }
       body = d.body; contentType = mediaType(d.contentType ?? i.documentContentType);
     }
     else throw new RequestError("an official document is required (documentUrl or documentBase64)");
@@ -108,7 +135,7 @@ export class AdminApprovalOracle implements TransferOracle {
     const sha256 = crypto.createHash("sha256").update(body).digest("hex");
     const id = `${Date.now().toString(36)}-${sha256.slice(0, 8)}`;
     const file = path.join(this.docs, `${id}.bin`);
-    fs.writeFileSync(file, body);
+    writeFileAtomic(file, body);
     const now = new Date().toISOString();
     const c: TransferClaim = { id, player, feeEur: BigInt(fee).toString(), source, proposer, proposedAt: now,
       document: { url: i.documentUrl ?? null, file, sha256, bytes: body.length, contentType, fetchedAt: now },

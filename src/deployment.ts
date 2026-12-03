@@ -8,6 +8,7 @@ import * as L from "./percolator/index.ts";
 import { CLUSTER, DATA, DEPLOYMENT, ELF_DIR, IS_LOCAL, marketParams, PROGRAMS_FILE, RPC } from "./config.ts";
 import type { PlayerInfo } from "./sdk/api-types.ts";
 import type { ChainConfig } from "./sdk/config.ts";
+import { requirePrivateFile, writeFileAtomic } from "./files.ts";
 
 export interface Deployment {
   rpc: string; createdAt: string;
@@ -32,10 +33,11 @@ export function saveDeployment(d: Deployment, file = DEPLOYMENT) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const o: any = { ...d, marketId: d.marketId.toString(), oracle: [...d.oracle.secretKey] };
   for (const k of PK_FIELDS) o[k] = d[k].toBase58();
-  fs.writeFileSync(file, JSON.stringify(o, null, 1));
+  writeFileAtomic(file, JSON.stringify(o, null, 1), { mode: 0o600 }); // it holds the oracle's secret key
 }
 export function loadDeployment(file = DEPLOYMENT): Deployment {
   if (!fs.existsSync(file)) throw new Error(`no deployment at ${file}; run "pnpm bootstrap" first`);
+  requirePrivateFile(file, "deployment record (it holds the oracle's secret key)", { fix: true });
   const o = JSON.parse(fs.readFileSync(file, "utf8"));
   for (const k of PK_FIELDS) o[k] = new PublicKey(o[k]);
   // records written before player metadata existed store only the name
