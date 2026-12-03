@@ -68,6 +68,13 @@
   border-top: 7px solid var(--caution-strong);
 }
 
+.legendDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
 .legendNote,
 .caption {
   color: var(--text-2);
