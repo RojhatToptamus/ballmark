@@ -81,3 +81,26 @@ Status of the findings:
 | 1 to 11 | Fixed as described. |
 | 12 | Fixed, except that the TradingView attribution logo stays in the lower left of the plot. The license asks for it. It covers no data. |
 | 13 to 19 | Fixed as described. |
+
+## Second round
+
+The owner's follow-up asked for no sideways jump from the scrollbar, a stronger Markets page (sparklines, search,
+watchlist, one column grid), a new mark and a finer finish. The measurements below use classic 15 px scrollbars, as a
+mouse user sees them (headless Chrome draws overlay scrollbars that take no space). Each cell shows light / dark.
+
+| Page | 1440 | 1024 | 768 | 375 |
+|---|---|---|---|---|
+| Markets | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Market (no wallet) | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Market (wallet) | 0.0000 / 0.0000 | 0.0001 / 0.0001 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Portfolio (no wallet) | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Portfolio (wallet) | 0.0000 / 0.0000 | 0.0001 / 0.0001 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Transfers | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Operator | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+| Not found | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 |
+
+No page scrolls sideways. Opening a dialog, a sheet or the menu drawer no longer moves the page: the scroll lock's
+body margin, added on top of the reserved scrollbar gutter, is removed, and `layout.spec.ts` checks the header and
+the page title before, during and after a dialog. In the pre-opening phase the market page and the operator page
+render once the phase is known (CLS before that fix: up to 0.08 on the market page and 0.20 on the phone operator
+page).
