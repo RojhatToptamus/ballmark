@@ -1,0 +1,60 @@
+.banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 80ch;
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 3px solid var(--caution);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  background: var(--caution-tint);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.text {
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+
+.numbers {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
+
+.track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--caution);
+  transition: width var(--dur-layer) var(--ease);
+}
+
+.steps {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

@@ -99,8 +99,9 @@ export function useFixings() {
   return useQuery<TransferClaimView[], ApiFailure>({ queryKey: ["fixings"], queryFn: ({ signal }) => api.fixings(signal), refetchInterval: 10_000 });
 }
 
-export function useFixing(id: string) {
-  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: 10_000 });
+export function useFixing(id: string, enabled = true) {
+  const { pollMs } = useNetwork();
+  return useQuery<TransferClaimView, ApiFailure>({ queryKey: ["fixings", id], queryFn: ({ signal }) => api.fixing(id, signal), refetchInterval: Math.max(pollMs, 4_000), enabled });
 }
 
 /**

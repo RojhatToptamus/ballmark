@@ -179,3 +179,10 @@
     height: 44px;
   }
 }
+
+.auction {
+  margin-top: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-dense);
+  line-height: 20px;
+}
