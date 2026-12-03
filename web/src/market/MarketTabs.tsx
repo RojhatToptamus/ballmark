@@ -171,17 +171,25 @@ export function Positions() {
 const flagNames = (flags: number) =>
   [flags & ORDER_FLAG.PRICE_IMPROVE && "Price improve", flags & ORDER_FLAG.REDUCE_ONLY && "Reduce only", flags & ORDER_FLAG.POST_ONLY && "Post only"].filter(Boolean).join(", ");
 
-export function Orders() {
+/** The wallet's open orders. With a `title`, the heading row carries "Cancel all"; without, a toolbar above. */
+export function Orders({ title }: { title?: ReactNode } = {}) {
   const own = useOwnData("your orders");
   const { connection, chain } = useNetwork();
   const { publicKey } = useWallet();
   const keys = useTradingAccounts(publicKey).data;
   const run = useTx();
-  if ("view" in own) return own.view;
+  if ("view" in own)
+    return (
+      <>
+        {title}
+        {own.view}
+      </>
+    );
   const orders = chain ? own.snap.orders.filter((o) => o.marketId === chain.marketId).sort((a, b) => a.index - b.index) : [];
   if (orders.length === 0)
     return (
       <>
+        {title}
         {own.delayed}
         <Empty title="No open orders">Limit orders rest in your own book, up to 8 at a time. They do not reserve collateral.</Empty>
       </>
@@ -203,16 +211,23 @@ export function Orders() {
     });
   };
 
+  const cancelAll = (
+    <Button size="sm" variant="ghost" onClick={() => cancel("all")}>
+      Cancel all
+    </Button>
+  );
+
   return (
     <div className={t.scroll}>
-      {own.delayed}
-      {orders.length > 1 && (
-        <div className={t.toolbar}>
-          <Button size="sm" variant="ghost" onClick={() => cancel("all")}>
-            Cancel all
-          </Button>
+      {title ? (
+        <div className={t.headRow}>
+          {title}
+          {orders.length > 1 && cancelAll}
         </div>
+      ) : (
+        orders.length > 1 && <div className={t.toolbar}>{cancelAll}</div>
       )}
+      {own.delayed}
       <table role="table" className={`${t.table} ${t.stack}`}>
         <thead role="rowgroup">
           <tr role="row">

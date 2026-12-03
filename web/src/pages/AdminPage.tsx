@@ -179,20 +179,32 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
         </h3>
         <ClaimStatusText status={c.status} />
         <dl className={s.facts}>
-          <dt>Claimed fee</dt>
-          <dd>
-            <Num>{price(fee)}</Num> <span className={s.muted}>({eurMillions(fee)})</span>
-          </dd>
-          <dt>Current mark</dt>
-          <dd>{mark !== null ? <Num>{price(mark)}</Num> : <Skeleton width={72} />}</dd>
-          <dt>Move</dt>
-          <dd>{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width={56} />}</dd>
-          <dt>Source</dt>
-          <dd>{c.source}</dd>
-          <dt>Proposed by</dt>
-          <dd>{c.proposer}</dd>
-          <dt>SHA-256</dt>
-          <dd className={s.mono}>{c.document.sha256}</dd>
+          <div className={s.fact}>
+            <dt>Claimed fee</dt>
+            <dd>
+              <Num>{price(fee)}</Num> <span className={s.muted}>({eurMillions(fee)})</span>
+            </dd>
+          </div>
+          <div className={s.fact}>
+            <dt>Current mark</dt>
+            <dd>{mark !== null ? <Num>{price(mark)}</Num> : <Skeleton width={72} />}</dd>
+          </div>
+          <div className={s.fact}>
+            <dt>Move</dt>
+            <dd>{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width={56} />}</dd>
+          </div>
+          <div className={s.fact}>
+            <dt>Source</dt>
+            <dd>{c.source}</dd>
+          </div>
+          <div className={s.fact}>
+            <dt>Proposed by</dt>
+            <dd>{c.proposer}</dd>
+          </div>
+          <div className={s.fact}>
+            <dt>SHA-256</dt>
+            <dd className={s.mono}>{c.document.sha256}</dd>
+          </div>
         </dl>
 
         <label htmlFor={`${id}-note`} className={s.label}>
@@ -332,16 +344,22 @@ function Opening({ token }: { token: string | null }) {
       {x ? (
         <>
           <dl className={s.facts}>
-            <dt>Indicative price</dt>
-            <dd>{priceE6 !== null ? <><Num>{price(priceE6)}</Num> ({eurMillions(priceE6)})</> : "Bids and asks do not cross yet"}</dd>
-            <dt>Matched at that price</dt>
-            <dd>
-              <Num>{units(BigInt(x.matchedQty), "floor")}</Num> units
-            </dd>
-            <dt>Bids and asks</dt>
-            <dd>
-              <Num>{units(BigInt(x.bidQty), "floor")}</Num> and <Num>{units(BigInt(x.askQty), "floor")}</Num> units
-            </dd>
+            <div className={s.fact}>
+              <dt>Indicative price</dt>
+              <dd>{priceE6 !== null ? <><Num>{price(priceE6)}</Num> ({eurMillions(priceE6)})</> : "Bids and asks do not cross yet"}</dd>
+            </div>
+            <div className={s.fact}>
+              <dt>Matched at that price</dt>
+              <dd>
+                <Num>{units(BigInt(x.matchedQty), "floor")}</Num> units
+              </dd>
+            </div>
+            <div className={s.fact}>
+              <dt>Bids and asks</dt>
+              <dd>
+                <Num>{units(BigInt(x.bidQty), "floor")}</Num> and <Num>{units(BigInt(x.askQty), "floor")}</Num> units
+              </dd>
+            </div>
           </dl>
           <div className={s.row}>
             <Button variant="primary" disabled={!token || priceE6 === null} onClick={() => setConfirming(true)}>

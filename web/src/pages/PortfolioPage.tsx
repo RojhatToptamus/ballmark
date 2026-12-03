@@ -31,10 +31,13 @@ export function PortfolioPage() {
                 <Positions />
               </section>
               <section className={s.section} aria-labelledby="orders-title">
-                <h2 id="orders-title" className={s.sectionTitle}>
-                  Open orders
-                </h2>
-                <Orders />
+                <Orders
+                  title={
+                    <h2 id="orders-title" className={s.sectionTitle}>
+                      Open orders
+                    </h2>
+                  }
+                />
               </section>
               <section className={s.section} aria-labelledby="activity-title">
                 <h2 id="activity-title" className={s.sectionTitle}>

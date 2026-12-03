@@ -48,19 +48,27 @@ export function TransferPage() {
               Claim
             </h2>
             <dl className={s.facts}>
-              <dt>Fixed fee</dt>
-              <dd>
-                €{fixed(BigInt(c.feeEur) * 1_000_000n, 0)}{" "}
-                <span className={s.muted}>
-                  (target mark <Eur value={BigInt(c.feeEur)} />)
-                </span>
-              </dd>
-              <dt>Source</dt>
-              <dd>{c.source}</dd>
-              <dt>Proposed by</dt>
-              <dd>{c.proposer}</dd>
-              <dt>Proposed at</dt>
-              <dd>{fullTime(Date.parse(c.proposedAt))}</dd>
+              <div className={s.fact}>
+                <dt>Fixed fee</dt>
+                <dd>
+                  €{fixed(BigInt(c.feeEur) * 1_000_000n, 0)}{" "}
+                  <span className={s.muted}>
+                    (target mark <Eur value={BigInt(c.feeEur)} />)
+                  </span>
+                </dd>
+              </div>
+              <div className={s.fact}>
+                <dt>Source</dt>
+                <dd>{c.source}</dd>
+              </div>
+              <div className={s.fact}>
+                <dt>Proposed by</dt>
+                <dd>{c.proposer}</dd>
+              </div>
+              <div className={s.fact}>
+                <dt>Proposed at</dt>
+                <dd>{fullTime(Date.parse(c.proposedAt))}</dd>
+              </div>
             </dl>
           </section>
 
@@ -70,22 +78,28 @@ export function TransferPage() {
             </h2>
             <DocumentView claim={c} />
             <dl className={s.facts}>
-              <dt>SHA-256</dt>
-              <dd className={s.mono}>{c.document.sha256}</dd>
-              <dt>Address given by the proposer</dt>
-              <dd>
-                {c.document.url === null ? (
-                  <span className={s.muted}>None: the document was uploaded with the proposal</span>
-                ) : /^https?:\/\//i.test(c.document.url) ? (
-                  <a href={c.document.url} target="_blank" rel="noopener noreferrer">
-                    {c.document.url}
-                  </a>
-                ) : (
-                  <span className={s.mono}>{c.document.url}</span>
-                )}
-              </dd>
-              <dt>Fetched at</dt>
-              <dd>{fullTime(Date.parse(c.document.fetchedAt))}</dd>
+              <div className={s.fact}>
+                <dt>SHA-256</dt>
+                <dd className={s.mono}>{c.document.sha256}</dd>
+              </div>
+              <div className={s.fact}>
+                <dt>Address given by the proposer</dt>
+                <dd>
+                  {c.document.url === null ? (
+                    <span className={s.muted}>None: the document was uploaded with the proposal</span>
+                  ) : /^https?:\/\//i.test(c.document.url) ? (
+                    <a href={c.document.url} target="_blank" rel="noopener noreferrer">
+                      {c.document.url}
+                    </a>
+                  ) : (
+                    <span className={s.mono}>{c.document.url}</span>
+                  )}
+                </dd>
+              </div>
+              <div className={s.fact}>
+                <dt>Fetched at</dt>
+                <dd>{fullTime(Date.parse(c.document.fetchedAt))}</dd>
+              </div>
             </dl>
           </section>
 
@@ -95,14 +109,22 @@ export function TransferPage() {
                 On-chain execution
               </h2>
               <dl className={s.facts}>
-                <dt>Mark before</dt>
-                <dd>{c.execution.fromMark ? <Eur value={BigInt(c.execution.fromMark)} /> : DASH}</dd>
-                <dt>Started at slot</dt>
-                <dd>{c.execution.startedSlot !== null ? integer(c.execution.startedSlot) : DASH}</dd>
-                <dt>Finished at slot</dt>
-                <dd>{c.execution.finishedSlot !== null ? integer(c.execution.finishedSlot) : DASH}</dd>
-                <dt>Oracle updates</dt>
-                <dd>{c.execution.steps !== null ? integer(c.execution.steps) : DASH}</dd>
+                <div className={s.fact}>
+                  <dt>Mark before</dt>
+                  <dd>{c.execution.fromMark ? <Eur value={BigInt(c.execution.fromMark)} /> : DASH}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Started at slot</dt>
+                  <dd>{c.execution.startedSlot !== null ? integer(c.execution.startedSlot) : DASH}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Finished at slot</dt>
+                  <dd>{c.execution.finishedSlot !== null ? integer(c.execution.finishedSlot) : DASH}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Oracle updates</dt>
+                  <dd>{c.execution.steps !== null ? integer(c.execution.steps) : DASH}</dd>
+                </div>
               </dl>
             </section>
           )}
