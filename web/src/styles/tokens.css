@@ -175,8 +175,9 @@
   --w-field: 360px;
   --w-fact: 256px;
   --w-search: 280px;
-  --w-equity: 120px;
+  --w-equity: 136px;
   --w-wallet: 148px;
+  --w-wallet-compact: 96px;
   --w-address: 120px;
   --col-price: 112px;
   --col-change: 112px;
@@ -264,11 +265,11 @@
   --positive: oklch(0.760 0.150 152);
   --positive-solid: oklch(0.720 0.150 152);
   --positive-solid-hover: oklch(0.770 0.150 152);
-  --positive-tint: oklch(0.265 0.045 152);
+  --positive-tint: oklch(0.245 0.035 152);
   --negative: oklch(0.700 0.165 22);
   --negative-solid: oklch(0.680 0.175 22);
   --negative-solid-hover: oklch(0.730 0.165 22);
-  --negative-tint: oklch(0.275 0.055 22);
+  --negative-tint: oklch(0.250 0.045 22);
   --warning: oklch(0.820 0.130 80);
   --warning-tint: oklch(0.275 0.045 75);
   --warning-line: oklch(0.420 0.070 75);

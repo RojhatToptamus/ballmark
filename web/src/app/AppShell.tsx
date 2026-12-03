@@ -102,10 +102,12 @@ function AccountSummary() {
   const accounts = useTradingAccounts(publicKey).data;
   const snap = useUserSnapshot(publicKey).data;
   const wide = useMediaQuery("(width >= 64rem)");
-  if (!wide || !publicKey || !accounts?.portfolio) return null;
+  if (!wide) return null;
+  // The slot keeps its width without a trading account, so the readout appears without moving the other tools.
+  if (!publicKey || !accounts?.portfolio) return <span className={s.equitySlot} aria-hidden="true" />;
   const pf = snap?.portfolio;
   return (
-    <Link to="/portfolio" className={s.equity} aria-label={pf ? `Equity ${usdc(pf.equity)} USDC, open portfolio` : "Open portfolio"}>
+    <Link to="/portfolio" className={`${s.equitySlot} ${s.equity}`} aria-label={pf ? `Equity ${usdc(pf.equity)} USDC, open portfolio` : "Open portfolio"}>
       <span className={s.equityLabel}>Equity</span>
       <span className={s.equityValue}>{pf ? <Num>{usdc(pf.equity)}</Num> : <span className={s.equityPending}>—</span>} USDC</span>
     </Link>

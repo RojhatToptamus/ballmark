@@ -3,6 +3,7 @@
 }
 
 .compact {
+  width: var(--w-wallet-compact);
   padding-left: var(--space-3);
   padding-right: var(--space-3);
 }

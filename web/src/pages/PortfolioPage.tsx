@@ -29,15 +29,7 @@ export function PortfolioPage() {
       {publicKey ? (
         <>
           <Overview />
-          <Section id="positions" title="Position">
-            <Positions showMarket />
-          </Section>
-          <Section id="orders" title="Open orders">
-            <Orders showMarket />
-          </Section>
-          <Section id="activity" title="Activity">
-            <ActivityList />
-          </Section>
+          <Sections />
         </>
       ) : (
         <Empty title="No wallet connected" action={<Button variant="primary" onClick={openConnect}>Connect wallet</Button>}>
@@ -45,6 +37,36 @@ export function PortfolioPage() {
         </Empty>
       )}
     </div>
+  );
+}
+
+/**
+ * Position, orders and activity render together once the chain snapshot is read. Until then one placeholder stands
+ * for all three, so the sections appear in place instead of pushing each other down as each one loads.
+ */
+function Sections() {
+  const { publicKey } = useWallet();
+  const snapshot = useUserSnapshot(publicKey);
+  const accounts = useTradingAccounts(publicKey);
+  if (!snapshot.data && !snapshot.isError && !accounts.isError)
+    return (
+      <div className={s.sectionsLoading} aria-busy="true">
+        <Skeleton width="10ch" className={s.sectionTitle} />
+        <Skeleton width="100%" lines={3} />
+      </div>
+    );
+  return (
+    <>
+      <Section id="positions" title="Position">
+        <Positions showMarket />
+      </Section>
+      <Section id="orders" title="Open orders">
+        <Orders showMarket />
+      </Section>
+      <Section id="activity" title="Activity">
+        <ActivityList />
+      </Section>
+    </>
   );
 }
 
