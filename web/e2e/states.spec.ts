@@ -1,3 +1,4 @@
+import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 
 // Blocked actions and failure states. Outages of the market service are simulated by intercepting its requests in
@@ -20,6 +21,22 @@ test("when the market service stops answering, the last values stay and say they
   await expect(page.getByText(/^Not updated: The market service cannot be reached/)).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText(/Market data delayed|Market service unavailable/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // The chain still answers, so the values the market account holds are read from it.
+  await expect(page.getByText(/The mark, the band, open interest and the oracle age are read from the chain\./)).toBeVisible();
+});
+
+test("a stale oracle shows the market as paused, not as open", async ({ page, request }) => {
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  const age = config.market.params.maxStalenessSlots + 1;
+  await page.route("**/api/state", async (route) => {
+    const res = await route.fetch();
+    const state = (await res.json()) as MarketState;
+    await route.fulfill({ response: res, json: { ...state, phase: "OPEN", oracleAgeSlots: age, lastOracleSlot: state.slot - age } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("main").getByText("Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText(`The oracle has not updated for ${age.toLocaleString("en-US")} slots.`, { exact: false })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Open", { exact: true })).toHaveCount(0);
 });
 
 test("an answer that does not match the contract is not shown", async ({ page }) => {
