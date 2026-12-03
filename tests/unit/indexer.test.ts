@@ -203,4 +203,5 @@ test("a keeper liquidation shows its size and ADL only if it executed as simulat
   assert.match(at("sig12", "guardian")[0]?.message ?? "", /executed differently from its simulation/);
   assert.equal(at("sig12", "adl").length, 0, "no ADL details from a simulation that did not match");
   for (const sig of ["sig12", "sig13"]) assert.match(at(sig, "liquidation")[0]?.message ?? "", /raw basis of 100 was liquidated.*size in units is not known/);
+  assert.deepEqual(["sig11", "sig12", "sig13"].map((sig) => (at(sig, "liquidation")[0] as { qtyKind?: string } | undefined)?.qtyKind), ["units", "raw", "raw"]);
 });

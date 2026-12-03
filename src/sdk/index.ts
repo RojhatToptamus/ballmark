@@ -8,7 +8,7 @@ export { fetchRestingOrders, orderFromWire, orderToWire, compareOrders, type Res
 export { marketView, portfolioView, ownOrders, freeOrderSlot, readUserSnapshot, type MarketView, type MarketParamsView, type PortfolioView, type PositionView, type OwnOrder, type UserSnapshot } from "./reads.ts";
 export { refreshIx, createTradingAccountIxs, depositIxs, withdrawIxs, placeOrderIxs, cancelOrderIxs, fillIxs, type OrderInput, type FillTarget } from "./instructions.ts";
 export { planTake, planClose, fillPrice, MAX_FILLS_PER_TRANSACTION, DEFAULT_SLIPPAGE_BPS, type TakeRequest, type TakePlan, type PlannedFill, type MarketContext } from "./planner.ts";
-export { previewTake, takeIxs, type TradePreview, type SimulatedFill } from "./preview.ts";
+export { previewTake, previewClose, takeIxs, type TradePreview, type SimulatedFill } from "./preview.ts";
 export { simulate, sendAndConfirm, keypairSigner, transactionSize, unitsFor, encodeBase58, MAX_COMPUTE_UNITS, MAX_TRANSACTION_BYTES, type WalletSigner, type TxStatus, type Simulation, type SendOptions } from "./transactions.ts";
 export { TxFailure, describeFailure, errorCodeName, failureFromError, type FailureKind, type FailureDetails } from "./errors.ts";
 export { parseCoreEvents, type CoreEvent } from "./events.ts";

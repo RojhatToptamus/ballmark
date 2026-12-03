@@ -20,6 +20,7 @@
     "test:unit": "SOLANA_RPC_URL=http://127.0.0.1:8899 SOLANA_CLUSTER=localnet tsx --test tests/unit/*.test.ts",
     "test:close-band": "tsx --env-file-if-exists=.env tests/close-band.ts",
     "test:opening-dust": "tsx --env-file-if-exists=.env tests/opening-dust.ts",
+    "test:close-exact": "tsx --env-file-if-exists=.env tests/close-exact.ts",
     "test": "pnpm typecheck && pnpm test:unit && pnpm test:e2e && pnpm test:deficit && pnpm test:wallet",
     "web:dev": "pnpm --filter @ballmark/web dev",
     "web:build": "pnpm --filter @ballmark/web build",

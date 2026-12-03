@@ -66,3 +66,38 @@ export function rawReduction(qty: bigint, rawLeg: bigint, rawSide: bigint, oiSid
   const c = mulDivCeil(qty, rawSide, oiSide), r = c === 0n ? 1n : c;
   return r < rawLeg ? r : rawLeg;
 }
+
+/** Open interest and raw basis of one side of a market. */
+export interface SideTotals { oi: bigint; raw: bigint }
+/** Before one netted fill (core mode 4): the taker's leg that is being closed and its side, and the maker's leg on the
+ *  other side (0: the maker has none) and that side. */
+export interface CloseState { leg: bigint; side: SideTotals; maker: bigint; other: SideTotals }
+
+/** One netted fill of `qty` against a taker who closes, as Program.lean tradeNettedCore executes it: both sides first
+ *  close what both can (mode 1, which lowers both sides' open interest and raw basis, the raw basis rounded up), then
+ *  the taker hands what is left of its leg to the maker (mode 2 or 3, which moves raw basis and leaves both sides as
+ *  they are), and whatever is still left opens a position on the other side for the taker (`opened`). */
+export function nettedClose(s: CloseState, qty: bigint): { state: CloseState; opened: bigint } {
+  const min = (a: bigint, b: bigint) => (a < b ? a : b);
+  let { leg, maker, side, other } = s;
+  const both = min(qty, min(closeCap(leg, side.oi, side.raw), closeCap(maker, other.oi, other.raw)));
+  if (both > 0n) {
+    const rt = rawReduction(both, leg, side.raw, side.oi), rm = rawReduction(both, maker, other.raw, other.oi);
+    leg -= rt; maker -= rm;
+    side = { oi: side.oi - both, raw: side.raw - rt }; other = { oi: other.oi - both, raw: other.raw - rm };
+  }
+  let left = qty - both;
+  const handOff = min(left, closeCap(leg, side.oi, side.raw));
+  if (handOff > 0n) { leg -= rawReduction(handOff, leg, side.raw, side.oi); left -= handOff; }
+  return { state: { leg, maker, side, other }, opened: left };
+}
+
+/** The largest quantity of one netted fill that does not open the other side, and that leaves the taker's leg at
+ *  exactly zero when the fill closes it. It is the close cap, except when the maker can close part of it only: then
+ *  the rounded-up raw reduction of that part leaves a close cap one raw unit short, and the close cap would cross zero. */
+export function exactCloseQty(s: CloseState): bigint {
+  const cap = closeCap(s.leg, s.side.oi, s.side.raw), makerCap = closeCap(s.maker, s.other.oi, s.other.raw);
+  if (makerCap === 0n || makerCap >= cap) return cap;
+  const r = rawReduction(makerCap, s.leg, s.side.raw, s.side.oi);
+  return makerCap + closeCap(s.leg - r, s.side.oi - makerCap, s.side.raw - r);
+}

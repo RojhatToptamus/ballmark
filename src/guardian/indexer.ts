@@ -339,8 +339,9 @@ export class Indexer {
     const owner = d?.owner ?? this.store.ownerOf(portfolio, "portfolio") ?? portfolio;
     const qty = d?.qty ?? e.rawClose.toString(), markPrice = d?.markPrice ?? this.store.markAt(at.slot) ?? "0";
     const text = d ? undefined : `A position with a raw basis of ${units(e.rawClose)} was liquidated near the mark ${price(markPrice)}; liquidation fee ${usdc(fee)}${shortfall !== "0" ? `, uncovered loss ${usdc(shortfall)}` : ""}. The raw basis is the size before the ADL index; this guardian did not send the liquidation, so the size in units is not known.`;
-    this.event(at, `${id}:liquidation`, { type: "liquidation", owner, portfolio, qty, fee, shortfall, markPrice }, text);
-    this.activity(owner, at, id, { type: "liquidation", qty, fee, shortfall, markPrice });
+    const qtyKind = d ? "units" : "raw";
+    this.event(at, `${id}:liquidation`, { type: "liquidation", owner, portfolio, qty, qtyKind, fee, shortfall, markPrice }, text);
+    this.activity(owner, at, id, { type: "liquidation", qty, qtyKind, fee, shortfall, markPrice });
     if (!d?.adl) return;
     const { side, closedQty, indexBefore, indexAfter, wallets } = d.adl;
     this.event(at, `${id}:adl`, { type: "adl", side, closedQty, indexBefore, indexAfter });
