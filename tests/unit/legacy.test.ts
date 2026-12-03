@@ -1,4 +1,4 @@
-// Files of the older per-cluster format, and files that hold secrets.
+// Files of the older per-cluster format, files that hold secrets, and limits on transfer proposals.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
@@ -7,7 +7,8 @@ import path from "path";
 import { Keypair } from "@solana/web3.js";
 import { requirePrivateFile } from "../../src/files.ts";
 import { adoptLegacyState } from "../../src/guardian/guardian.ts";
-import { AdminApprovalOracle, type TransferClaim } from "../../src/guardian/transfer-oracle.ts";
+import { AdminApprovalOracle, feeProblem, type TransferClaim } from "../../src/guardian/transfer-oracle.ts";
+import { PROPOSALS } from "../../src/config.ts";
 import { Store } from "../../src/guardian/store.ts";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "legacy-"));
@@ -43,4 +44,16 @@ test("an active claim of an old per-cluster file is not taken over by a market t
   o.adoptLegacy({ writtenAfter: 0, allowActive: false });
   assert.deepEqual(o.list().map((c) => [c.id, c.status]), [["a", "REJECTED"], ["b", "DONE"]]);
   assert.equal(o.active(), undefined);
+});
+
+test("proposals: the fee must be a price the core accepts with a usable cap; text and open proposals are bounded", async () => {
+  assert.equal(feeProblem(10_000_000n), null);
+  assert.match(feeProblem(1_000_000_000_001n) ?? "", /highest price the core accepts/);
+  assert.match(feeProblem(26_000_000_000n) ?? "", /cap would be below one unit/);
+  const o = new AdminApprovalOracle(tmp(), Keypair.generate().publicKey);
+  const proposal = (n: number, player = "Player") => ({ player, feeEur: String(10_000_000 + n), source: "club statement", proposer: "tester", documentBase64: Buffer.from(`doc ${n}`).toString("base64") });
+  await assert.rejects(o.propose(proposal(0, "x".repeat(101))), /player must be at most 100 characters/);
+  await assert.rejects(o.propose({ ...proposal(0), feeEur: "26000000000" }), /below one unit/);
+  for (let n = 0; n < PROPOSALS.maxOpen; n++) await o.propose(proposal(n));
+  await assert.rejects(o.propose(proposal(99)), /already wait for a decision/);
 });

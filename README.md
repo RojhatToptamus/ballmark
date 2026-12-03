@@ -116,21 +116,29 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /config` | — | Public deployment data for browsers: cluster, RPC URL, program ids, Dex, mint, vault, market, player, risk parameters, faucet settings. No secrets |
 | `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |
 | `GET /book` | — | All live resting orders of the market, aggregated from the personal books (refreshed at most once per second) |
-| `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts (null when not created) and its test-USDC token account address |
+| `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts at their derived addresses (null when not created) and its test-USDC token account address. Accounts at other addresses: SDK `findTradingAccounts` with `scan` |
 | `GET /accounts/:owner/activity` | — | The wallet's indexed history: account creation, faucet grants, deposits, withdrawals, orders, fills, liquidations, ADL reductions, forced closes |
 | `GET /portfolio/:address` | — | One portfolio (`PortfolioSummary`): capital, locked margin, equity, margins, withdrawable, side, size after ADL, pending profit |
 | `GET /history/mark?since&limit` | — | Confirmed oracle updates, oldest first, each with its kind (opening, follow, heartbeat, carry; unknown if the guardian did not send it) |
 | `GET /history/trades?limit&before` | — | Indexed fills, newest first |
 | `GET /events?limit&before` | — | Market events with a plain sentence each: opening, open-interest cap changes, fixing steps, liquidations, ADL, deficit reset, guardian warnings |
 | `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
-| `GET /fixings`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata |
+| `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
-| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer, documentUrl}` or `documentBase64` |
+| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer, documentUrl}` or `documentBase64`. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
 | `POST /fixings/:id/review` | `x-admin-token` | Take a proposal under review; new positions are disabled on-chain. Refused (HTTP 409) before the opening |
 | `POST /fixings/:id/approve` | `x-admin-token` | Approve a claim under review; the mark is carried to the fee |
 | `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
 | `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
+
+API reads use their own RPC connection with its own `RPC_MAX_RPS` budget, so keeper and oracle transactions never
+wait behind them. `GET /state` and `GET /health` are cached for 1 second, `GET /book` for 1 second, `GET /auction`
+for 2 seconds and `GET /config` for 10 seconds.
+
+A transfer fee is the price the mark is carried to, so a proposal and an approval are refused when the fee is above
+the core's highest price or when the open-interest cap at that price (25,000 test USDC / price) would be below one
+unit, that is above EUR 25 billion.
 
 Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for the next page. The history comes
 from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new

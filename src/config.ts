@@ -85,6 +85,13 @@ const apiPort = Number(envInt("GUARDIAN_PORT", 8787));
 // The end-to-end test serves its fixture document on GUARDIAN_PORT + 1.
 if (apiPort < 1 || apiPort > 65_534) throw new Error(`GUARDIAN_PORT must be between 1 and 65534, got ${apiPort}`);
 
+/** Transfer proposals (POST /fixings): proposals per client address and rolling hour (0 = no limit; off by default on
+ *  localnet, where every test client is 127.0.0.1), and proposals that may wait for a decision at the same time. */
+export const PROPOSALS = {
+  perIpPerHour: Number(envInt("FIXINGS_PER_IP_PER_HOUR", IS_LOCAL ? 0 : 5)),
+  maxOpen: Number(envInt("FIXINGS_MAX_OPEN", 20)),
+};
+
 export const GUARDIAN = {
   oiCapUsd: 25_000n * E6,        // nominal open-interest cap; maxOi (units) = oiCapUsd / mark
   tickMs: Number(envInt("GUARDIAN_TICK_MS", 1_000)),

@@ -10,7 +10,8 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import type { PublicKey } from "@solana/web3.js";
-import { CLUSTER, DOCUMENTS_ALLOW_PRIVATE_HOSTS } from "../config.ts";
+import { CLUSTER, DOCUMENTS_ALLOW_PRIVATE_HOSTS, E6, GUARDIAN, PROPOSALS } from "../config.ts";
+import * as L from "../percolator/index.ts";
 import { downloadDocument } from "./download.ts";
 import type { ClaimStatus, ProposalInput, TransferClaimView } from "../sdk/api-types.ts";
 import { RequestError } from "./request-error.ts";
@@ -65,10 +66,21 @@ const DOWNLOAD_TIMEOUT_MS = 15_000;
 const mediaType = (v: string | null | undefined) =>
   v && v.length <= 200 && /^[\w.+-]+\/[\w.+-]+(\s*;\s*[\w.-]+=("[^"\r\n]*"|[\w.+-]+))*$/.test(v.trim()) ? v.trim() : "application/octet-stream";
 
-const text = (v: unknown, name: string): string => {
+const text = (v: unknown, name: string, max = 100): string => {
   if (typeof v !== "string" || !v.trim()) throw new RequestError(`${name} is required`);
+  if (v.trim().length > max) throw new RequestError(`${name} must be at most ${max} characters`);
   return v.trim();
 };
+
+/** Why a transfer fee (whole euros, equal to the price in E6 units) cannot be carried out, or null. The mark is set to
+ *  the fee, so it must be a price the core accepts, and the open-interest cap at that price (oiCapUsd / price) must be
+ *  at least one unit, or the market could not reopen in a usable state. */
+export function feeProblem(fee: bigint): string | null {
+  if (fee <= 0n) return "feeEur must be a positive whole number of euros";
+  if (fee > L.MAX_PRICE) return `feeEur is above the highest price the core accepts (EUR ${L.MAX_PRICE.toLocaleString("en-US")})`;
+  if ((GUARDIAN.oiCapUsd * E6) / fee < E6) return "at this fee the open-interest cap would be below one unit";
+  return null;
+}
 
 export class AdminApprovalOracle implements TransferOracle {
   private claims: TransferClaim[] = [];
@@ -113,6 +125,10 @@ export class AdminApprovalOracle implements TransferOracle {
       if (i[k] !== undefined && typeof i[k] !== "string") throw new RequestError(`${k} must be a string`);
     const fee = String(i.feeEur ?? "");
     if (!/^\d+$/.test(fee) || BigInt(fee) === 0n) throw new RequestError("feeEur must be a positive whole number of euros");
+    const problem = feeProblem(BigInt(fee));
+    if (problem) throw new RequestError(problem);
+    if (this.claims.filter((c) => c.status === "PROPOSED").length >= PROPOSALS.maxOpen)
+      throw new RequestError(`${PROPOSALS.maxOpen} proposals already wait for a decision; try again after an administrator has decided some`, 429, { retryAfterSeconds: 600 });
     const player = text(i.player, "player"), source = text(i.source, "source"), proposer = text(i.proposer, "proposer");
     let body: Buffer, contentType = mediaType(i.documentContentType);
     if (i.documentBase64) body = Buffer.from(i.documentBase64, "base64");
@@ -161,6 +177,8 @@ export class AdminApprovalOracle implements TransferOracle {
     }
     if (decision === "APPROVE") {
       if (c.status !== "UNDER_REVIEW") throw new RequestError(`claim is ${c.status}; it must be UNDER_REVIEW before approval`, 409);
+      const problem = feeProblem(BigInt(c.feeEur));
+      if (problem) throw new RequestError(`${problem}; reject this claim instead`, 409);
       return this.move(c, "APPROVED", by, note);
     }
     if (c.status !== "PROPOSED" && c.status !== "UNDER_REVIEW") throw new RequestError(`claim is ${c.status}; it can no longer be rejected`, 409);

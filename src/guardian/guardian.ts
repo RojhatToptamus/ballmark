@@ -278,10 +278,10 @@ export class Guardian {
   }
 
   /** Uniform-price clearing of the resting orders; each order counts only up to what its portfolio can afford. */
-  private async clearing(mk: L.Market): Promise<{ c: Clearing; bidQty: bigint; askQty: bigint }> {
-    const orders = await this.client.orderBook();
+  private async clearing(mk: L.Market, client: Client = this.client): Promise<{ c: Clearing; bidQty: bigint; askQty: bigint }> {
+    const orders = await client.orderBook();
     const keys = [...new Map(orders.map((o) => [o.portfolio.toBase58(), o.portfolio])).values()];
-    const infos = keys.length ? await this.chain.conn.getMultipleAccountsInfo(keys, "confirmed") : [];
+    const infos = keys.length ? await client.chain.conn.getMultipleAccountsInfo(keys, "confirmed") : [];
     const pfls = new Map<string, L.Portfolio>();
     infos.forEach((info, i) => { if (info) pfls.set(keys[i].toBase58(), L.parsePortfolio(info.data)); });
     const c = clearAuction(mk, orders.map((o) => ({ isBuy: o.side === "bid", limitPrice: o.price, qty: o.qty, portfolio: o.portfolio.toBase58(), owner: o.owner.toBase58(),
@@ -337,8 +337,9 @@ export class Guardian {
   }
 
   /** Opening auction for GET /auction: the indicative clearing on the current books before the opening. */
-  async auction(): Promise<AuctionState> {
-    const { c, bidQty, askQty } = await this.clearing(await this.client.market());
+  /** `client`: the connection to read with (the API passes its own, so that its reads never delay the guardian). */
+  async auction(client: Client = this.client): Promise<AuctionState> {
+    const { c, bidQty, askQty } = await this.clearing(await client.market(), client);
     const pre = !this.state.opened;
     return { preOpening: pre, indicativePrice: pre && c.qty > 0n ? c.price.toString() : null, matchedQty: (pre ? c.qty : 0n).toString(),
       bidQty: bidQty.toString(), askQty: askQty.toString(), openingPrice: this.state.openingPrice ?? null };
@@ -387,8 +388,8 @@ export class Guardian {
   }
 
   /** Market state read from chain, for GET /state. */
-  async marketState(): Promise<MarketState> {
-    const [info, slot] = await Promise.all([this.chain.conn.getAccountInfo(this.d.market, "confirmed"), this.chain.conn.getSlot("confirmed")]);
+  async marketState(conn = this.chain.conn): Promise<MarketState> {
+    const [info, slot] = await Promise.all([conn.getAccountInfo(this.d.market, "confirmed"), conn.getSlot("confirmed")]);
     if (!info) throw new Error(`market account ${this.d.market.toBase58()} not found`);
     const mk = L.parseMarket(info.data), deficit = L.deficitMode(info.data), band = priceBand(mk.markPrice, mk.maxMoveBps);
     const age = BigInt(slot) - mk.lastOracleSlot;
