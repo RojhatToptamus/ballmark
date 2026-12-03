@@ -1,0 +1,181 @@
+// Transaction lifecycle for wallets and keypairs alike: simulate, sign, send, confirm by polling (no websocket),
+// rebroadcast until the blockhash expires. Every failure is a TxFailure.
+import {
+  ComputeBudgetProgram, Connection, Keypair, PublicKey, SendTransactionError, Transaction, TransactionInstruction,
+  TransactionMessage, VersionedTransaction, type MessageV0,
+} from "@solana/web3.js";
+import { failureFromError, TxFailure } from "./errors.ts";
+import { parseCoreEvents, type CoreEvent } from "./events.ts";
+
+/** What the SDK needs from a wallet (the wallet-adapter interface fits). */
+export interface WalletSigner {
+  publicKey: PublicKey;
+  signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T>;
+}
+
+export function keypairSigner(kp: Keypair): WalletSigner {
+  return {
+    publicKey: kp.publicKey,
+    async signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T> {
+      if (tx instanceof VersionedTransaction) tx.sign([kp]); else tx.partialSign(kp);
+      return tx;
+    },
+  };
+}
+
+export type TxStatus = "simulating" | "signing" | "sending" | "confirming" | "confirmed";
+
+export const MAX_COMPUTE_UNITS = 1_400_000;
+/** Largest serialized transaction the network accepts. */
+export const MAX_TRANSACTION_BYTES = 1232;
+/** Compute-unit limit for a transaction: what the simulation used plus a margin, since state can change before
+ *  execution (for example another fill, or ADL). */
+export const unitsFor = (consumed: number) => Math.min(MAX_COMPUTE_UNITS, Math.ceil(consumed * 1.2) + 20_000);
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const DUMMY_BLOCKHASH = PublicKey.default.toBase58(); // replaced by the RPC node in simulations
+
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+/** Base58 text of a signature or key. */
+export function encodeBase58(bytes: Uint8Array): string {
+  let n = 0n;
+  for (const b of bytes) n = (n << 8n) | BigInt(b);
+  let s = "";
+  while (n > 0n) { s = ALPHABET[Number(n % 58n)] + s; n /= 58n; }
+  for (const b of bytes) { if (b !== 0) break; s = "1" + s; }
+  return s;
+}
+
+function compile(payer: PublicKey, ixs: TransactionInstruction[], blockhash: string, units: number): MessageV0 {
+  return new TransactionMessage({ payerKey: payer, recentBlockhash: blockhash, instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units }), ...ixs] }).compileToV0Message();
+}
+
+/** Serialized size of a transaction with these instructions, including the compute-budget instruction and one
+ *  signature per required signer. Compare with MAX_TRANSACTION_BYTES. */
+export function transactionSize(payer: PublicKey, ixs: TransactionInstruction[]): number {
+  const m = compile(payer, ixs, DUMMY_BLOCKHASH, MAX_COMPUTE_UNITS);
+  return 1 + 64 * m.header.numRequiredSignatures + m.serialize().length;
+}
+
+const programIdsOf = (m: MessageV0) => m.compiledInstructions.map((ix) => m.staticAccountKeys[ix.programIdIndex]);
+/** Number of compute-budget instructions in front of the caller's instructions (a wallet may add its own). */
+function budgetOffset(m: MessageV0): number {
+  const ids = programIdsOf(m);
+  let n = 0;
+  while (n < ids.length && ids[n].equals(ComputeBudgetProgram.programId)) n++;
+  return n;
+}
+
+export interface Simulation {
+  ok: boolean;
+  slot: number;
+  unitsConsumed: number;
+  logs: string[];
+  /** Core events of the simulated execution (event.instruction counts the compute-budget instruction). */
+  events: CoreEvent[];
+  /** State after execution of the requested accounts, in request order; null when the account would not exist. */
+  accounts: (Buffer | null)[];
+  failure: TxFailure | null;
+}
+
+/** Simulate `ixs` with `payer` as fee payer. Signatures are not checked, so nothing has to be signed. */
+export async function simulate(conn: Connection, payer: PublicKey, ixs: TransactionInstruction[], opts: { accounts?: PublicKey[]; core?: PublicKey } = {}): Promise<Simulation> {
+  const m = compile(payer, ixs, DUMMY_BLOCKHASH, MAX_COMPUTE_UNITS);
+  let r;
+  try {
+    r = await conn.simulateTransaction(new VersionedTransaction(m), {
+      sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed",
+      accounts: opts.accounts?.length ? { encoding: "base64", addresses: opts.accounts.map((k) => k.toBase58()) } : undefined,
+    });
+  } catch (e) { throw new TxFailure("rpc", `simulation request failed: ${errorText(e)}`); }
+  const v = r.value, logs = v.logs ?? [];
+  return {
+    ok: !v.err, slot: r.context.slot, unitsConsumed: v.unitsConsumed ?? 0, logs, events: parseCoreEvents(logs, opts.core),
+    accounts: (v.accounts ?? []).map((a) => (a ? Buffer.from(a.data[0], "base64") : null)),
+    failure: v.err ? failureFromError("simulation", v.err, { programIds: programIdsOf(m), offset: 1, logs }) : null,
+  };
+}
+
+export interface SendOptions {
+  /** Further signers, e.g. new-account keypairs. They sign after the wallet, over the message the wallet returns. */
+  signers?: Keypair[];
+  onStatus?: (s: TxStatus) => void;
+  /** Fixed compute-unit limit. Without it the transaction is simulated first and the limit follows from the result. */
+  computeUnits?: number;
+  /** Longest status poll interval in ms (default 1,000); the first polls come sooner (300, 500, 800 ms).
+   *  Rebroadcast every 2 polls, expiry check every 3 polls. */
+  pollMs?: number;
+  /** Stop waiting after this many ms without a final status and report "timeout" (default 120,000). */
+  timeoutMs?: number;
+}
+
+/**
+ * Simulate (unless `computeUnits` is given), sign with the wallet, send with preflight, then poll the signature
+ * status and rebroadcast the same signed bytes until it is confirmed, fails, or its blockhash expires. The
+ * transaction is never re-signed: after "expired" it can no longer execute, after "timeout" its outcome is unknown.
+ */
+export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs: TransactionInstruction[], opts: SendOptions = {}): Promise<{ signature: string; slot: number }> {
+  const status = opts.onStatus ?? (() => {});
+  let units = opts.computeUnits;
+  if (units === undefined) {
+    status("simulating");
+    const sim = await simulate(conn, signer.publicKey, ixs);
+    if (sim.failure) throw sim.failure;
+    units = unitsFor(sim.unitsConsumed);
+  }
+
+  status("signing");
+  let latest;
+  try { latest = await conn.getLatestBlockhash("confirmed"); }
+  catch (e) { throw new TxFailure("rpc", `could not fetch a recent blockhash: ${errorText(e)}`); }
+  let signed: VersionedTransaction;
+  try { signed = await signer.signTransaction(new VersionedTransaction(compile(signer.publicKey, ixs, latest.blockhash, units))); }
+  catch (e) { throw new TxFailure("rejected", `the wallet did not sign: ${errorText(e)}`); }
+  if (opts.signers?.length) signed.sign(opts.signers);
+  const first = signed.signatures[0];
+  if (!first || first.every((b) => b === 0)) throw new TxFailure("rejected", "the wallet returned the transaction without its signature");
+  const signature = encodeBase58(first), raw = signed.serialize(), msg = signed.message as MessageV0;
+  const ctx = { programIds: programIdsOf(msg), offset: budgetOffset(msg), signature };
+  const ownBlockhash = msg.recentBlockhash === latest.blockhash;
+  const expired = async () => ownBlockhash
+    ? (await conn.getBlockHeight("confirmed")) > latest.lastValidBlockHeight
+    : !(await conn.isBlockhashValid(msg.recentBlockhash, { commitment: "confirmed" })).value;
+
+  status("sending");
+  try { await conn.sendRawTransaction(raw, { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 0 }); }
+  catch (e) {
+    if (!(e instanceof SendTransactionError)) { /* the node may have it; the loop below finds out */ }
+    else if (!/simulation failed/i.test(e.message)) throw new TxFailure("rpc", `the RPC node refused the transaction: ${e.message}`);
+    else {
+      // preflight failure: nothing was executed. Simulate again for the structured error.
+      const again = await conn.simulateTransaction(signed, { sigVerify: false, commitment: "confirmed" }).catch(() => null);
+      const err = again?.value.err;
+      if (err === "BlockhashNotFound" || /blockhash not found/i.test(e.message)) throw new TxFailure("expired", "the blockhash expired before the transaction was sent");
+      if (err) throw failureFromError("simulation", err, { ...ctx, signature: undefined, logs: again?.value.logs ?? undefined });
+      throw new TxFailure("simulation", `the RPC node rejected the transaction: ${e.message}`, { logs: e.logs });
+    }
+  }
+
+  status("confirming");
+  const poll = opts.pollMs ?? 1_000, deadline = Date.now() + (opts.timeoutMs ?? 120_000);
+  const early = [300, 500, 800];
+  for (let round = 1; ; round++) {
+    await sleep(Math.min(poll, early[round - 1] ?? poll));
+    let st;
+    try { st = (await conn.getSignatureStatuses([signature])).value[0]; } catch { st = undefined; }
+    if (st?.err) {
+      const tx = await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }).catch(() => null);
+      throw failureFromError("program", st.err, { ...ctx, logs: tx?.meta?.logMessages ?? undefined });
+    }
+    if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) { status("confirmed"); return { signature, slot: st.slot }; }
+    if (st === null && round % 3 === 0 && await expired().catch(() => false)) {
+      // one last look, including history, before declaring the transaction dead
+      await sleep(poll);
+      const last = await conn.getSignatureStatuses([signature], { searchTransactionHistory: true }).then((r) => r.value[0]).catch(() => undefined);
+      if (last === null) throw new TxFailure("expired", "the blockhash expired before the transaction was confirmed", { signature });
+    }
+    if (Date.now() > deadline) throw new TxFailure("timeout", `no final status after ${Math.round((opts.timeoutMs ?? 120_000) / 1000)} s`, { signature });
+    if (round % 2 === 0 && !st) await conn.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});
+  }
+}

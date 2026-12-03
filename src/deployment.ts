@@ -1,8 +1,8 @@
 // One deployment = our two programs + one Dex + one test-USDC mint + one player market.
 import fs from "fs";
 import path from "path";
-import { Keypair, PublicKey, LAMPORTS_PER_SOL } from "@solana/web3.js";
-import { createMint, createAccount } from "@solana/spl-token";
+import { Keypair, PublicKey, LAMPORTS_PER_SOL, SystemProgram, TransactionInstruction } from "@solana/web3.js";
+import { ACCOUNT_SIZE, MINT_SIZE, TOKEN_PROGRAM_ID, createInitializeAccount3Instruction, createInitializeMint2Instruction } from "@solana/spl-token";
 import { Chain } from "./chain.ts";
 import * as L from "./percolator/index.ts";
 import { CLUSTER, DATA, DEPLOYMENT, ELF_DIR, IS_LOCAL, marketParams, PROGRAMS_FILE, RPC } from "./config.ts";
@@ -72,13 +72,20 @@ export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeh
   const say = opts.say ?? console.log, admin = chain.payer;
   if (!opts.player.name.trim()) throw new Error("the player name is required");
   if (IS_LOCAL && (await chain.conn.getBalance(admin.publicKey)) < 20 * LAMPORTS_PER_SOL)
-    await chain.conn.confirmTransaction(await chain.conn.requestAirdrop(admin.publicKey, 100 * LAMPORTS_PER_SOL), "confirmed");
+    await chain.airdrop(admin.publicKey, BigInt(100 * LAMPORTS_PER_SOL));
   const programs = await deployPrograms(chain, say);
   const signatures: Record<string, string> = { ...programs.signatures };
   const P = programs.percolator;
-  const mint = await createMint(chain.conn, admin, admin.publicKey, null, L.COLLATERAL_DECIMALS);
-  const feeVault = await createAccount(chain.conn, admin, mint, admin.publicKey, Keypair.generate());
-  const keeperToken = await createAccount(chain.conn, admin, mint, admin.publicKey, Keypair.generate());
+  const rent = (n: number) => chain.conn.getMinimumBalanceForRentExemption(n, "confirmed");
+  const newTokenAccount = async (label: string, space: number, init: (k: PublicKey) => TransactionInstruction) => {
+    const kp = Keypair.generate();
+    await chain.send(label, [SystemProgram.createAccount({ fromPubkey: admin.publicKey, newAccountPubkey: kp.publicKey, lamports: await rent(space), space, programId: TOKEN_PROGRAM_ID }), init(kp.publicKey)], [kp]);
+    return kp.publicKey;
+  };
+  const mint = await newTokenAccount("create test-USDC mint", MINT_SIZE, (k) => createInitializeMint2Instruction(k, L.COLLATERAL_DECIMALS, admin.publicKey, null));
+  // the market creator's fee account and the keeper's liquidation-fee account, both held by the admin
+  const feeVault = await newTokenAccount("create fee vault", ACCOUNT_SIZE, (k) => createInitializeAccount3Instruction(k, mint, admin.publicKey));
+  const keeperToken = await newTokenAccount("create keeper token account", ACCOUNT_SIZE, (k) => createInitializeAccount3Instruction(k, mint, admin.publicKey));
   const dex = await chain.newAccount(P, L.DEX_SIZE, "create Dex account");
   const [vault] = L.deriveDexVault(P, dex);
   signatures.initDex = await chain.send("InitDex", [L.initDex(P, { dex, admin: admin.publicKey, mint, feeVault, decimals: L.COLLATERAL_DECIMALS, createFee: 0n })]);

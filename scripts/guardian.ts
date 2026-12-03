@@ -9,6 +9,7 @@ import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
 
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin), d = loadDeployment();
+chain.keepLog = false; // a long-running service keeps no in-memory transaction list
 const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA), DATA);
 const token = process.env.ADMIN_TOKEN ?? crypto.randomBytes(16).toString("hex");
 const { apiHost: host, apiPort: port } = GUARDIAN;
