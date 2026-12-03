@@ -1,6 +1,6 @@
 // The connected wallet's trading account and wallet balances, under the ticket. Every number comes from one chain
 // snapshot (SDK readUserSnapshot).
-import type { FaucetResult } from "@ballmark/sdk/api-types";
+import type { FaucetResult, FaucetSolSkipped } from "@ballmark/sdk/api-types";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { PublicKey } from "@solana/web3.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -124,6 +124,15 @@ function Row({ label, value, unit }: { label: ReactNode; value: ReactNode; unit?
 
 const grantText = (usdcE6: bigint, lamports: bigint) => `${usdc(usdcE6)} test USDC${lamports > 0n ? ` and ${sol(lamports)} SOL` : ""}`;
 
+/** Why a grant came without SOL. Null when the faucet gives no SOL on this deployment, which its description says. */
+const SOL_SKIPPED: Record<FaucetSolSkipped, string | null> = {
+  disabled: null,
+  already_received: "No SOL this time: this wallet already received SOL from the faucet.",
+  wallet_has_sol: "No SOL this time: this wallet already holds SOL for fees.",
+  hourly_cap: "No SOL this time: the faucet reached its hourly limit for SOL. Try again later.",
+  admin_reserve: "No SOL this time: the faucet's SOL is running low.",
+};
+
 function faucetFailure(e: unknown): string {
   if (e instanceof ApiFailure && e.status === 429 && e.retryAfterSeconds !== undefined) return `The test faucet is at its limit. Try again in ${duration(e.retryAfterSeconds)}.`;
   if (e instanceof ApiFailure && e.status === 403) return "The test faucet is off on this deployment.";
@@ -139,6 +148,8 @@ function TestFaucet({ owner }: { owner: PublicKey }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["snapshot"] }),
   });
   const info = config.data?.faucet;
+  // On a local validator SOL is airdropped with every grant; elsewhere only once, to a wallet with almost no SOL.
+  const local = network?.kind === "test" && network.name === "localnet";
   if (!info) return null;
   if (!info.enabled) return <p className={s.note}>The test faucet is off on this deployment.</p>;
 
@@ -148,7 +159,10 @@ function TestFaucet({ owner }: { owner: PublicKey }) {
         <p className={s.faucetText}>
           <span className={s.faucetTitle}>Test faucet</span>
           <span className={s.note}>
-            {grantText(BigInt(info.usdc), BigInt(info.solLamports))} per request, once every {duration(info.cooldownSeconds)}. Test funds have no value.
+            {local ? grantText(BigInt(info.usdc), BigInt(info.solLamports)) : grantText(BigInt(info.usdc), 0n)} per request, once every{" "}
+            {duration(info.cooldownSeconds)}.{" "}
+            {!local && BigInt(info.solLamports) > 0n && `A wallet with almost no SOL also gets ${sol(BigInt(info.solLamports))} SOL for fees, once. `}
+            Test funds have no value.
           </span>
         </p>
         <Button size="sm" onClick={() => grant.mutate()} loading={grant.isPending}>
@@ -159,6 +173,7 @@ function TestFaucet({ owner }: { owner: PublicKey }) {
         {grant.isSuccess && (
           <p className={s.note}>
             Received {grantText(BigInt(grant.data.usdc), BigInt(grant.data.solLamports))}.{" "}
+            {grant.data.solSkipped && SOL_SKIPPED[grant.data.solSkipped] && <>{SOL_SKIPPED[grant.data.solSkipped]} </>}
             {grant.data.signatures.map((sig, i) => {
               const link = explorerUrl("tx", sig, network, config.data?.rpcUrl);
               return link ? (
