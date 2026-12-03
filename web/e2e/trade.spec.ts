@@ -1,3 +1,4 @@
+import { fillPrice, orderFromWire } from "@ballmark/sdk";
 import type { BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
@@ -58,12 +59,16 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   const state = (await (await request.get("/api/state")).json()) as MarketState;
   expect(state.phase, "the market must be open for this test").toBe("OPEN");
   const book = (await (await request.get("/api/book")).json()) as BookSnapshot;
-  const mark = BigInt(state.markPrice), high = BigInt(state.band.high), low = BigInt(state.band.low);
-  const asks = book.orders.filter((o) => o.side === "ask").map((o) => BigInt(o.price));
-  const bestAsk = asks.length ? asks.reduce((a, b) => (a < b ? a : b)) : high;
-  // A's ask goes between the mark and the best ask, so B's market buy fills it first.
-  const askPrice = mark + (bestAsk - mark) / 2n;
-  const bidPrice = low + (mark - low) / 2n;
+  const mark = BigInt(state.markPrice), band = { low: BigInt(state.band.low), high: BigInt(state.band.high) };
+  // The price a market buy pays each resting ask now, by the SDK's rule. Orders of earlier runs may rest anywhere.
+  const fills = book.orders.filter((o) => o.side === "ask").map((o) => fillPrice(orderFromWire(o), { markPrice: mark, band, slot: BigInt(book.slot) }));
+  const bestAsk = fills.reduce<bigint>((best, p) => (p !== null && p < best ? p : best), band.high + 1n);
+  // A's ask goes strictly below every other takeable ask, between the mark and the best ask when there is room, so
+  // B's market buy fills it first. A's bid rests below its ask.
+  const floor = bestAsk > mark + 1n ? mark : band.low;
+  expect(bestAsk > floor + 1n, "the book leaves no takeable price below the best ask").toBe(true);
+  const askPrice = floor + (bestAsk - floor) / 2n;
+  const bidPrice = band.low + (askPrice - band.low) / 2n;
 
   const maker = await (await browser.newContext()).newPage();
   const taker = await (await browser.newContext()).newPage();

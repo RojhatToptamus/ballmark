@@ -14,7 +14,8 @@ test("a wallet without SOL is told to get test funds before it creates an accoun
 
 test("when the market service stops answering, the last values stay and say they are delayed", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Trade band limit").first().or(page.getByText("No resting orders"))).toBeVisible();
+  // Present once the book has loaded, whatever the deployment's orders are.
+  await expect(page.getByRole("table", { name: "Order book" }).or(page.getByText("No resting orders"))).toBeVisible();
   await page.route("**/api/**", (route) => route.abort());
   await expect(page.getByText(/^Not updated: The market service cannot be reached/)).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText(/Market data delayed|Market service unavailable/);
@@ -24,7 +25,9 @@ test("when the market service stops answering, the last values stay and say they
 test("an answer that does not match the contract is not shown", async ({ page }) => {
   await page.route("**/api/state", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ phase: "OPEN" }) }));
   await page.goto("/");
-  await expect(page.getByText("Market state unavailable")).toBeVisible();
+  // The market header says what is missing; the status bar, present on every page, says the data is unavailable.
+  await expect(page.getByRole("main").getByText("Market state unavailable")).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText("Market data unavailable");
   await expect(page.getByText(/sent data this app cannot read/).first()).toBeVisible();
   await expect(page.getByText("Implied transfer value")).toHaveCount(0);
 });

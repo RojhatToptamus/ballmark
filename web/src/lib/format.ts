@@ -60,6 +60,9 @@ export function units(v: bigint, rounding: Rounding = "nearest"): string {
 /** Lamports as SOL with up to four decimals: "0.0136". */
 export const sol = (lamports: bigint, rounding: Rounding = "floor") => trimZeros(fixed(lamports / 1_000n + (rounding === "ceil" && lamports % 1_000n ? 1n : 0n), 4, rounding));
 
+/** Lamports as SOL to the last lamport, for network fees: 5000n → "0.000005". */
+export const solExact = (lamports: bigint) => trimZeros(`${group((lamports / 1_000_000_000n).toString())}.${(lamports % 1_000_000_000n).toString().padStart(9, "0")}`);
+
 /** A fraction in E6 (1,000,000 = 100%) as a percentage: 3529n → "0.35%". */
 export const percentE6 = (v: bigint, decimals = 2) => `${fixed(v * 100n, decimals)}%`;
 

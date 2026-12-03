@@ -9,7 +9,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["node"],
-    "paths": { "@ballmark/sdk/*": ["../src/sdk/*"] }
+    "allowImportingTsExtensions": true,
+    "paths": { "@ballmark/sdk": ["../src/sdk/index.ts"], "@ballmark/sdk/*": ["../src/sdk/*"] }
   },
   "include": ["vite.config.ts", "playwright.config.ts", "e2e"]
 }
