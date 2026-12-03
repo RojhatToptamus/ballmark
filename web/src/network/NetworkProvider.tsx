@@ -20,6 +20,8 @@ interface NetworkValue {
   rpcError: Error | null;
   /** Interval for history, events and claims: twice the poll interval on a local validator, four times elsewhere. */
   slowPollMs: number;
+  /** Why this deployment's configuration is refused (programs other than the build pins), or null. */
+  mismatch: string | null;
   /** Polling interval for live data: 2 s on a local validator, 4 s elsewhere. */
   pollMs: number;
 }
@@ -37,6 +39,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   // Each RPC request gets a time limit (web3.js sets none) and two retries for network errors and HTTP 502 to 504.
   const connection = useMemo(() => (rpcUrl ? new Connection(rpcUrl, { commitment: "confirmed", fetch: rpcFetch({ timeoutMs: 15_000, retries: 2 }) }) : null), [rpcUrl]);
   const chain = useMemo(() => (config.data ? chainConfig(config.data) : null), [config.data]);
+  const mismatch = useMemo(() => (config.data ? pinMismatch(config.data.programs) : null), [config.data]);
   const genesis = useQuery({
     queryKey: ["genesis", rpcUrl],
     queryFn: () => connection!.getGenesisHash(),
@@ -51,8 +54,8 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const slowPollMs = network?.kind === "test" && network.name === "localnet" ? pollMs * 2 : pollMs * 4;
 
   const value = useMemo<NetworkValue>(
-    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs }),
-    [config, connection, chain, network, genesis.error, pollMs, slowPollMs],
+    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch }),
+    [config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch],
   );
   return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }
@@ -61,4 +64,16 @@ export function useNetwork(): NetworkValue {
   const v = useContext(NetworkContext);
   if (!v) throw new Error("useNetwork outside NetworkProvider");
   return v;
+}
+
+/**
+ * A build for a public network can pin the program IDs it expects (VITE_PROGRAM_PERCOLATOR and
+ * VITE_PROGRAM_LIMIT_MATCHER). A configuration that names other programs is refused, so a changed or compromised
+ * market service cannot point the app at other programs. Without pins, nothing is checked here.
+ */
+function pinMismatch(programs: { percolator: string; limitMatcher: string }): string | null {
+  const pins = { percolator: import.meta.env.VITE_PROGRAM_PERCOLATOR as string | undefined, limitMatcher: import.meta.env.VITE_PROGRAM_LIMIT_MATCHER as string | undefined };
+  if ((pins.percolator && pins.percolator !== programs.percolator) || (pins.limitMatcher && pins.limitMatcher !== programs.limitMatcher))
+    return "This deployment names programs other than the ones this build expects, so the app does not use it.";
+  return null;
 }

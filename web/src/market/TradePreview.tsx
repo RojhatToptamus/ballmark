@@ -2,7 +2,8 @@
 // from the simulation of the transactions that would be sent.
 import type { TradePreview } from "@ballmark/sdk";
 import type { ReactNode } from "react";
-import { price, units, usdc } from "../lib/format";
+import { percentBps, price, units, usdc } from "../lib/format";
+import { useNetwork } from "../network/NetworkProvider";
 import { Num } from "../ui/Num";
 import { Term } from "../ui/Tip";
 import s from "./Ticket.module.css";
@@ -18,6 +19,9 @@ export function PreviewRow({ label, children }: { label: ReactNode; children: Re
 
 /** The simulated outcome of a market order. Every number comes from the simulation of the transactions. */
 export function TradePreviewRows({ p, requested }: { p: TradePreview; requested: bigint }) {
+  const params = useNetwork().config.data?.market.params;
+  const feeRate = params ? percentBps(params.tradeFeeBps) : "The trade fee";
+  const impactRate = params ? percentBps(params.impactFeeBps) : "The rate";
   const spread = p.fees.spread;
   const after = p.after;
   return (
@@ -38,10 +42,16 @@ export function TradePreviewRows({ p, requested }: { p: TradePreview; requested:
             <Num>{price(p.averagePrice)}</Num>
           </PreviewRow>
         )}
-        <PreviewRow label={<Term definition="0.2% of quantity × mark when a position opens or grows. Closing is free.">Trade fee</Term>}>
+        <PreviewRow label={<Term definition={`${feeRate} of quantity × mark when a position opens or grows. Closing is free.`}>Trade fee</Term>}>
           <Num>{usdc(p.fees.trade)}</Num> USDC
         </PreviewRow>
-        <PreviewRow label={<Term definition="Charged to the side that pays the spread when its trade pushes the market's premium further from zero.">Price-impact fee</Term>}>
+        <PreviewRow
+          label={
+            <Term definition={`Charged to the side that pays the spread when its trade pushes the market's premium further from zero: ${impactRate} × open interest × mark × the growth of the premium.`}>
+              Price-impact fee
+            </Term>
+          }
+        >
           <Num>{usdc(p.fees.impact)}</Num> USDC
         </PreviewRow>
         <PreviewRow label={<Term definition="The difference between the fill prices and the mark, settled in cash with the makers. Positions are then valued at the mark.">Spread</Term>}>

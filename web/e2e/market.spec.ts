@@ -34,3 +34,16 @@ test("the theme menu switches between light and dark", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: "Light" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
+
+test("deleting the test wallet key connects a new test wallet", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  const button = page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ });
+  const before = await button.getAttribute("aria-label");
+  await button.click();
+  await page.getByRole("menuitem", { name: "Delete test wallet key" }).click();
+  await page.getByRole("dialog", { name: "Delete the test wallet key?" }).getByRole("button", { name: "Delete key" }).click();
+  await expect(button).toBeVisible();
+  await expect(button).not.toHaveAttribute("aria-label", before!);
+});

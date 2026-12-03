@@ -36,7 +36,7 @@ export function ConnectWalletDialog({ open, onOpenChange }: { open: boolean; onO
   const busy = (w: Wallet) => connecting && (picked === w.adapter.name || wallet?.adapter.name === w.adapter.name);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Connect a wallet" description="Every trade is a transaction you sign. Ballmark never holds your keys.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Connect a wallet" description="Every trade is a transaction you sign. With a browser wallet, Ballmark never holds your keys. The test wallet is the exception: its key is stored by this app in this browser.">
       {error && picked && (
         <p className={s.error} role="alert">
           {describeWalletError(error)}

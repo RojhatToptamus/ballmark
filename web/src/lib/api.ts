@@ -10,6 +10,12 @@ import { array, base58, bool, DecodeError, type Decoder, i64, int, isoDate, lite
 /** Base URL of the guardian API. The dev server forwards /api to the guardian (see vite.config.ts). */
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
 
+/** A production build talks to a market service on another host only over https. */
+export const apiAddressProblem: string | null =
+  import.meta.env.PROD && /^http:\/\//i.test(BASE) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(BASE)
+    ? "This build is set to reach the market service without https, so it does not connect."
+    : null;
+
 export type ApiFailureKind = "unreachable" | "http" | "invalid";
 
 export class ApiFailure extends Error {

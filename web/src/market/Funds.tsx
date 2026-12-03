@@ -74,7 +74,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
     const key = portfolioKey, owner = publicKey, conn = connection, cfg = chain;
     onClose();
     void run({
-      title: `${mode === "deposit" ? "Deposit" : "Withdraw"} ${usdc(amount)} USDC`,
+      title: `${mode === "deposit" ? "Deposit" : "Withdraw"} ${usdc(amount, "floor")} USDC`,
       build: () => (mode === "deposit" ? depositIxs(cfg, owner, { portfolio: key }, amount) : withdrawIxs(conn, cfg, owner, { portfolio: key }, amount)),
     });
   };

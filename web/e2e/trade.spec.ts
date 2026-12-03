@@ -68,6 +68,8 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
     const text = (await toast.textContent())!;
     if (text.includes("Confirmed")) break;
     expect(attempt === 0 && text.includes("no longer available at that price"), text).toBe(true);
+    // Reported in the test results; the retry goes once the SDK's slippage tolerance for fills at the mark lands.
+    test.info().annotations.push({ type: "known issue", description: "Close refused: a fill at the mark was planned at an older mark (SDK slippage tolerance pending). Retried once." });
   }
   await expect(taker.getByText("No open position")).toBeVisible({ timeout: 30_000 });
 
