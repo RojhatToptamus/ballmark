@@ -59,7 +59,7 @@ export function Ticket({ side, onSideChange, bare = false }: TicketProps) {
     if (kind === "market" && status.openBlocked) return status.openBlocked;
     if (kind === "limit" && !status.ordersAllowed) return status.openBlocked;
     if (!publicKey) return null;
-    if (accounts.isError) return "Trading account lookup unavailable";
+    if (accounts.isError) return "Trading account lookup failed";
     if (accounts.isPending) return "Looking up your trading account";
     if (!accounts.data.portfolio) return "Create a trading account first";
     if (kind === "limit" && !limitParsed) return "Enter a limit price";

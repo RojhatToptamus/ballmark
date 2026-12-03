@@ -61,6 +61,15 @@ export const integer = (n: number) => group(String(Math.trunc(n)));
 
 export const shortAddress = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
 
+/** A wait in seconds as "45 s", "52 min" or "1 h 5 min". */
+export function duration(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.ceil(s / 60)} min`;
+  const h = Math.floor(s / 3600), m = Math.ceil((s % 3600) / 60);
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
 /** Relative time for the last hour ("12 s ago"), a clock time today, a date before that. */
 export function ago(atMs: number, nowMs: number): string {
   const s = Math.max(0, Math.floor((nowMs - atMs) / 1000));
