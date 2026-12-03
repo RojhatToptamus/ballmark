@@ -34,8 +34,11 @@ export function TransferPage() {
             <p className={s.lead}>
               <ClaimStatusText status={c.status} />
             </p>
-            {(c.status === "PROPOSED" || c.status === "UNDER_REVIEW") && (
-              <p className={s.lead}>This proposal has no effect on the market until an administrator approves it.</p>
+            {c.status === "PROPOSED" && <p className={s.lead}>This proposal has no effect on the market until an administrator reviews and approves it.</p>}
+            {c.status === "UNDER_REVIEW" && (
+              <p className={s.lead}>
+                Under review: new positions are off on-chain until an administrator approves or rejects it. The mark moves only after approval.
+              </p>
             )}
           </header>
 

@@ -20,6 +20,8 @@ export class ApiFailure extends Error {
     readonly status?: number,
     /** Set on a 429 answer: when the request may be repeated. */
     readonly retryAfterSeconds?: number,
+    /** The guardian's own reason for refusing the request, when it gave one. */
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiFailure";
@@ -58,7 +60,7 @@ async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = 
     // A 5xx without the API's error body comes from a proxy in front of a guardian that is down.
     if (reason === null && res.status >= 500) throw new ApiFailure("unreachable", path, "The guardian API could not be reached.", res.status);
     const retry = typeof fields.retryAfterSeconds === "number" ? fields.retryAfterSeconds : undefined;
-    throw new ApiFailure("http", path, reason ?? `The guardian API answered ${path} with HTTP ${res.status}.`, res.status, retry);
+    throw new ApiFailure("http", path, reason ?? `The guardian API answered ${path} with HTTP ${res.status}.`, res.status, retry, reason ?? undefined);
   }
   try {
     return decode(body, "answer");
