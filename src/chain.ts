@@ -74,6 +74,21 @@ export class Chain {
     if (!err) return null;
     return err?.InstructionError?.[1]?.Custom ?? -1;
   }
+  /** Wait until `sig` is confirmed, polling getSignatureStatuses (no websocket). */
+  async confirm(sig: string, timeoutMs = 60_000): Promise<void> {
+    for (const t0 = Date.now(); ; await sleep(400)) {
+      const st = (await this.conn.getSignatureStatuses([sig])).value[0];
+      if (st?.err) { const msg = JSON.stringify(st.err); throw new TxError("confirm", customCode(msg), msg); }
+      if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return;
+      if (Date.now() - t0 > timeoutMs) throw new Error(`transaction ${sig} was not confirmed within ${timeoutMs / 1000} s`);
+    }
+  }
+  /** Local validator only: SOL from the validator's faucet. */
+  async airdrop(to: PublicKey, lamports: bigint): Promise<string> {
+    const sig = await this.conn.requestAirdrop(to, Number(lamports));
+    await this.confirm(sig);
+    return sig;
+  }
   async data(k: PublicKey): Promise<Buffer> {
     const a = await this.conn.getAccountInfo(k, "confirmed");
     if (!a) throw new Error(`account ${k.toBase58()} not found`);

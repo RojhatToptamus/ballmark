@@ -1,41 +1,181 @@
-// HTTP API of the guardian service. Reads are public. Decisions on transfer claims and the opening need the
-// admin token. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
+// HTTP API of the guardian service; the wire format is src/sdk/api-types.ts. Reads are public. Decisions on
+// transfer claims and the opening need the admin token. The faucet is a rate-limited test facility. Nothing here
+// signs user transactions: users trade with their own keys, directly on-chain.
 import http from "http";
 import fs from "fs";
+import crypto from "crypto";
 import { PublicKey } from "@solana/web3.js";
+import { CLUSTER, GUARDIAN } from "../config.ts";
+import { chainConfigOf } from "../deployment.ts";
+import type { BookSnapshot, Health, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
+import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
+import { priceBand } from "../sdk/math.ts";
 import { Guardian } from "./guardian.ts";
+import { Faucet } from "./faucet.ts";
+import { claimView } from "./transfer-oracle.ts";
+import { RequestError } from "./request-error.ts";
 
-const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x instanceof PublicKey ? x.toBase58() : x));
-async function body(req: http.IncomingMessage): Promise<any> {
-  const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+export interface ApiOptions { port: number; host: string; adminToken: string; publicRpc: string; faucet: Faucet }
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-admin-token",
+  "access-control-expose-headers": "x-sha256, retry-after",
+};
+const MAX_BODY_BYTES = 16 * 1024 * 1024; // a proposal may carry a base64 document of up to 10 MB
+const DECISIONS = new Map([["review", "REVIEW"], ["approve", "APPROVE"], ["reject", "REJECT"]] as const);
+/** The guardian counts as healthy while a tick completed within this window. */
+const healthyWithinMs = Math.max(60_000, 20 * GUARDIAN.tickMs);
+
+/** A loader whose result is reused for `ms`; concurrent callers share one request, failures are not cached. */
+function cached<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
+  let at = 0, value: Promise<T> | null = null;
+  return () => {
+    if (!value || Date.now() - at > ms) {
+      at = Date.now();
+      const v = load();
+      value = v;
+      v.catch(() => { if (value === v) value = null; });
+    }
+    return value;
+  };
 }
 
-export function startApi(g: Guardian, port: number, adminToken: string): http.Server {
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://x"), seg = url.pathname.split("/").filter(Boolean);
-    const reply = (code: number, v: unknown) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*" }); res.end(json(v)); };
-    const admin = () => { if (req.headers["x-admin-token"] !== adminToken) throw Object.assign(new Error("admin token required"), { http: 401 }); return "admin"; };
-    try {
-      if (req.method === "GET" && seg[0] === "state") return reply(200, await g.status());
-      if (req.method === "GET" && seg[0] === "book") return reply(200, await g.client.orderBook());
-      if (req.method === "GET" && seg[0] === "portfolio" && seg[1]) return reply(200, await g.client.view(new PublicKey(seg[1])));
-      if (req.method === "GET" && seg[0] === "events") return reply(200, g.state.events);
-      if (req.method === "GET" && seg[0] === "fixings" && !seg[1]) return reply(200, g.oracle.list());
-      if (req.method === "GET" && seg[0] === "fixings" && seg[2] === "document") {
-        const c = g.oracle.get(seg[1]); if (!c) return reply(404, { error: "unknown claim" });
-        res.writeHead(200, { "content-type": c.document.contentType, "x-sha256": c.document.sha256 }); return res.end(fs.readFileSync(c.document.file));
-      }
-      if (req.method === "GET" && seg[0] === "fixings" && seg[1]) { const c = g.oracle.get(seg[1]); return c ? reply(200, c) : reply(404, { error: "unknown claim" }); }
-      if (req.method === "POST" && seg[0] === "fixings" && !seg[1]) return reply(201, await g.oracle.propose(await body(req)));
-      if (req.method === "POST" && seg[0] === "fixings" && ["review", "approve", "reject"].includes(seg[2])) {
-        const by = admin(), b = await body(req);
-        return reply(200, g.oracle.decide(seg[1], seg[2].toUpperCase() as "REVIEW" | "APPROVE" | "REJECT", b.by ?? by, b.note));
-      }
-      if (req.method === "POST" && seg[0] === "admin" && seg[1] === "open") { admin(); return reply(200, await g.open()); }
-      reply(404, { error: "not found" });
-    } catch (e) { reply((e as any).http ?? 400, { error: (e as Error).message }); }
+async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let n = 0;
+  for await (const c of req) {
+    n += (c as Buffer).length;
+    if (n > MAX_BODY_BYTES) throw new RequestError("request body too large", 413);
+    chunks.push(c as Buffer);
+  }
+  if (!n) return {};
+  let v: unknown;
+  try { v = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new RequestError("request body is not valid JSON"); }
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new RequestError("request body must be a JSON object");
+  return v as Record<string, unknown>;
+}
+
+function walletParam(s: unknown, name: string): PublicKey {
+  let k: PublicKey;
+  try { k = new PublicKey(String(s ?? "")); } catch { throw new RequestError(`${name} is not a valid public key`); }
+  if (!PublicKey.isOnCurve(k.toBytes())) throw new RequestError(`${name} must be a wallet address (an on-curve public key)`);
+  return k;
+}
+const optionalText = (v: unknown, name: string, max = 500): string | undefined => {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== "string" || v.length > max) throw new RequestError(`${name} must be a string of at most ${max} characters`);
+  return v;
+};
+
+export function startApi(g: Guardian, o: ApiOptions): http.Server {
+  const cfg = chainConfigOf(g.d);
+  const isAdmin = (req: http.IncomingMessage) => {
+    const t = req.headers["x-admin-token"];
+    if (typeof t !== "string") return false;
+    const a = Buffer.from(t), b = Buffer.from(o.adminToken);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  const requireAdmin = (req: http.IncomingMessage) => { if (!isAdmin(req)) throw new RequestError("admin token required", 401); };
+
+  async function health(): Promise<Health> {
+    let slot = g.health.lastTickSlot ?? 0, rpcOk = true;
+    try { slot = await g.chain.conn.getSlot("confirmed"); } catch { rpcOk = false; }
+    const t = g.health.lastTickAt;
+    const ticking = t !== null && Date.now() - Date.parse(t) < healthyWithinMs;
+    return { ok: rpcOk && ticking, cluster: CLUSTER, slot, guardian: { ...g.health }, indexer: { lastSlot: null, lagSlots: null, lastError: null } };
+  }
+
+  async function publicConfig(): Promise<PublicConfig> {
+    const mk = await g.client.market();
+    return {
+      cluster: CLUSTER, rpcUrl: o.publicRpc,
+      programs: { percolator: cfg.percolator.toBase58(), limitMatcher: cfg.limitMatcher.toBase58() },
+      dex: cfg.dex.toBase58(), mint: cfg.mint.toBase58(), mintDecimals: cfg.mintDecimals, vault: cfg.vault.toBase58(),
+      market: {
+        address: cfg.market.toBase58(), id: cfg.marketId.toString(), oracleAuthority: mk.oracleAuth.toBase58(), player: g.d.player,
+        params: {
+          imBps: Number(mk.imBps), mmBps: Number(mk.mmBps), minMm: mk.minMm.toString(), tradeFeeBps: Number(mk.tradeFeeBps),
+          liqFeeBps: Number(mk.liqFeeBps), maxMoveBps: Number(mk.maxMoveBps), impactFeeBps: Number(mk.maxInsDrawBps),
+          maxStalenessSlots: Number(mk.maxStaleness), exitWindowSlots: Number(mk.exitWindow),
+        },
+      },
+      oiCapUsdc: GUARDIAN.oiCapUsd.toString(),
+      faucet: o.faucet.info(),
+    };
+  }
+
+  const book = cached(1_000, async (): Promise<BookSnapshot> => {
+    const [{ slot, orders }, mk] = await Promise.all([fetchRestingOrders(g.chain.conn, cfg), g.client.market()]);
+    const band = priceBand(mk.markPrice, mk.maxMoveBps);
+    return { slot, markPrice: mk.markPrice.toString(), band: { low: band.low.toString(), high: band.high.toString() }, orders: orders.map(orderToWire) };
   });
-  server.listen(port, "127.0.0.1");
+
+  async function tradingAccounts(owner: PublicKey): Promise<TradingAccounts> {
+    const found = await findTradingAccounts(g.chain.conn, cfg, owner, { scan: true });
+    return { owner: owner.toBase58(), portfolio: found.portfolio?.toBase58() ?? null, book: found.book?.toBase58() ?? null, usdcAccount: usdcAccount(cfg, owner).toBase58() };
+  }
+
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, reply: (code: number, v: unknown) => void) {
+    let seg: string[];
+    try { seg = new URL(req.url ?? "/", "http://x").pathname.split("/").filter(Boolean).map(decodeURIComponent); }
+    catch { throw new RequestError("malformed request path"); }
+    const get = req.method === "GET", post = req.method === "POST";
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+    if (get && seg.length === 1 && seg[0] === "health") return reply(200, await health());
+    if (get && seg.length === 1 && seg[0] === "config") return reply(200, await publicConfig());
+    if (get && seg.length === 1 && seg[0] === "state") return reply(200, await g.marketState());
+    if (get && seg.length === 1 && seg[0] === "book") return reply(200, await book());
+    if (get && seg.length === 2 && seg[0] === "accounts") return reply(200, await tradingAccounts(walletParam(seg[1], "owner")));
+    if (get && seg.length === 2 && seg[0] === "portfolio") {
+      let p: PublicKey;
+      try { p = new PublicKey(seg[1]); } catch { throw new RequestError("not a valid public key"); }
+      return reply(200, await g.client.view(p));
+    }
+    if (get && seg.length === 1 && seg[0] === "events") return reply(200, g.state.events);
+    if (seg[0] === "fixings") {
+      if (get && seg.length === 1) return reply(200, g.oracle.list().map(claimView));
+      if (post && seg.length === 1) return reply(201, claimView(await g.oracle.propose(await readJson(req) as unknown as ProposalInput)));
+      const claim = g.oracle.get(seg[1] ?? "");
+      if (!claim) throw new RequestError("unknown claim", 404);
+      if (get && seg.length === 2) return reply(200, claimView(claim));
+      if (get && seg.length === 3 && seg[2] === "document") {
+        res.writeHead(200, { ...CORS, "content-type": claim.document.contentType, "x-sha256": claim.document.sha256 });
+        return res.end(fs.readFileSync(claim.document.file));
+      }
+      const decision = DECISIONS.get(seg[2] as "review");
+      if (post && seg.length === 3 && decision) {
+        requireAdmin(req);
+        const b = await readJson(req);
+        return reply(200, claimView(g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
+      }
+    }
+    if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {
+      requireAdmin(req);
+      await g.open();
+      return reply(200, await g.marketState());
+    }
+    if (post && seg.length === 1 && seg[0] === "faucet") return reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner")));
+    throw new RequestError("not found", 404);
+  }
+
+  const server = http.createServer((req, res) => {
+    const reply = (code: number, v: unknown, headers: Record<string, string> = {}) => {
+      res.writeHead(code, { ...CORS, ...headers, "content-type": "application/json" });
+      res.end(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x instanceof PublicKey ? x.toBase58() : x)));
+    };
+    route(req, res, reply).catch((e) => {
+      if (res.headersSent) return res.destroy();
+      if (e instanceof RequestError) {
+        const retry = e.extra.retryAfterSeconds;
+        return reply(e.status, { error: e.message, ...e.extra }, typeof retry === "number" ? { "retry-after": String(retry) } : {});
+      }
+      console.error(`[api] ${req.method} ${req.url}: ${(e as Error).stack ?? e}`);
+      reply(500, { error: (e as Error).message ?? "internal error" });
+    });
+  });
+  server.listen(o.port, o.host);
   return server;
 }

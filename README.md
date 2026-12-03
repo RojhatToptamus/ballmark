@@ -60,20 +60,26 @@ automatically in `.keys/` and funded by airdrop.
 ## Running the service
 
 ```bash
-pnpm bootstrap "Player name" 5000000     # deploys programs if needed, creates a closed market
-ADMIN_TOKEN=change-me pnpm guardian      # oracle, keeper, fixing; HTTP API on 127.0.0.1:8787
+pnpm bootstrap "Player name" 5000000 --club "Club" --position "Forward"   # deploys programs if needed, creates a closed market
+ADMIN_TOKEN=change-me pnpm guardian      # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
 ```
 
 `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
-stay private. Users do not go through the service to trade: they sign their own transactions with
-`src/client.ts`.
+stay private. Club and position are optional facts shown in the app; the placeholder price only matters until the
+opening auction. Users do not go through the service to trade: they sign their own transactions.
 
 ### HTTP API
 
+The wire format of every endpoint is defined in `src/sdk/api-types.ts`. Amounts are decimal strings in E6 fixed
+point; public keys are base58. Errors answer with a non-2xx status and `{ "error": "..." }`.
+
 | Request | Auth | Purpose |
 |---|---|---|
-| `GET /state` | — | Market status read from chain: phase, mark, premium, open interest, cap, active claim |
-| `GET /book` | — | All resting orders of the market, aggregated from the personal books |
+| `GET /health` | — | Whether the guardian loop made progress recently; current slot; last error |
+| `GET /config` | — | Public deployment data for browsers: cluster, RPC URL, program ids, Dex, mint, vault, market, player, risk parameters, faucet settings. No secrets |
+| `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |
+| `GET /book` | — | All live resting orders of the market, aggregated from the personal books (refreshed at most once per second) |
+| `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts (null when not created) and its test-USDC token account address |
 | `GET /portfolio/:address` | — | One portfolio: capital, locked margin, equity, margins, withdrawable, position |
 | `GET /events` | — | Guardian event log (opening, fixing steps, liquidations, deficit reset) |
 | `GET /fixings`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata |
@@ -83,6 +89,10 @@ stay private. Users do not go through the service to trade: they sign their own 
 | `POST /fixings/:id/approve` | `x-admin-token` | Approve a claim under review; the mark is carried to the fee |
 | `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
 | `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
+| `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account (and SOL on localnet). One grant per wallet per cooldown; HTTP 429 with `retryAfterSeconds` otherwise |
+
+The API sends `access-control-allow-origin: *`. It has no TLS and one shared admin token; keep it on 127.0.0.1
+unless a TLS proxy and access control sit in front of it.
 
 ## How the market works
 

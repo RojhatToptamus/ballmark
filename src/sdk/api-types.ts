@@ -139,6 +139,28 @@ export interface BookSnapshot { slot: number; markPrice: U64; band: PriceBand; o
 /** Ballmark accounts of one wallet; null when not created yet. Clients read balances from chain themselves. */
 export interface TradingAccounts { owner: Base58; portfolio: Base58 | null; book: Base58 | null; usdcAccount: Base58 }
 
+// ---------------------------------------------------------------- GET /portfolio/:address
+
+/** One portfolio as the guardian reads it from chain. The web app reads its own portfolio directly; this endpoint
+ *  is the cross-check of acceptance criterion 1 in FRONTEND_PLAN.md. */
+export interface PortfolioSummary {
+  address: Base58;
+  owner: Base58;
+  capital: U64;
+  lockedMm: U64;
+  /** capital + lockedMm */
+  equity: U64;
+  initialMargin: U64;
+  maintenanceMargin: U64;
+  /** min(capital, equity − initialMargin), never negative. */
+  withdrawable: U64;
+  side: "flat" | Side;
+  /** Position size after ADL: rawBasis × adlIndex / 1e9. */
+  qty: U64;
+  pendingProfit: I64;
+  lastRefreshSlot: number;
+}
+
 // ---------------------------------------------------------------- GET /history/mark?since=<slot>&limit=<n>
 
 export type OracleUpdateKind = "opening" | "follow" | "heartbeat" | "carry" | "reset" | "unknown";

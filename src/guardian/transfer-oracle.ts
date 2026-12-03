@@ -10,8 +10,10 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { CLUSTER } from "../config.ts";
+import type { ClaimStatus, ProposalInput, TransferClaimView } from "../sdk/api-types.ts";
+import { RequestError } from "./request-error.ts";
 
-export type ClaimStatus = "PROPOSED" | "UNDER_REVIEW" | "APPROVED" | "CARRYING" | "DONE" | "REJECTED";
+export type { ClaimStatus, ProposalInput };
 export interface StoredDocument { url: string | null; file: string; sha256: string; bytes: number; contentType: string; fetchedAt: string }
 export interface TransferClaim {
   id: string; player: string;
@@ -24,7 +26,6 @@ export interface TransferClaim {
   history: { at: string; status: ClaimStatus; by: string; note?: string }[];
   execution?: { fromMark?: string; startedSlot?: string; finishedSlot?: string; steps?: number };
 }
-export interface ProposalInput { player: string; feeEur: string | number; source: string; proposer: string; documentUrl?: string; documentBase64?: string; documentContentType?: string }
 
 export interface TransferOracle {
   propose(input: ProposalInput): Promise<TransferClaim>;
@@ -38,6 +39,39 @@ export interface TransferOracle {
   executed(id: string, status: "CARRYING" | "DONE", patch: NonNullable<TransferClaim["execution"]>): TransferClaim;
 }
 
+/** The published form of a claim: the stored file path stays on the server. */
+export function claimView(c: TransferClaim): TransferClaimView {
+  const { file: _file, ...document } = c.document;
+  const e = c.execution, slot = (s?: string) => (s === undefined ? null : Number(s));
+  return {
+    id: c.id, player: c.player, feeEur: c.feeEur, source: c.source, proposer: c.proposer, proposedAt: c.proposedAt,
+    document, status: c.status, history: c.history,
+    execution: e ? { fromMark: e.fromMark ?? null, startedSlot: slot(e.startedSlot), finishedSlot: slot(e.finishedSlot), steps: e.steps ?? null } : null,
+  };
+}
+
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 15_000;
+
+async function download(url: string): Promise<{ body: Buffer; contentType: string | null }> {
+  let u: URL;
+  try { u = new URL(url); } catch { throw new RequestError("documentUrl is not a valid URL"); }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new RequestError("documentUrl must be an http or https URL");
+  let r: Response;
+  try { r = await fetch(u, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS), redirect: "follow" }); }
+  catch (e) { throw new RequestError(`could not download the document: ${(e as Error).message}`, 502); }
+  if (!r.ok) throw new RequestError(`could not download the document: HTTP ${r.status}`, 502);
+  if (Number(r.headers.get("content-length") ?? 0) > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);
+  const body = Buffer.from(await r.arrayBuffer());
+  if (body.length > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);
+  return { body, contentType: r.headers.get("content-type") };
+}
+
+const text = (v: unknown, name: string): string => {
+  if (typeof v !== "string" || !v.trim()) throw new RequestError(`${name} is required`);
+  return v.trim();
+};
+
 export class AdminApprovalOracle implements TransferOracle {
   private claims: TransferClaim[] = [];
   private file: string; private docs: string;
@@ -47,28 +81,29 @@ export class AdminApprovalOracle implements TransferOracle {
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
   }
   private save() { fs.writeFileSync(this.file, JSON.stringify(this.claims, null, 1)); }
-  private must(id: string) { const c = this.get(id); if (!c) throw new Error(`unknown claim ${id}`); return c; }
+  private must(id: string) { const c = this.get(id); if (!c) throw new RequestError(`unknown claim ${id}`, 404); return c; }
 
+  /** `i` may come straight from a request body, so every field is checked here. */
   async propose(i: ProposalInput): Promise<TransferClaim> {
-    const fee = BigInt(i.feeEur);
-    if (fee <= 0n) throw new Error("feeEur must be a positive whole number of euros");
-    if (!i.player || !i.source || !i.proposer) throw new Error("player, source and proposer are required");
+    for (const k of ["documentUrl", "documentBase64", "documentContentType"] as const)
+      if (i[k] !== undefined && typeof i[k] !== "string") throw new RequestError(`${k} must be a string`);
+    const fee = String(i.feeEur ?? "");
+    if (!/^\d+$/.test(fee) || BigInt(fee) === 0n) throw new RequestError("feeEur must be a positive whole number of euros");
+    const player = text(i.player, "player"), source = text(i.source, "source"), proposer = text(i.proposer, "proposer");
     let body: Buffer, contentType = i.documentContentType ?? "application/octet-stream";
     if (i.documentBase64) body = Buffer.from(i.documentBase64, "base64");
-    else if (i.documentUrl) {
-      const r = await fetch(i.documentUrl);
-      if (!r.ok) throw new Error(`could not download the document: HTTP ${r.status}`);
-      body = Buffer.from(await r.arrayBuffer()); contentType = r.headers.get("content-type") ?? contentType;
-    } else throw new Error("an official document is required (documentUrl or documentBase64)");
-    if (!body.length) throw new Error("the document is empty");
+    else if (i.documentUrl) { const d = await download(i.documentUrl); body = d.body; contentType = d.contentType ?? contentType; }
+    else throw new RequestError("an official document is required (documentUrl or documentBase64)");
+    if (!body.length) throw new RequestError("the document is empty");
+    if (body.length > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);
     const sha256 = crypto.createHash("sha256").update(body).digest("hex");
     const id = `${Date.now().toString(36)}-${sha256.slice(0, 8)}`;
     const file = path.join(this.docs, `${id}.bin`);
     fs.writeFileSync(file, body);
     const now = new Date().toISOString();
-    const c: TransferClaim = { id, player: i.player, feeEur: fee.toString(), source: i.source, proposer: i.proposer, proposedAt: now,
+    const c: TransferClaim = { id, player, feeEur: BigInt(fee).toString(), source, proposer, proposedAt: now,
       document: { url: i.documentUrl ?? null, file, sha256, bytes: body.length, contentType, fetchedAt: now },
-      status: "PROPOSED", history: [{ at: now, status: "PROPOSED", by: i.proposer }] };
+      status: "PROPOSED", history: [{ at: now, status: "PROPOSED", by: proposer }] };
     this.claims.push(c); this.save();
     return c;
   }
@@ -79,15 +114,15 @@ export class AdminApprovalOracle implements TransferOracle {
   decide(id: string, decision: "REVIEW" | "APPROVE" | "REJECT", by: string, note?: string) {
     const c = this.must(id);
     if (decision === "REVIEW") {
-      if (c.status !== "PROPOSED") throw new Error(`claim is ${c.status}, expected PROPOSED`);
-      const a = this.active(); if (a) throw new Error(`claim ${a.id} is already ${a.status}; one claim at a time`);
+      if (c.status !== "PROPOSED") throw new RequestError(`claim is ${c.status}, expected PROPOSED`, 409);
+      const a = this.active(); if (a) throw new RequestError(`claim ${a.id} is already ${a.status}; one claim at a time`, 409);
       return this.move(c, "UNDER_REVIEW", by, note);
     }
     if (decision === "APPROVE") {
-      if (c.status !== "UNDER_REVIEW") throw new Error(`claim is ${c.status}; it must be UNDER_REVIEW before approval`);
+      if (c.status !== "UNDER_REVIEW") throw new RequestError(`claim is ${c.status}; it must be UNDER_REVIEW before approval`, 409);
       return this.move(c, "APPROVED", by, note);
     }
-    if (c.status !== "PROPOSED" && c.status !== "UNDER_REVIEW") throw new Error(`claim is ${c.status}; it can no longer be rejected`);
+    if (c.status !== "PROPOSED" && c.status !== "UNDER_REVIEW") throw new RequestError(`claim is ${c.status}; it can no longer be rejected`, 409);
     return this.move(c, "REJECTED", by, note);
   }
   executed(id: string, status: "CARRYING" | "DONE", patch: NonNullable<TransferClaim["execution"]>) {

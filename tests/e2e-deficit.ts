@@ -27,7 +27,7 @@ const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, 
 fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Deficit-mode exit — ${CLUSTER} — ${new Date().toISOString()}\n`);
-const d = await bootstrap(chain, { player: "Demo Player", placeholderPrice: 1_000_000n, say: () => {} });
+const d = await bootstrap(chain, { player: { name: "Demo Player", club: null, position: null }, placeholderPrice: 1_000_000n, say: () => {} });
 const c = new Client(chain, d), oracle = new AdminApprovalOracle(DATA), g = new Guardian(chain, d, admin, oracle, DATA);
 g.start();
 const WALLET = Q(5000);
