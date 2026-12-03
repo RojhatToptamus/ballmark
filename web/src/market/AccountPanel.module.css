@@ -83,3 +83,15 @@
   font-size: var(--fs-caption);
   line-height: 16px;
 }
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.actions {
+  display: flex;
+  gap: var(--sp-2);
+}

@@ -3,31 +3,84 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { percentBps } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
+import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { TextButton } from "../ui/TextButton";
 import s from "./RiskDisclosure.module.css";
 
-const DisclosureContext = createContext<(() => void) | null>(null);
+interface Disclosure {
+  show: () => void;
+  /** Before a wallet's first trade: resolves true once the user has acknowledged the risks (remembered per wallet). */
+  acknowledge: (wallet: string) => Promise<boolean>;
+}
+
+const DisclosureContext = createContext<Disclosure | null>(null);
+const ackKey = (wallet: string) => `ballmark.riskAcknowledged.${wallet}`;
+
+function acknowledged(wallet: string): boolean {
+  try {
+    return localStorage.getItem(ackKey(wallet)) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function DisclosureProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState<{ wallet: string; resolve: (ok: boolean) => void } | null>(null);
   const show = useCallback(() => setOpen(true), []);
-  const value = useMemo(() => show, [show]);
+  const acknowledge = useCallback(
+    (wallet: string) => (acknowledged(wallet) ? Promise.resolve(true) : new Promise<boolean>((resolve) => setPending({ wallet, resolve }))),
+    [],
+  );
+  const finish = (ok: boolean) => {
+    if (!pending) return;
+    if (ok) {
+      try {
+        localStorage.setItem(ackKey(pending.wallet), "1");
+      } catch {
+        // Without storage the question comes back next time.
+      }
+    }
+    pending.resolve(ok);
+    setPending(null);
+  };
+  const value = useMemo(() => ({ show, acknowledge }), [show, acknowledge]);
   return (
     <DisclosureContext.Provider value={value}>
       {children}
       <Dialog open={open} onOpenChange={setOpen} title="Risks of this market" description="Ballmark is a prototype on a Solana test network. Read this before you trade." width="wide">
         <RiskText />
       </Dialog>
+      <Dialog
+        open={pending !== null}
+        onOpenChange={(o) => !o && finish(false)}
+        title="Before your first trade"
+        description="Ballmark is a prototype on a Solana test network. Please read the risks once before you trade."
+        width="wide"
+      >
+        <RiskText />
+        <div className={s.actions}>
+          <Button variant="secondary" onClick={() => finish(false)}>
+            Not now
+          </Button>
+          <Button variant="primary" onClick={() => finish(true)}>
+            I understand the risks
+          </Button>
+        </div>
+      </Dialog>
     </DisclosureContext.Provider>
   );
 }
 
-export function useShowDisclosure(): () => void {
+function useDisclosure(): Disclosure {
   const v = useContext(DisclosureContext);
-  if (!v) throw new Error("useShowDisclosure outside DisclosureProvider");
+  if (!v) throw new Error("disclosure hooks outside DisclosureProvider");
   return v;
 }
+
+export const useShowDisclosure = () => useDisclosure().show;
+export const useRiskAcknowledgement = () => useDisclosure().acknowledge;
 
 /** A text button that opens the disclosure. */
 export function DisclosureLink({ children = "Risk disclosure" }: { children?: ReactNode }) {
