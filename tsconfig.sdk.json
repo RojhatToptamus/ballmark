@@ -3,5 +3,5 @@
     "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "strict": true, "noEmit": true, "allowImportingTsExtensions": true,
     "skipLibCheck": true, "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": []
   },
-  "files": ["src/sdk/index.ts", "types/browser-globals.d.ts"]
+  "files": ["src/sdk/index.ts", "types/browser-globals.d.ts", "types/buffer-check.ts"]
 }
