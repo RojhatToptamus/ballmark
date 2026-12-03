@@ -123,6 +123,10 @@ export class AdminApprovalOracle implements TransferOracle {
   async propose(i: ProposalInput): Promise<TransferClaim> {
     for (const k of ["documentUrl", "documentBase64", "documentContentType"] as const)
       if (i[k] !== undefined && typeof i[k] !== "string") throw new RequestError(`${k} must be a string`);
+    // The stored address must be the one the document came from: an upload paired with an address (for example a real
+    // filing's URL next to a forged PDF) would show that address as the document's source.
+    if (i.documentUrl !== undefined && i.documentBase64 !== undefined)
+      throw new RequestError("give either documentUrl (the guardian downloads the document) or documentBase64 (an upload), not both");
     const fee = String(i.feeEur ?? "");
     if (!/^\d+$/.test(fee) || BigInt(fee) === 0n) throw new RequestError("feeEur must be a positive whole number of euros");
     const problem = feeProblem(BigInt(fee));

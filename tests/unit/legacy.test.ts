@@ -54,6 +54,7 @@ test("proposals: the fee must be a price the core accepts with a usable cap; tex
   const proposal = (n: number, player = "Player") => ({ player, feeEur: String(10_000_000 + n), source: "club statement", proposer: "tester", documentBase64: Buffer.from(`doc ${n}`).toString("base64") });
   await assert.rejects(o.propose(proposal(0, "x".repeat(101))), /player must be at most 100 characters/);
   await assert.rejects(o.propose({ ...proposal(0), feeEur: "26000000000" }), /below one unit/);
+  await assert.rejects(o.propose({ ...proposal(0), documentUrl: "https://www.kap.org.tr/en/Bildirim/1" }), /not both/, "an upload never carries an address it did not come from");
   for (let n = 0; n < PROPOSALS.maxOpen; n++) await o.propose(proposal(n));
   await assert.rejects(o.propose(proposal(99)), /already wait for a decision/);
 });

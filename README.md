@@ -128,7 +128,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
 | `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
-| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer, documentUrl}` or `documentBase64`. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
+| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
 | `POST /fixings/:id/review` | `x-admin-token` | Take a proposal under review; new positions are disabled on-chain. Refused (HTTP 409) before the opening |
 | `POST /fixings/:id/approve` | `x-admin-token` | Approve a claim under review; the mark is carried to the fee |
 | `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
