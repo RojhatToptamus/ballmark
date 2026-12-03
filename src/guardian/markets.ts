@@ -14,19 +14,20 @@ const BUCKETS = DAY_SECONDS / BUCKET_SECONDS;
 export type IndexedFigures = Pick<MarketSummary, "mark24hAgo" | "opening" | "volume24hUsdc" | "trades24h" | "mark24h" | "indexedSince">;
 
 /** The mark series of the window (`start`, `start` + 24 h]: the last indexed mark of each 30-minute bucket, oldest
- *  first. Marks before the opening (the placeholder price of a closed market) are left out, and the bucket of the
- *  opening shows the opening itself, so the series of a market younger than 24 hours starts at the opening. For a
- *  market opened before the window, an empty first bucket shows the mark in effect at the window's start. */
+ *  first, after a starting point when there is room (at most 48 points in all): the opening for a market that opened
+ *  inside the window, or the mark in effect at the window's start for an older one. Marks before the opening (the
+ *  placeholder price of a closed market) are left out. */
 function markSeries(store: Store, start: number, now: number, opening: { price: string; slot: number; blockTime: number } | null, atStart: { price: string; slot: number } | null): { t: number; p: string }[] {
-  const points: ({ t: number; p: string; fixed?: boolean } | undefined)[] = new Array(BUCKETS).fill(undefined);
+  const last: ({ t: number; p: string } | undefined)[] = new Array(BUCKETS).fill(undefined);
   for (const m of store.marksBetween(start, now)) {
     if (opening && m.slot < opening.slot) continue;
-    const b = Math.min(BUCKETS - 1, Math.floor((m.blockTime - start - 1) / BUCKET_SECONDS));
-    if (points[b]?.fixed) continue;
-    points[b] = { t: m.blockTime, p: m.price, fixed: opening?.slot === m.slot };
+    last[Math.min(BUCKETS - 1, Math.floor((m.blockTime - start - 1) / BUCKET_SECONDS))] = { t: m.blockTime, p: m.price };
   }
-  if (!points[0] && atStart && (!opening || atStart.slot >= opening.slot)) points[0] = { t: start, p: atStart.price };
-  return points.filter((x): x is { t: number; p: string; fixed?: boolean } => x !== undefined).map(({ t, p }) => ({ t, p }));
+  const points = last.filter((x): x is { t: number; p: string } => x !== undefined);
+  const first = opening && opening.blockTime > start ? { t: opening.blockTime, p: opening.price }
+    : atStart && (!opening || atStart.slot >= opening.slot) ? { t: start, p: atStart.price } : null;
+  if (first && points.length < BUCKETS && points[0]?.t !== first.t) points.unshift(first);
+  return points;
 }
 
 /**

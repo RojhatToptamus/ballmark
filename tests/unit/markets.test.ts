@@ -67,8 +67,11 @@ test("the 24-hour mark series: at most 48 points, the last mark per 30 minutes, 
   // a young market: a heartbeat at the placeholder before the opening is left out; the opening's bucket shows the opening
   const young = store({ originTime: now - 7_200, marks: [[now - 7_100, "1000000", "follow"], [now - 7_000, "5000000", "opening"], [now - 6_990, "5001000", "follow"],
     [now - 3_000, "5002000", "follow"], [now - 2_000, "5003000", "follow"]] });
-  assert.deepEqual(figures(young, { createdAt: now - 7_100 }).mark24h, [{ t: now - 7_000, p: "5000000" }, { t: now - 2_000, p: "5003000" }],
-    "buckets: [opening, 5001000] → the opening; [5002000, 5003000] → the last");
+  assert.deepEqual(figures(young, { createdAt: now - 7_100 }).mark24h, [{ t: now - 7_000, p: "5000000" }, { t: now - 6_990, p: "5001000" }, { t: now - 2_000, p: "5003000" }],
+    "the opening first, then each bucket's last mark: [opening, 5001000] → 5001000; [5002000, 5003000] → 5003000");
+  // a market a few minutes old whose mark moved inside one bucket: the opening and the current mark
+  const minutes = store({ originTime: now - 300, marks: [[now - 240, "5000000", "opening"], [now - 120, "7500000", "follow"], [now - 10, "10000000", "follow"]] });
+  assert.deepEqual(figures(minutes, { createdAt: now - 280 }).mark24h, [{ t: now - 240, p: "5000000" }, { t: now - 10, p: "10000000" }]);
   // an older market with a mark every 10 minutes: 48 points, one per bucket, each the bucket's last
   const marks: [number, string, ("opening" | "follow")?][] = [[start - 3_600, "5000000", "opening"]];
   for (let t = start - 600; t <= now; t += 600) marks.push([t, String(5_000_000 + (t - start))]);
