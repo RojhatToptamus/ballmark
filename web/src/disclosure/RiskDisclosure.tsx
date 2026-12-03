@@ -117,7 +117,7 @@ function RiskText() {
       <section>
         <h3>You may not be able to exit</h3>
         <p>
-          Trades must be within {band ?? "the trade band"} of the mark. If opinions move further away, nobody may take the other side, and
+          Trades in this app must be within {band ?? "the trade band"} of the mark. If opinions move further away, nobody may take the other side, and
           you may be unable to close your position until the next official transfer, or ever. Closing always needs a
           counterparty; there is no market close that always works.
         </p>
@@ -154,9 +154,9 @@ function RiskText() {
       <section>
         <h3>What this app enforces</h3>
         <p>
-          The programs enforce margin, the trade band, fees, liquidation and the open-interest cap. Restrictions in
-          this app, such as disabled buttons, are conveniences, not security. During a transfer fixing the chain
-          cannot block closing or withdrawing free collateral.
+          The programs enforce margin, fees, liquidation, the open-interest cap and the trade band for every trade this app
+          sends. Restrictions in this app, such as disabled buttons, are conveniences, not security. During a transfer
+          fixing the chain cannot block closing or withdrawing free collateral.
         </p>
       </section>
       <section>
