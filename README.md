@@ -327,7 +327,9 @@ Open problems that block any use with real money:
 Operational limits of this prototype:
 
 - The lock that stops a second guardian works only for guardians that share one data directory. A guardian started
-  elsewhere with a copy of the deployment record is not detected.
+  elsewhere with a copy of the deployment record is not detected. The lock file holds the process id and start time,
+  so a later process that got the same id (after a container restart) is not taken for the guardian; without `ps`
+  the start time cannot be checked and an alive id counts as running. The lock is released on exit, SIGINT and SIGTERM.
 - Indexed history is complete only while the guardian runs: a local validator keeps a few minutes of transactions.
 - The indexed history cannot show the price-impact fee of a side that paid a spread (no event carries it), and shows
   ADL reductions only for liquidations that this guardian sent and that executed as their simulation before sending
