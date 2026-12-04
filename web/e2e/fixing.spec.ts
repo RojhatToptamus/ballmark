@@ -1,5 +1,7 @@
-import type { MarketState, PublicConfig, TransferClaimView } from "@ballmark/sdk/api-types";
+import type { BookSnapshot, MarketState, PublicConfig, TransferClaimView } from "@ballmark/sdk/api-types";
 import { expect, type Page, test } from "@playwright/test";
+import { aggregate, type Level } from "../src/lib/book";
+import { fixed, units } from "../src/lib/format";
 import { acknowledgeRisks, confirmed, limitOrder, onboard, submitTake, ticketOf } from "./wallet";
 
 // Acceptance criterion 5 with real transactions: a transfer fixing that doubles the mark liquidates a short that
@@ -8,6 +10,9 @@ import { acknowledgeRisks, confirmed, limitOrder, onboard, submitTake, ticketOf 
 // and ADMIN_TOKEN are set, on an open market without a transfer in progress.
 
 const token = process.env.ADMIN_TOKEN;
+const E6 = 1_000_000n;
+// The order book's default grouping step in E6: precision 0.0001 (STEP[4] in OrderBook.tsx).
+const BOOK_STEP = 100n;
 
 async function marketShort(page: Page, amount: "Max" | string) {
   const ticket = ticketOf(page);
@@ -52,8 +57,25 @@ test("a fixing that doubles the mark liquidates a minimal short and reduces the 
   // The long rests a bid one millionth above the mark, so it is the best bid; both shorts sell into it, one with
   // everything it can open.
   await limitOrder(long, "Long", mark + 1n, "40", true);
-  // Max uses the depth of the book this page last read: wait until it shows the long's 40-unit bid.
-  await expect(minimal.getByRole("table", { name: "Order book" }).getByRole("row").filter({ has: minimal.getByRole("cell", { name: "40", exact: true }) }).first()).toBeVisible({ timeout: 30_000 });
+  // Max uses the depth of the book this page last read: wait until it shows the long's 40-unit bid. At the book's
+  // default precision (0.0001) that level also holds every other bid that rounds to the same price, for example
+  // auction orders left from the opening, which show at the mark. So the test expects the level as the guardian's
+  // book groups it once the long's order is in that book.
+  let level: Level | undefined;
+  await expect
+    .poll(async () => {
+      const book = (await (await request.get("/api/book")).json()) as BookSnapshot;
+      if (!book.orders.some((o) => o.side === "bid" && BigInt(o.price) === mark + 1n && BigInt(o.qty) === 40n * E6)) return false;
+      level = aggregate(book.orders, BOOK_STEP, book.band, null, BigInt(book.markPrice)).bids.find((l) => l.price === ((mark + 1n) / BOOK_STEP) * BOOK_STEP);
+      return level !== undefined;
+    }, { timeout: 30_000 })
+    .toBe(true);
+  const bidLevel = minimal
+    .getByRole("table", { name: "Order book" })
+    .getByRole("row")
+    .filter({ has: minimal.getByRole("cell", { name: fixed(level!.price, 4), exact: true }) })
+    .filter({ has: minimal.getByRole("cell", { name: units(level!.qty), exact: true }) });
+  await expect(bidLevel.first()).toBeVisible({ timeout: 30_000 });
   await marketShort(minimal, "Max");
   await marketShort(covered, "10");
 
