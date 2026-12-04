@@ -5,10 +5,15 @@ Ballmark deploys two programs, both built from [percolator-lean](https://github.
 
 | Program | Upstream module | Size | SHA-256 |
 |---|---|---|---|
-| `percolator.so` | `Percolator.Program` | 95,232 B | `9c6722fe…bc56e0` |
+| `percolator.so` | `Percolator.Program` | 93,736 B | `82ef84a3…9da301f` |
 | `limit_matcher.so` | `Percolator.LimitMatcher` | 14,752 B | `e28d40c4…2a4229` |
 
 Full checksums are in `SHA256SUMS`. The binaries are not committed.
+
+The programs on devnet (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`, LimitMatcher
+`CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`) are still the previous build: core `9c6722fe…bc56e0` (95,232 B) with
+the changes C3, C4b and C5b that this version removes. The LimitMatcher is byte-identical. Devnet is upgraded only after
+the owner reviews the new binaries.
 
 ## Build
 
@@ -17,7 +22,7 @@ bash programs/build.sh     # or: pnpm build:programs
 ```
 
 The script installs elan (the Lean toolchain manager) into `programs/.build/` unless `lake` is already on
-`PATH`, clones the two pinned repositories, applies the patch, compiles the two modules and verifies the
+`PATH`. It clones the two pinned repositories, applies the patch, compiles the two modules and verifies the
 checksums. A clean build takes about five minutes on an Apple-silicon laptop and needs roughly 4 GB of disk.
 The build is deterministic: a clean-room run reproduced both checksums.
 
@@ -30,27 +35,72 @@ The build is deterministic: a clean-room run reproduced both checksums.
 
 ## What the patch changes
 
-`patches/0001-ballmark-core-and-limitmatcher.patch` (199 lines of diff, two files).
+`patches/0001-ballmark-core-and-limitmatcher.patch` (173 lines of diff, two files). Every changed place in the source
+carries a `PATCH` comment.
 
 | Id | Where | Change | Why |
 |---|---|---|---|
-| C1 | `StartWindDown` | A non-admin may wind a market down only after `maxStaleness` plus 6,480,000 slots (about 30 days) without an oracle update. Upstream: right after `maxStaleness`. | A one-hour oracle outage must pause the market, not let anyone close it for good. |
-| C2 | `UpdateMarketAuth` role 2, "Reopen" | A wound-down market with no open interest, no legs and no unpaid profit returns to `Active`; deficit mode and the premium are cleared. | One market per player for the whole career: a reset must not end the market. |
-| C3 | `Liquidate` mode 0 | ADL liquidation needs equity below half the maintenance margin, or bankruptcy. Between the full and the half maintenance margin only a takeover (mode 1) is allowed. | Do not shrink the winning side while someone may still take the position over. |
-| C4 | `UpdateMarketAuth` role 3, "SetParams" | `maxOi` can change at any time. Margin, fee and timing parameters can change only while the market is completely empty. | A nominal open-interest cap that follows the mark; `maxOi = 1` is the "no new positions" switch. |
-| C5 | `updatePremiumEwma`, `tradeCore`, `UpdateMarketAuth` role 4 | Price-impact fee: the side that pays the execution-price spread also pays `impactBps` of the mark-to-market its trade will create (`OI notional × growth of abs(premium)`). The rate is stored in the otherwise unused `Market.maxInsDrawBps`; role 4 changes it. The fee goes where trade fees go. | Makes moving the mark with self-trades cost about as much as it can gain. |
-| LM | `LimitMatcher` `FillOrders` | The LP portfolio being settled must be a Percolator portfolio owned by the book's owner. | Upstream lets any portfolio that points its `matcherCtx` at someone else's book consume that book's orders. |
+| C1 | `StartWindDown` | A caller other than the market admin can wind a market down only after `maxStaleness` plus 6,480,000 slots (about 30 days) without an oracle update. Upstream: right after `maxStaleness`. | A one-hour oracle outage must pause the market, not let anyone close every position. |
+| C2 | `UpdateMarketAuth` role 2, Reopen | A wound-down market with no open interest, no legs and no unpaid profit returns to `Active`. Deficit mode and the premium are cleared, and the oracle counts as fresh. `maxOi` does not change. | One market per player: a deficit reset must not end the market. The guardian sends `maxOi = 1` and Reopen in one transaction, so the market stays closed until a new opening auction. |
+| C4 | `UpdateMarketAuth` role 3, SetMaxOi | `maxOi` can change at any time while the market is `Active` or `WindDown`. The instruction is exactly 10 bytes. | The closed state before an opening and during a fixing, and a nominal open-interest cap that follows the mark. |
+| C5 | `updatePremiumEwma`, trade modes 0, 2 and 3 | Price-impact fee: the side that pays the execution-price spread also pays `impactBps` of the mark-to-market its trade will create (open-interest notional × growth of abs(premium)). The rate is stored at `CreateMarket` in the otherwise unused `Market.maxInsDrawBps` and cannot change afterwards. The fee goes where trade fees go. | Makes moving the mark with self-trades cost about as much as it can gain. |
+| Roles | `UpdateMarketAuth` | Only role 1 rotates `oracleAuth`. Upstream rotates it for every role other than 0. Every role other than 0, 1, 2 and 3 now fails with 103. | Removed roles must fail, not rotate the oracle authority. |
+| LM | LimitMatcher `FillOrders` | The LP portfolio being settled must be a Percolator portfolio owned by the book's owner. Error 111 otherwise. | Upstream lets any portfolio that points its `matcherCtx` at someone else's book consume that book's orders. |
 
-All admin roles require the market admin's signature.
+Removed after the independent review of 4 December 2026:
+
+| Id | What it did | Why it is gone |
+|---|---|---|
+| C3 | Mode 0 liquidation (auto-deleveraging) needed equity below half the maintenance margin. | Nobody runs takeovers, so it only delayed liquidation and halved the keeper's margin before a bankruptcy. Both native modes now use the upstream threshold: equity below the maintenance margin. |
+| C4b | `SetParams` changed margins, fees, staleness and the exit window of an empty market. | No client used it. The 74-byte form now fails with `InvalidInstructionData`. |
+| C5b | `SetImpact`, role 4, changed the impact-fee rate at any time. | No client used it. Role 4 now fails with 103. |
+
+## Administrative authorities
+
+| Holder | Power | When |
+|---|---|---|
+| Market admin (the admin key) | Transfer or burn the market admin (role 0). Rotate `oracleAuth` (role 1). Reopen (role 2). Set `maxOi` (role 3). Start a wind-down. | Any time, except Reopen: only in `WindDown`, with no positions and no unpaid profit |
+| `oracleAuth` (the guardian's oracle key) | Move the mark by at most 3% per update (1.5% in consecutive slots), and to any price on an empty market | While the market is `Active` |
+| Dex admin (the admin key) | Change the market creation fee, rotate the Dex admin, sweep the protocol surplus (trade and impact fees) to the fee vault | Any time |
+| Upgrade authority (the admin key) | Replace either program | Any time |
+| Book owner | Place and cancel the orders of the own LimitMatcher book | Any time |
+
+Fixed at `CreateMarket` and never changed by any instruction: margins, fees, the impact rate, the trade band,
+`maxStaleness`, `exitWindow`, `minMm`, `fundingCfg` and the reward settings.
+
+Anyone can, without any key: liquidate a position below its maintenance margin in either mode, and wind a market down
+after the C1 silence. After the exit window of a `WindDown`, anyone can also close the remaining positions
+(`ForceClosePair`, `ClearDeadLeg`). Then anyone can send `ResolveMarket` on the empty market. That ends the market for good: Reopen
+needs `WindDown`, and a resolved market only pays out claims (`ClaimResolved`, also permissionless). The guardian's
+deficit reset sends its last steps in separate transactions, so a third party can resolve the market between them.
+
+`maxOi = 1` is not a complete halt: it is one raw unit, so an empty market still accepts a position of
+0.000001 units. It blocks every trade that raises open interest above that. It does not block closes, hand-offs of
+existing positions (trade modes 2 and 3) or withdrawals of free collateral.
 
 ## Proof status
 
-Upstream ships machine-checked proofs for the unpatched source. With the patch applied, three theorems in
-`Percolator/HandlerProofs.lean` no longer compile:
+Upstream ships machine-checked proofs for the unpatched source. `bash programs/check-proofs.sh` (after `build.sh`,
+about five minutes) builds every proof file, all 85 Lake jobs, against the patched source with
+`proofs/c1-proof-repairs.patch` applied:
 
-- `handleStartWindDown_enforces_staleness_or_admin`
-- `handleLiquidate_safety_post_fee_and_deadlock_free`
-- `creditTradeFee_stock_and_split` (timeout)
+- `handleStartWindDown_enforces_staleness_or_admin` in `HandlerProofs.lean`: a helper inside the proof restates the
+  old wind-down condition. The repair restates it with the C1 condition. The theorem statement is unchanged.
+- `handleStartWindDown_stale_progress` in `LivenessProofs.lean`: upstream proves that anyone can wind down a stale
+  market whose admin is burned. With C1 that holds only after 6,480,000 more slots, so the repair adds that as a
+  hypothesis. This is a weaker guarantee than upstream's.
 
-`LivenessProofs` and `BountyProofs` depend on that file and were not checked. `build.sh` compiles only the
-program modules and does not run the proofs. The patched programs are therefore **not** formally verified.
+Without the repair patch those two theorems fail and nothing else does. No other theorem changes. Removing C3 restored
+`handleLiquidate_safety_post_fee_and_deadlock_free` without any repair.
+
+What this does not cover: no theorem states anything about Reopen, SetMaxOi, the role rule, the impact fee or the
+LimitMatcher ownership check. The proofs are about the Lean source. The compiled sBPF also depends on the lean-svm
+compiler. `build.sh` does not run the proofs. The patched programs are not formally verified and have not been
+audited.
+
+## Tests
+
+Two suites on a local validator test this patch. `pnpm test:programs` covers the roles, the oracle rotation, both
+liquidation modes, the impact fee, the LimitMatcher ownership check and `maxOi = 1`. `pnpm test:recovery` covers the
+guardian-driven deficit recovery with ForceClosePair, an interrupted fixing, resting orders and restarts. The main
+README lists the other suites.

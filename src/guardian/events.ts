@@ -33,7 +33,7 @@ export function eventMessage(b: EventBody, text?: string): string {
   switch (b.type) {
     case "market_opened": return `The market opened at ${price(b.price)}; the opening auction matched ${quantity(b.matchedQty)}.`;
     case "oi_cap_changed": return b.maxOi === "1"
-      ? "New positions are disabled: the open-interest cap is 0.000001 units, the smallest value above zero."
+      ? "New positions are disabled: the open-interest cap is 0.000001 units, the smallest value above zero. An empty market still accepts one position of that size."
       : `The open-interest cap is now ${quantity(b.maxOi)}.`;
     case "liquidation": return `A position of ${quantity(b.qty)} was liquidated at the mark ${price(b.markPrice)}; liquidation fee ${usdc(b.fee)}${b.shortfall !== "0" ? `, uncovered loss ${usdc(b.shortfall)}` : ""}.`;
     case "adl": return `Auto-deleveraging closed ${quantity(b.closedQty)} of the ${b.side} side; every ${b.side} position kept ${remaining(b.indexBefore, b.indexAfter)} of its size.`;
@@ -42,13 +42,13 @@ export function eventMessage(b: EventBody, text?: string): string {
       UNDER_REVIEW: `Transfer claim ${b.claimId} is under review; new positions are disabled.`,
       APPROVED: `Transfer claim ${b.claimId} was approved; the mark will be carried to ${price(b.feeEur)}.`,
       CARRYING: `The mark is being carried to the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
-      DONE: `The mark reached the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}); the market is open again.`,
+      DONE: `The mark reached the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
       REJECTED: `Transfer claim ${b.claimId} was rejected.`,
     }[b.status];
     case "deficit": return {
       started: "The market entered deficit mode; the guardian started the wind-down.",
       wind_down: "Wind-down: the remaining positions are being closed at the mark.",
-      reset_done: "The deficit reset is finished; the market is open again without positions.",
+      reset_done: "The deficit reset is finished. The market has no positions and stays closed until a new opening auction.",
     }[b.stage];
     case "guardian": return text ?? "";
   }

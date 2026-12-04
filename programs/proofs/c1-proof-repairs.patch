@@ -1,0 +1,37 @@
+diff --git a/Percolator/HandlerProofs.lean b/Percolator/HandlerProofs.lean
+index 0626791..dd40cd6 100644
+--- a/Percolator/HandlerProofs.lean
++++ b/Percolator/HandlerProofs.lean
+@@ -348,7 +348,8 @@ theorem handleStartWindDown_enforces_staleness_or_admin
+       (if (!isAdmin) = true then do
+           let lastSlot ← loadU64 (AccountView.dataPtr mkt) MktOff.lastOracleSlot
+           let maxStale ← loadU64 (AccountView.dataPtr mkt) MktOff.maxStaleness
+-          SolanaM.require (decide ((if curSlot ≥ lastSlot then curSlot - lastSlot else 0) > maxStale)) PErr.oracleNotStale
++          SolanaM.require (decide ((if curSlot ≥ lastSlot then curSlot - lastSlot else 0) > maxStale) &&
++            decide ((if curSlot ≥ lastSlot then curSlot - lastSlot else 0) - maxStale > 6480000)) PErr.oracleNotStale
+           storeU8 (AccountView.dataPtr mkt) MktOff.status STATUS_WINDDOWN
+           storeU64 (AccountView.dataPtr mkt) MktOff.windDownSlot curSlot
+         else do
+diff --git a/Percolator/LivenessProofs.lean b/Percolator/LivenessProofs.lean
+index efca29c..2246a26 100644
+--- a/Percolator/LivenessProofs.lean
++++ b/Percolator/LivenessProofs.lean
+@@ -1555,6 +1555,9 @@ theorem handleStartWindDown_stale_progress (input : Ptr) (s : SvmState)
+     (hSlotGe : s.slot ≥ s.readU64 (AccountView.dataPtr mkt + MktOff.lastOracleSlot))
+     (hStale  : s.slot - s.readU64 (AccountView.dataPtr mkt + MktOff.lastOracleSlot) >
+                s.readU64 (AccountView.dataPtr mkt + MktOff.maxStaleness))
++    -- Ballmark patch C1: a non-admin may wind down only after 6,480,000 further slots without an oracle update.
++    (hAbandon : s.slot - s.readU64 (AccountView.dataPtr mkt + MktOff.lastOracleSlot) -
++               s.readU64 (AccountView.dataPtr mkt + MktOff.maxStaleness) > 6480000)
+     (hmV : regionValid (AccountView.dataPtr mkt) MktOff.size)
+     (hmSt : s.stackSp ≤ AccountView.dataPtr mkt)
+     (hspLo : 40 < s.stackSp.toNat)
+@@ -1593,7 +1596,7 @@ theorem handleStartWindDown_stale_progress (input : Ptr) (s : SvmState)
+   apply bind_exists_ok (a := s.readU64 (AccountView.dataPtr mkt + MktOff.maxStaleness)) (s1 := s1)
+     (by unfold loadU64 rawLoadU64; rw [hMax1])
+   simp only [hSlotGe, ↓reduceIte]
+-  apply bind_exists_ok (require_ok_of_true _ _ s1 (decide_eq_true hStale))
++  apply bind_exists_ok (require_ok_of_true _ _ s1 (by simp [hStale, hAbandon]))
+   apply bind_exists_ok (storeU8_ok (AccountView.dataPtr mkt) MktOff.status STATUS_WINDDOWN s1)
+   exact ⟨_, storeU64_ok (AccountView.dataPtr mkt) MktOff.windDownSlot s.slot _⟩
+ 

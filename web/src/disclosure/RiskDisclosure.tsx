@@ -101,8 +101,8 @@ function RiskText() {
         <h3>Test network, test token</h3>
         <p>
           Test USDC has no value and cannot be redeemed. The programs are unaudited prototypes. The trading engine is a
-          modified open-source engine. The modified version fails three of the original's formal proofs, so it is not
-          formally verified.
+          modified open-source engine. Two of the original's formal proofs needed changes for it, one of them now
+          guarantees less, and no proof covers the added code. It is not formally verified.
         </p>
       </section>
       <section>
@@ -136,8 +136,8 @@ function RiskText() {
       <section>
         <h3>Who controls the market</h3>
         <p>
-          A centralized service run by the operator, the guardian, sets the mark, the open-interest cap and the
-          impact-fee rate, and starts wind-downs. Nothing on-chain limits what it sends. One administrator approves
+          A centralized service run by the operator, the guardian, sets the mark and the open-interest cap, starts
+          wind-downs and reopens a market after a deficit reset. Nothing on-chain limits what it sends. One administrator approves
           transfer fees by hand, with a shared token, no verification of the document and no way to challenge it. A
           wrong approval cannot be undone, and liquidated positions do not come back. The admin key can also
           upgrade both programs and mint the test token.
@@ -165,7 +165,7 @@ function RiskText() {
       <section>
         <h3>Known gaps in the prototype</h3>
         <ul>
-          <li>Nobody runs takeover liquidations; a short in that range waits for auto-deleveraging.</li>
+          <li>The operator&rsquo;s service liquidates by auto-deleveraging only; nobody runs takeover liquidations.</li>
           <li>The deficit reset is only partly tested.</li>
           <li>The operator&rsquo;s service keeps its state in files and its oracle key in plain text, and its API has no TLS.</li>
           <li>One deployment holds one market.</li>

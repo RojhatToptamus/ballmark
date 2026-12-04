@@ -5,8 +5,9 @@
 //   pnpm localnet          (terminal 1)
 //   pnpm test:deficit      (terminal 2)   → results/e2e-deficit-<cluster>.md
 //
-// EXIT_WINDOW_SLOTS=20 (set by the package script) keeps the wind-down wait short. Limitation: in this
-// scenario ADL empties the market before the reset, so the ForceClosePair branch is not exercised.
+// EXIT_WINDOW_SLOTS=20 (set by the package script) keeps the wind-down wait short. In this scenario ADL empties the
+// market before the reset (the ClearDeadLeg branch); tests/deficit-recovery.ts covers ForceClosePair, a fixing that the
+// deficit interrupts, resting orders and guardian restarts.
 import fs from "fs";
 import path from "path";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
@@ -49,7 +50,8 @@ await g.keeper(true, true);
 check(L.deficitMode(await chain.data(d.market)), "the late liquidation put the market into deficit mode");
 await until("guardian resets the market", async () => { const data = await chain.data(d.market); return L.parseMarket(data).status === L.STATUS.ACTIVE && !L.deficitMode(data) && !g.state.deficitReset; }, 900_000);
 const m = await c.market();
-check(m.status === L.STATUS.ACTIVE && m.oiLong === 0n && m.oiShort === 0n, `the guardian completed the reset: market ${m.statusName}, open interest 0, mark ${usd(m.markPrice)}`);
+check(m.status === L.STATUS.ACTIVE && m.oiLong === 0n && m.oiShort === 0n && m.maxOi === 1n && !g.state.opened,
+  `the guardian completed the reset: market ${m.statusName}, open interest 0, mark ${usd(m.markPrice)}, closed (maxOi ${m.maxOi}) until a new opening auction`);
 const tot = async (u: typeof alice) => (await chain.tokenBalance(u.token)) + (await c.view(u.portfolio)).equity - WALLET;
 const [ra, rc, rb] = [await tot(alice), await tot(carol), await tot(bob)];
 check(ra > 0n && rc > 0n && ra + rc < Q(600) && rb >= -Q(505), `winners were paid short: alice ${usd(ra)} (full payment 360), carol ${usd(rc)} (full payment 240); bob ${usd(rb)} (deposited 505)`);

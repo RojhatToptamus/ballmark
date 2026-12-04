@@ -39,10 +39,9 @@ test("core arithmetic rounds as the program does", () => {
 });
 
 test("derived liquidation marks: a 1x long never, a 1x short at the documented multiples", () => {
-  assert.deepEqual(liquidationMarks("long", 100_000_000n, 500_000_000n, 5_000_000n, 2_000n), { takeover: null, adl: null, bankrupt: null });
+  assert.deepEqual(liquidationMarks("long", 100_000_000n, 500_000_000n, 5_000_000n, 2_000n), { liquidation: null, bankrupt: null });
   const s = liquidationMarks("short", 100_000_000n, 500_000_000n, 5_000_000n, 2_000n); // equity = notional
-  assert.equal(s.takeover, 8_333_333n); // 1.667 × entry
-  assert.equal(s.adl, 9_090_909n);      // 1.818 × entry
+  assert.equal(s.liquidation, 8_333_333n); // 1.667 × entry: both liquidation modes
   assert.equal(s.bankrupt, 10_000_000n); // 2 × entry
 });
 

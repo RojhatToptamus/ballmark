@@ -11,7 +11,7 @@ const DAY = 86_400;
 /** The 24 h change of the mark as an E6 ratio: against the mark 24 h ago, or against the opening price when the market opened within the last 24 h. */
 export function change24h(m: MarketSummary, nowSec: number): Covered<bigint> {
   const mark = BigInt(m.markPrice);
-  if (m.phase === "PRE_OPENING") return { ok: false, reason: "The market has not opened yet." };
+  if (m.phase === "PRE_OPENING") return { ok: false, reason: "The market is waiting for its opening auction." };
   if (m.mark24hAgo !== null) {
     const ref = BigInt(m.mark24hAgo);
     return ref > 0n ? { ok: true, value: ((mark - ref) * 1_000_000n) / ref, note: null } : { ok: false, reason: "The mark 24 hours ago is zero." };
@@ -25,7 +25,7 @@ export function change24h(m: MarketSummary, nowSec: number): Covered<bigint> {
 
 /** Test-USDC volume of the last 24 hours, from indexed trades. */
 export function volume24h(m: MarketSummary, nowSec: number): Covered<bigint> {
-  if (m.volume24hUsdc === null) return { ok: false, reason: m.phase === "PRE_OPENING" ? "The market has not opened yet." : coverageReason(m, nowSec) };
+  if (m.volume24hUsdc === null) return { ok: false, reason: m.phase === "PRE_OPENING" ? "The market is waiting for its opening auction." : coverageReason(m, nowSec) };
   const trades = m.trades24h === null ? null : `${m.trades24h} ${m.trades24h === 1 ? "trade" : "trades"} in the last 24 hours.`;
   return { ok: true, value: BigInt(m.volume24hUsdc), note: trades };
 }

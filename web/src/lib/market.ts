@@ -55,7 +55,7 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
     case "DEFICIT":
       return {
         ...base, label: "Deficit", tone: "negative",
-        note: "A loss exceeded the losing side's collateral. New positions are rejected; the market will be wound down and winners paid pro rata.",
+        note: "A loss exceeded the losing side's collateral. New positions are rejected; the market will be wound down, winners paid from the losers' collateral, and the market reopened closed until a new opening auction.",
         openBlocked: "New positions are off in deficit mode",
       };
     case "WIND_DOWN":

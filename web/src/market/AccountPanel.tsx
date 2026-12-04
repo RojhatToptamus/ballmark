@@ -101,7 +101,7 @@ export function AccountPanel() {
                 <dl className={s.rows}>
                   <Row label={<Term definition="Collateral locked by your position: 100% of its value at the mark (1x). It cannot be withdrawn.">Initial margin</Term>} value={<Num>{usdc(pf.initialMargin)}</Num>} unit="USDC" />
                   <Row
-                    label={<Term definition={`${mm ?? "A share"} of your position's value at the mark. Below it, another trader can take the position over; below half of it, it can be liquidated.`}>Maintenance margin</Term>}
+                    label={<Term definition={`${mm ?? "A share"} of your position's value at the mark. Below it, the position can be liquidated: another trader takes it over, or it closes at the mark against the other side (auto-deleveraging).`}>Maintenance margin</Term>}
                     value={<Num>{usdc(pf.maintenanceMargin)}</Num>}
                     unit="USDC"
                   />

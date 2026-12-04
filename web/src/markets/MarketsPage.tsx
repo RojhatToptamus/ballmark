@@ -244,7 +244,7 @@ function ChangeCell({ v }: { v: Covered<bigint> }) {
 
 interface ItemProps { m: MarketSummary; now: number; spark: SparkSeries | null; watched: boolean; onWatch: () => void }
 
-const NOT_OPEN: SparkSeries = { ok: false, reason: "The market has not opened yet." };
+const NOT_OPEN: SparkSeries = { ok: false, reason: "The market is waiting for its opening auction." };
 
 function Row({ m, now, spark, watched, onWatch }: ItemProps) {
   const mark = BigInt(m.markPrice), pre = m.phase === "PRE_OPENING";

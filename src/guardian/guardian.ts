@@ -4,7 +4,7 @@
 //   3. OI cap           — maxOi (units) = nominal cap / mark
 //   4. transfer fixing  — after an oracle-finalized official transfer, carries the mark to the fee F
 //   5. opening          — uniform-price auction over resting orders, on an empty market
-//   6. deficit exit     — wind-down, force-close, reopen (the only remaining use of a reset)
+//   6. deficit exit     — wind-down, force-close, reopen closed (maxOi = 1); trading resumes only with a new opening
 //   7. indexer          — keeps this market's on-chain history in the store (indexer.ts)
 // Everything financial happens in on-chain instructions; this service only decides which ones to send.
 // It is a trusted party: whoever holds these keys can move the mark (see README, "Trust assumptions").
@@ -29,11 +29,13 @@ import { Store, type LiquidationDetails } from "./store.ts";
 import { Indexer } from "./indexer.ts";
 import { eventMessage, price, quantity, type EventBody } from "./events.ts";
 
-/** `opening`: an opening in progress, while the mark is carried to the clearing price (dust positions existed). */
+/** `opening`: an opening in progress, while the mark is carried to the clearing price (dust positions existed).
+ *  `afterReset`: a deficit reset reopened the market closed (maxOi = 1); it waits for a new opening auction. */
 interface State {
   opened: boolean; openingPrice?: string;
   opening?: { price: string; matchedQty: string; fromMark: string; startedSlot: string; steps: number };
   deficitReset?: { startedSlot: string; windDown?: boolean };
+  afterReset?: boolean;
 }
 type OpenLeg = { pubkey: PublicKey; p: L.Portfolio; leg: L.Leg };
 
@@ -198,7 +200,7 @@ export class Guardian {
       if (!unrefreshable.has(x.pubkey.toBase58()) && x.p.capital + x.p.totalLockedMm >= x.p.totalMm) continue; // above maintenance margin
       const ix = L.liquidate(this.P(), this.client.cfg, { market: this.d.market, portfolio: x.pubkey, liquidatorToken: this.d.keeperToken, mode: 0 });
       const [pre, sim] = await Promise.all([this.client.market(), simulate(this.chain.conn, this.admin.publicKey, [ix], { accounts: [this.d.market], core: this.P() })]);
-      if (sim.failure || !sim.accounts[0]) continue; // e.g. 116: still inside the takeover-only band (patch C3)
+      if (sim.failure || !sim.accounts[0]) continue; // e.g. 116: the core no longer sees it below its maintenance margin
       const before = await this.client.view(x.pubkey);
       const ev = sim.events.find((e) => e.type === "liquidate");
       const details: LiquidationDetails = { ...liquidationDetails(x, before, pre, L.parseMarket(sim.accounts[0]), open),
@@ -241,7 +243,15 @@ export class Guardian {
     this.adoptLegacy(mk);
     if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
     if (mk.status !== L.STATUS.ACTIVE) return;
-    if (L.deficitMode(data) && this.state.opened && !this.state.deficitReset) {
+    // Active while a reset is recorded: either Reopen landed and its bookkeeping was lost (a restart right after the
+    // transaction; Reopen clears deficit mode and set maxOi = 1 in the same transaction), or this read is older than
+    // the StartWindDown (still in deficit mode): then wait for a fresh read.
+    if (this.state.deficitReset) {
+      if (L.deficitMode(data)) return;
+      if (mk.maxOi !== 1n) await this.setMaxOi("deficit reset: SetParams maxOi = 1", 1n);
+      return await this.finishReset(null);
+    }
+    if (L.deficitMode(data) && (this.state.opened || this.state.afterReset)) {
       const sig = await this.chain.send("deficit reset 1/3: StartWindDown", [L.startWindDown(this.P(), { market: this.d.market, caller: this.admin.publicKey })], [this.admin]);
       this.state.deficitReset = { startedSlot: slot.toString() };
       this.save();
@@ -249,8 +259,11 @@ export class Guardian {
     }
     if (this.state.opening) return await this.continueOpening(mk, slot);
     const dt = slot - mk.lastOracleSlot;
-    // a fixing acts only on an opened market: it would otherwise move the mark and set the cap without an auction
-    const claim = this.state.opened ? this.oracle.active() : undefined;
+    // A fixing acts only on an opened market: it would otherwise move the mark and set the cap without an auction.
+    // After a deficit reset the market is closed until a new opening; a fixing that the reset interrupted is finished
+    // there first, without restoring the cap (openNow refuses to open while a claim is active).
+    const closedAfterReset = !this.state.opened && this.state.afterReset === true;
+    const claim = this.state.opened || closedAfterReset ? this.oracle.active() : undefined;
     if (claim) {
       if (mk.maxOi !== 1n) await this.setMaxOi("fixing: SetParams maxOi = 1", 1n);
       const F = BigInt(claim.feeEur);
@@ -259,7 +272,9 @@ export class Guardian {
         const up = F > BigInt(claim.execution?.fromMark ?? mk.markPrice);
         if (mk.markPrice === F) {
           await this.keeper(up, true);
-          await this.setMaxOi("fixing: SetParams maxOi restored", this.capFor(F));
+          if (closedAfterReset)
+            await this.record({ type: "guardian", level: "info" }, null, `The interrupted transfer fixing finished at ${price(F)} on the closed market. The market stays closed until a new opening auction.`);
+          else await this.setMaxOi("fixing: SetParams maxOi restored", this.capFor(F));
           this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
           return;
         }
@@ -301,7 +316,11 @@ export class Guardian {
   private async openNow(): Promise<Clearing> {
     if (this.state.opened) throw new RequestError("market is already open", 409);
     if (this.state.opening) throw new RequestError("the opening is in progress", 409);
-    const mk = await this.client.market();
+    if (this.state.deficitReset) throw new RequestError("a deficit reset is in progress", 409);
+    const claim = this.oracle.active();
+    if (claim) throw new RequestError(`transfer claim ${claim.id} is ${claim.status}; it must be finished or rejected before the opening`, 409);
+    const data = await this.chain.data(this.d.market), mk = L.parseMarket(data);
+    if (mk.status !== L.STATUS.ACTIVE || L.deficitMode(data)) throw new RequestError(`the market is ${mk.statusName}${L.deficitMode(data) ? " in deficit mode" : ""}; it cannot open now`, 409);
     const { c } = await this.clearing(mk);
     if (c.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
     if (c.price <= 0n || c.price > L.MAX_PRICE || this.capFor(c.price) <= 1n)
@@ -337,7 +356,7 @@ export class Guardian {
 
   private async finishOpening(price: bigint, matchedQty: bigint, sig: string | null) {
     const capSig = await this.setMaxOi("opening: SetParams maxOi", this.capFor(price));
-    this.state.opened = true; this.state.openingPrice = price.toString(); delete this.state.opening; this.save();
+    this.state.opened = true; this.state.openingPrice = price.toString(); delete this.state.opening; delete this.state.afterReset; this.save();
     await this.record({ type: "market_opened", price: price.toString(), matchedQty: matchedQty.toString() }, sig ?? capSig);
   }
 
@@ -372,13 +391,24 @@ export class Guardian {
       for (const x of live) await windDown(await this.chain.send("deficit reset 2/3: ClearDeadLeg", [L.clearDeadLeg(this.P(), { dex: this.d.dex, market: this.d.market, portfolio: x.pubkey })]));
       return;
     }
-    // pay out what the pool holds (pro rata when it is short), then reopen
+    // pay out what the pool holds (see README, "Uneven haircut in a deficit"), then reopen closed: maxOi = 1 and Reopen in one
+    // transaction, so the market never trades at the old mark. maxOi = 1 still admits 0.000001-unit positions.
     for (const x of legs) await this.chain.send("deficit reset: RefreshLeg", [this.client.refreshIx(x.pubkey)]).catch(() => {});
     try {
-      const sig = await this.chain.send("deficit reset 3/3: Reopen", [L.reopenMarket(this.P(), { market: this.d.market, admin: this.admin.publicKey })], [this.admin]);
-      delete this.state.deficitReset; this.save();
-      await this.record({ type: "deficit", stage: "reset_done" }, sig);
+      const sig = await this.chain.send("deficit reset 3/3: SetParams maxOi = 1 + Reopen", [
+        L.setMaxOi(this.P(), { market: this.d.market, admin: this.admin.publicKey, maxOi: 1n }),
+        L.reopenMarket(this.P(), { market: this.d.market, admin: this.admin.publicKey }),
+      ], [this.admin]);
+      await this.finishReset(sig);
     } catch (e) { if (!(e instanceof TxFailure)) throw e; this.say(`[guardian] reopen not possible yet: ${e.message}`); }
+  }
+
+  /** The reset is done: the market is Active, empty and closed. It opens again only through a new opening auction. */
+  private async finishReset(sig: string | null) {
+    this.state.opened = false; this.state.afterReset = true;
+    delete this.state.deficitReset; delete this.state.openingPrice; delete this.state.opening;
+    this.save();
+    await this.record({ type: "deficit", stage: "reset_done" }, sig);
   }
 
   /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, opening, active claim. */
@@ -387,8 +417,9 @@ export class Guardian {
     if (mk.status === L.STATUS.RESOLVED) return "RESOLVED";
     if (mk.status === L.STATUS.TOMBSTONED) return "TOMBSTONED";
     if (deficit) return "DEFICIT";
-    if (!this.state.opened) return "PRE_OPENING";
     const claim = this.oracle.active();
+    // after a deficit reset, a fixing that the reset interrupted is shown while it finishes on the closed market
+    if (!this.state.opened && !(this.state.afterReset && claim)) return "PRE_OPENING";
     return claim ? `FIXING_${claim.status as "UNDER_REVIEW" | "APPROVED" | "CARRYING"}` : "OPEN";
   }
 
