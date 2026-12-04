@@ -8,17 +8,8 @@
 .lg { width: var(--avatar-xl); height: var(--avatar-xl); }
 .xl { width: var(--space-16); height: var(--space-16); }
 
-.rise,
-.fall {
-  fill: currentColor;
-}
-
-.color .rise {
-  fill: var(--positive);
-}
-
-.color .fall {
-  fill: var(--negative);
+.disc {
+  fill: var(--brand);
 }
 
 .lockup {
@@ -29,10 +20,10 @@
 }
 
 .word {
-  font-size: var(--text-logo);
-  line-height: var(--leading-body);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-display);
+  letter-spacing: var(--tracking-title);
 }
 
 @media (width < 48rem) {

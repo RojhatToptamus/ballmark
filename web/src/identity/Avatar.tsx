@@ -54,3 +54,27 @@ export function Avatar({ club, player, marketId, size = "sm", tieBreak, label }:
     </svg>
   );
 }
+
+/**
+ * A wallet's badge: a kit color and pattern picked from the address, so the same wallet always looks the same. It
+ * identifies, it does not describe; decorative, the address is always written next to it.
+ */
+export function AddressBadge({ address, size = "sm" }: { address: string; size?: AvatarSize }) {
+  const clip = useId();
+  let h = 0;
+  for (const ch of address) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const kit = (h % 9) + 1;
+  const pattern = (["sash", "halves", "quarters", "stripes", "hoops"] as const)[(h >>> 8) % 5];
+  return (
+    <svg className={`${s.avatar} ${s[size]}`} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <clipPath id={clip}>
+        <circle cx="20" cy="20" r="20" />
+      </clipPath>
+      <g clipPath={`url(#${clip})`}>
+        <rect width="40" height="40" style={{ fill: `var(--kit-${kit})` }} />
+        <path d={SHAPES[pattern]} style={{ fill: `var(--kit-${kit}-alt)` }} />
+      </g>
+      <circle className={s.ring} cx="20" cy="20" r="19.5" />
+    </svg>
+  );
+}

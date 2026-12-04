@@ -72,6 +72,8 @@
   --warning: oklch(0.550 0.115 65);
   --warning-tint: oklch(0.965 0.034 85);
   --on-solid: oklch(1 0 0);
+  /* The Ballmark mark only (DESIGN.md 2.1): a fresh tangerine, never a state or a price color in the interface. */
+  --brand: oklch(0.72 0.18 52);
 
   /* ---- kit colors for market avatars, the same in both themes */
   --kit-1: oklch(0.360 0.100 262);
@@ -162,7 +164,7 @@
   --icon-sm: 16px;
   --icon-md: 20px;
   --touch-min: 44px;
-  --header-h: 56px;
+  --header-h: 64px;
   --avatar-xs: 20px;
   --avatar-sm: 24px;
   --avatar-md: 32px;
@@ -188,8 +190,8 @@
   --w-fact: 256px;
   --w-search: 280px;
   --w-equity: 136px;
-  --w-wallet: 148px;
-  --w-wallet-compact: 96px;
+  --w-wallet: 172px;
+  --w-wallet-compact: 104px;
   --w-network: 112px;
   --w-network-compact: 80px;
   --w-address: 120px;
@@ -311,6 +313,7 @@
   --warning: oklch(0.820 0.130 80);
   --warning-tint: oklch(0.275 0.045 75);
   --on-solid: oklch(0.165 0.020 255);
+  --brand: oklch(0.76 0.16 55);
 
   --avatar-ring: oklch(0.960 0.004 255 / 0.12);
 

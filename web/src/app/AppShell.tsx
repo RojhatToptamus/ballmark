@@ -2,7 +2,6 @@
 // page and every width; the network control explains the connection and turns into a warning only when data is
 // delayed or the service is down. Pages render only after the network is identified and the configuration is
 // checked against the chain.
-import { useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import * as RadixDialog from "@radix-ui/react-dialog";
@@ -10,12 +9,8 @@ import { DisclosureLink } from "../disclosure/RiskDisclosure";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { Lockup } from "../identity/Logo";
 import { apiAddressProblem } from "../lib/api";
-import { usdc } from "../lib/format";
-import { useNetwork } from "../network/NetworkProvider";
-import { useTradingAccounts, useUserSnapshot } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Close, MenuIcon } from "../ui/icons";
-import { Num } from "../ui/Num";
 import { RegionBoundary } from "../ui/RegionBoundary";
 import { WalletButton } from "../wallet/WalletButton";
 import { CreditsLink } from "./Credits";
@@ -23,7 +18,6 @@ import { NetworkControl } from "./NetworkControl";
 import { PageGate } from "./PageGate";
 import { ThemeToggle } from "./ThemeToggle";
 import s from "./AppShell.module.css";
-import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 const NAV = [
   { to: "/", label: "Markets", match: (p: string) => p === "/" || p.startsWith("/markets") },
@@ -54,7 +48,6 @@ export function AppShell() {
             </nav>
           )}
           <div className={s.tools}>
-            {!phone && <AccountSummary />}
             <NetworkControl />
             {!phone && <ThemeToggle />}
             <WalletButton compact={phone} />
@@ -102,24 +95,6 @@ function FooterLinks() {
         </Link>
       </li>
     </ul>
-  );
-}
-
-/** Equity of the connected wallet's trading account, from the chain snapshot. Hidden without a trading account. */
-function AccountSummary() {
-  const { publicKey } = useWallet();
-  const accounts = useTradingAccounts(publicKey).data;
-  const snap = useUserSnapshot(publicKey).data;
-  const wide = useMediaQuery("(width >= 64rem)");
-  if (!wide) return null;
-  // The slot keeps its width without a trading account, so the readout appears without moving the other tools.
-  if (!publicKey || !accounts?.portfolio) return <span className={s.equitySlot} aria-hidden="true" />;
-  const pf = snap?.portfolio;
-  return (
-    <Link to="/portfolio" className={`${s.equitySlot} ${s.equity}`} aria-label={pf ? `Equity ${usdc(pf.equity)} USDC, open portfolio` : "Open portfolio"}>
-      <span className={s.equityLabel}>Equity</span>
-      <span className={s.equityValue}>{pf ? <AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> : <span className={s.equityPending}>—</span>} USDC</span>
-    </Link>
   );
 }
 

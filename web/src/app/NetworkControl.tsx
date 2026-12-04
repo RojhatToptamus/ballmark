@@ -5,7 +5,6 @@ import { integer, shortAddress } from "../lib/format";
 import { networkLabel } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useHealth, useMarketState } from "../network/queries";
-import { ChevronDown, Warning } from "../ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import s from "./NetworkControl.module.css";
 
@@ -49,11 +48,10 @@ export function NetworkControl() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={s.trigger} data-alert={alert} aria-label={`${name}, test network. ${status.text}. Connection details`}>
-          {alert && <Warning className={s.warnIcon} />}
+        <button type="button" className={s.trigger} data-alert={alert} data-tone={status.tone} aria-label={`${name}, test network. ${status.text}. Connection details`}>
+          <span className={s.dot} aria-hidden="true" />
           <span className={s.name}>{name}</span>
           {alert && <span className={s.state}>{status.short}</span>}
-          <ChevronDown className={s.chevron} />
         </button>
       </PopoverTrigger>
       <PopoverContent label="Connection">

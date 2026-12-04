@@ -14,6 +14,8 @@ import { Dialog } from "../ui/Dialog";
 import { ChevronDown } from "../ui/icons";
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
 import { Num } from "../ui/Num";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
+import { AddressBadge } from "../identity/Avatar";
 import { TEST_WALLET_NAME } from "./TestWalletAdapter";
 import { useWalletUi } from "./walletUi";
 import s from "./WalletButton.module.css";
@@ -60,13 +62,22 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
       <Menu>
         <MenuTrigger asChild>
           <button type="button" className={`${s.trigger} ${compact ? s.compact : s.wide}`} aria-label={`Wallet ${address}`}>
-            <span className={s.address}>{shortAddress(address)}</span>
+            <AddressBadge address={address} size="sm" />
+            <span className={s.address}>{compact ? address.slice(0, 4) : shortAddress(address)}</span>
             <ChevronDown className={s.chevron} />
           </button>
         </MenuTrigger>
         <MenuContent className={s.menu}>
           <MenuLabel>{isTest ? "Test wallet for this browser" : wallet.adapter.name}</MenuLabel>
           <p className={s.full}>{address}</p>
+          {pf && (
+            <div className={s.lead}>
+              <span className={s.leadLabel}>Equity</span>
+              <span className={s.leadValue}>
+                <AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> <span className={s.unit}>USDC</span>
+              </span>
+            </div>
+          )}
           {isTest && testWallet && !testWallet.persistent && <p className={s.warn}>This browser does not keep the key. It is lost when you close this tab, with its test funds.</p>}
           {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored key could not be read. It was kept aside, not overwritten, and a new key was created.</p>}
           <dl className={s.balances}>

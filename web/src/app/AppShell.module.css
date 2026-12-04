@@ -109,43 +109,6 @@
 }
 
 
-/* Equity readout: a slot of fixed minimum width, so its appearance moves nothing else. */
-.equitySlot {
-  min-width: var(--w-equity);
-  margin-right: var(--space-2);
-}
-
-.equity {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-}
-
-.equity:hover {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.equityLabel {
-  color: var(--text-3);
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
-}
-
-.equityValue {
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.equityPending {
-  color: var(--text-3);
-}
-
 /* ---- page */
 /* The page fills the viewport, so the footer starts below the fold and never moves into view as data arrives. */
 .main {
