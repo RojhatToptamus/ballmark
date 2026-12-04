@@ -179,3 +179,69 @@ file). Per page, what was removed, what was moved and why:
 - Document view: a framed box, because it shows a stored document.
 - Ticket: the one raised card on the market page.
 - Tabs: the bar line and the underline are the selected mark.
+
+## Round six: review before the rebuild (4 December)
+
+The owner asked to stop fixing one thing at a time and to rethink the whole design. This review comes first. The
+foundations it leads to are in `DESIGN.md` (version 3, a proposal until the owner approves the system canvas).
+
+What I looked at:
+
+- Every Ballmark page in both themes at 1440 and 375 px (captures of 3 December), the control state grids, and the
+  amount field after commit 1efe18c.
+- Polymarket Perps: the perps index and an asset page at 1440 and 375 px, signed out, dark theme only.
+- Wise: the currency converter at 1440 px, signed out.
+- Aave: the markets page at 1440 and 375 px, signed out, dark theme.
+
+These are public, signed-out pages only. No logged-in view of any reference was reviewed.
+
+### What makes the references calm
+
+- One value leads each region. On Polymarket's asset page the price sits next to the logo and the ticket's amount is
+  the largest text on the screen. Aave's header shows five figures, each a small grey label above a large number,
+  with nothing between them.
+- Few text sizes. A small grey label and a body-size value carry most of each page. One large size marks the lead
+  value.
+- Panels group content, not lines. Polymarket's ticket is a lighter panel on the page with no border. Aave puts the
+  whole markets table in one panel. Wise puts the converter on one white card with a large radius.
+- Controls are one family. Polymarket's Market and Limit switch, the Long and Short switch, the percent buttons and the
+  order button share one height ladder and one radius family. A selected state is a fill or a tint, never an
+  outline.
+- Long and Short are tinted until the final action. The selected Long is a dark green tint with green text. Only the
+  order button is solid. The sticky Long and Short buttons on phones are tinted too.
+- A phone shows one thing at a time. Polymarket's phone asset page has the header, the chart, a closed "Overview" and
+  two sticky buttons. Aave turns each table row into a card of label and value pairs.
+- Focus on a field is quiet. Wise darkens the field's edge. There is no blue glow.
+- Live numbers move instead of flashing. Polymarket rolls the digits of the price and the change.
+
+### Where Ballmark feels heavy, crowded or inconsistent
+
+1. Too many text sizes. The pages use 12, 13, 14, 16, 20, 24, 32 and 40 px. Text of 12 and 13 px often sits in the
+   same panel and reads as noise. Labels and values often share size and weight, so the eye has no entry point.
+2. Surfaces are mixed. The ticket and the portfolio summary are bordered cards. The chart, the order book, the tabs,
+   the account panel and every table sit on the page with no surface. The markets card has a border on phones; the
+   markets table has no surface at all on desktop. Nothing says "this is one group" in the same way twice.
+3. Four tab patterns do one job: text tabs (Market, Limit), underlined tabs (Positions, Orders), a filled segmented
+   control (Chart, Book, Trades and the time ranges) and a bordered segmented control (All, Watchlist).
+4. Tables read like spreadsheets: 13 px cells, a line under the header, wide empty columns at 1440 px, and a single row
+   that floats on the markets page. Status badges use tiny type.
+5. Long and Short are solid green and red in the side switch, again in the phone's sticky bar, and again in the order
+   button. That is up to three saturated blocks in one view.
+6. The market page has no clear lead value. The mark is 24 px under a 20 px player name, and the header's small figures
+   and the chart readout compete with it.
+7. Densities do not match. Content pages are a narrow column with much empty page at 1440 px, while the market page is
+   dense. They do not feel like one product.
+8. A live number colors the whole value green or red while it changes. In one capture the portfolio equity read red,
+   which looks like an alarm.
+9. Disabled and enabled controls are hard to tell apart. The share buttons looked disabled while enabled (fixed in
+   1efe18c). A disabled secondary button keeps the secondary fill.
+10. Radius uses 4, 6, 8, 12 and 16 px with no nesting rule. A segmented thumb or a menu item does not follow the corner
+    of its container.
+11. Smaller drift: the account panel and the portfolio show the same figures in two layouts, section titles are 16 px
+    semibold on one page and 13 px on another, and helper text alternates between two grays.
+
+### What the rebuild keeps
+
+The data rules (on-chain values only, "derived" in the tooltip of derived values), the risk note, fees, risk levels,
+disabled-button reasons, no layout shift, AA contrast in both themes, the keyboard-only ring, no ring on fields, the
+rolling number, the dropdown and its phone sheet, and the order book's density.
