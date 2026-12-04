@@ -1,47 +1,68 @@
-/* Market page grid (DESIGN.md 5.3). Regions are grouped by space, not lines; only the ticket has a surface. */
+/* Market page (DESIGN.md 0.1, 0.5, 10.5). Every region is a panel on the page tone, 24 px apart, with no border. The
+   header and the chart are one panel: the header is its top, the chart its body. The side column holds the ticket
+   and the account. */
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--w-book) var(--w-ticket);
   grid-template-areas:
-    "head head head"
+    "head book side"
     "chart book side"
     "tabs tabs side";
+  /* The last row takes any extra height of the side column, so the account loading never moves the tabs. */
   grid-template-rows: auto auto 1fr;
-  column-gap: var(--space-8);
+  column-gap: var(--gap-section);
+  align-items: start;
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: 0 var(--gutter) var(--space-12);
+  padding: var(--gap-section) var(--gutter) var(--space-12);
+}
+
+.head,
+.chart,
+.book,
+.tabs,
+.summary,
+.switch,
+.tape {
+  min-width: 0;
+  background: var(--surface-panel);
 }
 
 .head {
   grid-area: head;
+  align-self: stretch;
+  padding: var(--pad-panel) var(--pad-panel) var(--space-4);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 }
 
 .chart {
   grid-area: chart;
-  min-width: 0;
-  padding: var(--space-2) 0 var(--space-4);
+  align-self: stretch;
+  padding: 0 var(--pad-panel) var(--pad-panel);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 
+/* The order book is dense (0.3): its panel padding is 16 px. */
 .book {
   grid-area: book;
-  min-width: 0;
-  padding: var(--space-2) 0 var(--space-4);
+  align-self: stretch;
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
 }
 
 .side {
   grid-area: side;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--gap-section);
   min-width: 0;
-  padding: var(--space-2) 0 0;
 }
 
 .tabs {
   grid-area: tabs;
-  min-width: 0;
-  padding: var(--space-6) 0 0;
+  margin-top: var(--gap-section);
+  padding: var(--space-2) var(--pad-panel) var(--pad-panel);
+  border-radius: var(--radius-xl);
 }
 
 .switch,
@@ -66,11 +87,14 @@
       "tabs tabs";
     grid-template-rows: auto auto auto auto;
   }
+  .book,
   .side {
-    padding-bottom: var(--space-4);
+    margin-top: var(--gap-section);
   }
 }
 
+/* Phones: one column. The header, the view switch and the active view are one panel; the summary, the tabs and the
+   account follow as panels of their own. */
 @media (width < 48rem) {
   .page {
     grid-template-columns: minmax(0, 1fr);
@@ -89,13 +113,14 @@
   .switch {
     grid-area: switch;
     display: block;
-    padding: var(--space-3) 0;
+    padding: 0 var(--pad-panel) var(--space-4);
   }
   .chart,
   .book,
   .tape {
-    padding: 0 0 var(--space-4);
-    border: 0;
+    margin-top: 0;
+    padding: 0 var(--pad-panel) var(--pad-panel);
+    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
   }
   .tape {
     grid-area: tape;
@@ -111,16 +136,12 @@
   .summary {
     grid-area: summary;
     display: block;
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-lg);
-    background: var(--fill-subtle);
+    margin-top: var(--gap-section);
+    padding: var(--space-3) var(--pad-panel);
+    border-radius: var(--radius-xl);
   }
   .side {
-    padding: var(--space-6) 0 0;
-    border: 0;
-  }
-  .tabs {
-    padding: var(--space-4) 0 0;
+    margin-top: var(--gap-section);
   }
 }
 
@@ -134,17 +155,16 @@
 
 .summaryFacts {
   display: flex;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .summaryFacts dt {
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .summaryFacts dd {
-  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -152,7 +172,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-6) 0 var(--space-5);
 }
 
 .skeletonBlock {
@@ -163,8 +182,8 @@
 
 .skeletonTicket {
   height: var(--h-chart);
-  border-radius: var(--radius-lg);
-  background: var(--fill-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--surface-panel);
 }
 
 @media (width < 48rem) {
@@ -182,13 +201,13 @@
 }
 
 .summaryEmpty {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .long { color: var(--positive); }
 .short { color: var(--negative); }
 
-/* ---- phone: sticky trade bar */
+/* ---- phone: sticky trade bar, a panel with the two tinted sides (0.5) */
 .tradeBar {
   position: fixed;
   left: 0;
@@ -199,15 +218,15 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
   padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
-  border-top: var(--hairline) solid var(--line);
-  background: var(--bg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-overlay);
 }
 
 .barNote {
   grid-column: 1 / -1;
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   text-align: center;
 }
 

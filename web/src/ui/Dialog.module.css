@@ -1,11 +1,12 @@
-/* Dialog (DESIGN.md 9): centered from 768 px, a bottom sheet below. Radix waits for the exit animation, so layers use
+/* Dialog (DESIGN.md 0.4, 0.5, 0.7): the overlay surface with 20 px corners, centered from 768 px, a bottom sheet
+   below. Radix waits for the exit animation, so layers use
    keyframes; exit is faster than entry. */
 .overlay {
   position: fixed;
   inset: 0;
   z-index: var(--z-scrim);
   background: var(--scrim);
-  animation: fade-in var(--dur-4) var(--ease-out);
+  animation: fade-in var(--dur-3) var(--ease-out);
 }
 
 .content {
@@ -18,11 +19,11 @@
   display: flex;
   flex-direction: column;
   border: var(--hairline) solid var(--line-overlay);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  border-radius: var(--radius-2xl);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
   transform: translate(-50%, -50%);
-  animation: dialog-in var(--dur-4) var(--ease-out);
+  animation: dialog-in var(--dur-3) var(--ease-out);
 }
 
 .content:focus-visible {
@@ -38,11 +39,11 @@
 }
 
 .overlay[data-state="closed"] {
-  animation: fade-out var(--dur-3) var(--ease-out) forwards;
+  animation: fade-out var(--dur-1) var(--ease-out) forwards;
 }
 
 .content[data-state="closed"] {
-  animation: dialog-out var(--dur-3) var(--ease-out) forwards;
+  animation: dialog-out var(--dur-1) var(--ease-out) forwards;
 }
 
 .grabber {
@@ -54,15 +55,14 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-6) 0;
+  padding: var(--space-6) var(--space-6) 0;
 }
 
 .title {
-  padding-top: var(--space-1);
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
-  letter-spacing: var(--tracking-xl);
-  font-weight: var(--weight-semibold);
+  padding-top: var(--space-2);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  font-weight: var(--weight-medium);
 }
 
 .close {
@@ -89,13 +89,13 @@
 
 .description {
   padding: var(--space-1) var(--space-6) 0;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 /* The scrollbar's space is reserved on both edges, so long content does not move when it starts to scroll and the
    body stays centered. */
 .body {
-  padding: var(--space-5) var(--space-6) var(--space-6);
+  padding: var(--space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
@@ -133,7 +133,7 @@
     max-width: none;
     max-height: var(--h-sheet-max);
     border-width: var(--hairline) 0 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
     transform: none;
     padding-bottom: env(safe-area-inset-bottom);
     animation: sheet-in var(--dur-4) var(--ease-drawer);
@@ -147,7 +147,7 @@
     height: var(--grabber-h);
     margin: var(--space-2) auto 0;
     border-radius: var(--radius-full);
-    background: var(--line-control);
+    background: var(--fill-active);
   }
   .header {
     padding: var(--space-2) var(--gutter) 0;

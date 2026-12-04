@@ -20,5 +20,5 @@
   fill: var(--on-kit);
   font-family: var(--font);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-3xl);
+  letter-spacing: var(--tracking-display);
 }

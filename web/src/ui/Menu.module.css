@@ -1,20 +1,21 @@
-/* Menus scale from their trigger (DESIGN.md 7 and 9). */
+/* Menus: the overlay surface, 12 px corners and 8 px items (12 minus the 4 px padding). They scale from their
+   trigger (DESIGN.md 0.7). */
 .content {
   z-index: var(--z-popover);
   min-width: var(--w-menu);
   padding: var(--space-1);
   border: var(--hairline) solid var(--line-overlay);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--shadow-overlay);
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
-  animation: menu-in var(--dur-3) var(--ease-out);
+  animation: menu-in var(--dur-2) var(--ease-out);
 }
 
 .content[data-state="closed"] {
-  animation: menu-out var(--dur-2) var(--ease-out) forwards;
+  animation: menu-out var(--dur-1) var(--ease-out) forwards;
 }
 
 @keyframes menu-in {
@@ -37,12 +38,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: var(--control-md);
+  min-height: var(--row-menu);
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   outline: none;
   cursor: default;
   user-select: none;
@@ -53,7 +54,7 @@
 }
 
 .item[data-disabled] {
-  color: var(--icon);
+  color: var(--text-3);
 }
 
 .danger {
@@ -62,21 +63,19 @@
 
 .indicator {
   display: inline-flex;
-  color: var(--accent);
+  color: var(--text);
 }
 
+/* Groups in a menu are separated by space, not a line (DESIGN.md 0.5). */
 .separator {
-  height: var(--hairline);
-  margin: var(--space-1) calc(-1 * var(--space-1));
-  background: var(--line);
+  height: var(--space-2);
 }
 
 .label {
   padding: var(--space-2) var(--space-3) var(--space-1);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: var(--weight-medium);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 @media (pointer: coarse) {

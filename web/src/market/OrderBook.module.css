@@ -8,23 +8,20 @@
 .top {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-height: var(--control-sm);
 }
 
+/* A panel title (DESIGN.md 0.2). */
 .title {
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  font-weight: var(--weight-medium);
 }
 
 .precision {
   margin-left: auto;
 }
-
-
-
-
 
 /* As tall as the chart beside it (readout and canvas), in every state. */
 .table,
@@ -32,11 +29,12 @@
   height: calc(var(--h-chart) + var(--chart-readout-h) + 2 * var(--space-2) - var(--space-3));
 }
 
+/* Dense (0.3): 24 px rows and caption-size figures. */
 .table {
   display: flex;
   flex-direction: column;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .head,
@@ -48,10 +46,9 @@
 
 .head {
   padding-bottom: var(--space-1);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: var(--weight-medium);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .head > :not(:first-child),
@@ -81,7 +78,7 @@
 
 .row {
   position: relative;
-  height: var(--row-dense);
+  height: var(--row-book);
   align-items: center;
   font-variant-numeric: tabular-nums;
 }
@@ -101,8 +98,8 @@
   transition: transform var(--dur-3) var(--ease-out);
 }
 
-.ask .depth { background: var(--negative-tint); }
-.bid .depth { background: var(--positive-tint); }
+.ask .depth { background: var(--depth-short); }
+.bid .depth { background: var(--depth-long); }
 .ask .price { color: var(--negative); }
 .bid .price { color: var(--positive); }
 
@@ -129,10 +126,10 @@
 .boundary {
   display: flex;
   align-items: center;
-  height: var(--row-dense);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  height: var(--row-book);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .boundary > span {
@@ -143,12 +140,6 @@
   white-space: nowrap;
 }
 
-.boundary > span::after {
-  content: "";
-  flex: 1;
-  border-top: var(--hairline) dashed var(--line-strong);
-}
-
 .mid {
   display: flex;
   align-items: baseline;
@@ -156,26 +147,26 @@
   gap: var(--space-2);
   margin: var(--space-1) 0;
   padding: var(--space-2) 0;
-  border-block: var(--hairline) solid var(--line);
   font-variant-numeric: tabular-nums;
 }
 
+/* The mark row is the book's one larger value; space sets it apart, not lines (0.5). */
 .mark {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
 }
 
 .midLabel {
   margin-left: var(--space-1);
-  color: var(--text-2);
-  font-size: var(--text-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
   font-weight: var(--weight-regular);
 }
 
 .spread {
   min-width: 0;
-  color: var(--text-2);
-  font-size: var(--text-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
   text-align: right;
 }
 
@@ -192,7 +183,7 @@
 }
 
 .skeletonRow {
-  height: calc(var(--row-dense) - var(--space-1));
+  height: calc(var(--row-book) - var(--space-1));
   border-radius: var(--radius-xs);
   background: var(--fill-subtle);
 }

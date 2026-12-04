@@ -1,13 +1,13 @@
-/* A pending proposal: title, status, the facts beside the stored document, the note, the decisions. */
+/* A pending proposal inside the section's panel: a group of its own, set apart by a subtle fill, not a border
+   (DESIGN.md 0.5). Title, status, the facts beside the stored document, the note, the decisions. */
 .review {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-6);
-  border: var(--hairline) solid var(--line);
+  gap: var(--space-4);
+  padding: var(--pad-panel);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--fill-subtle);
 }
 
 .review + .review {
@@ -32,22 +32,22 @@
 }
 
 .claimTitle {
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
-  letter-spacing: var(--tracking-xl);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  font-weight: var(--weight-medium);
 }
 
 .note {
   align-self: stretch;
   max-width: var(--w-prose);
-  min-height: calc(3 * var(--leading-md) + 2 * var(--space-2));
+  min-height: calc(3 * var(--leading-body) + 2 * var(--space-2));
   padding: var(--space-2) var(--space-3);
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-md);
   background: var(--fill);
   color: var(--text);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   resize: vertical;
 }
 
@@ -69,12 +69,12 @@
 
 .hint,
 .problem {
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .hint {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .problem {
@@ -86,12 +86,12 @@
   grid-template-columns: auto 1fr;
   gap: var(--space-1) var(--space-4);
   margin: 0 0 var(--space-4);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .summary dt {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .summary dd {
@@ -105,23 +105,23 @@
   border-radius: var(--radius-md);
   background: var(--warning-tint);
   color: var(--text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .check {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .check input {
   flex: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
-  margin: var(--space-0-5) 0 0;
+  margin: var(--space-1) 0 0;
   accent-color: var(--accent);
 }
 
@@ -130,7 +130,7 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-5);
+  margin-top: var(--space-6);
 }
 
 @media (width < 64rem) {

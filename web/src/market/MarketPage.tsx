@@ -1,5 +1,5 @@
-// The market page (DESIGN.md 10.5): the header with the mark, then chart, order book and ticket, and the trader's
-// positions, orders and history below. Every region reserves its final size. Below 768 px the regions stack: header,
+// The market page (DESIGN.md 0.5, 10.5): panels for the header and chart, the order book, the ticket and the account,
+// and the trader's positions, orders and history below. Every region reserves its final size. Below 768 px the regions stack: header,
 // a Chart | Book | Trades switch, the position summary, the tabs and the account; the ticket opens as a bottom sheet
 // from a sticky trade bar.
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -227,10 +227,10 @@ function TradeBar({ onOpen }: { onOpen: (side: TicketSide) => void }) {
   return (
     <div className={s.tradeBar}>
       {(pre || paused) && <p className={s.barNote}>{pre ? "Opening auction: limit orders only" : paused}</p>}
-      <Button variant="long" size="lg" block disabled={!!paused} onClick={() => onOpen("long")}>
+      <Button variant="longTint" size="lg" block disabled={!!paused} onClick={() => onOpen("long")}>
         Long
       </Button>
-      <Button variant="short" size="lg" block disabled={!!paused} onClick={() => onOpen("short")}>
+      <Button variant="shortTint" size="lg" block disabled={!!paused} onClick={() => onOpen("short")}>
         Short
       </Button>
     </div>

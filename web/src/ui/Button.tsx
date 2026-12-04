@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef } from "react";
 import s from "./Button.module.css";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "long" | "short" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "long" | "short" | "longTint" | "shortTint" | "danger";
 
 export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   variant?: ButtonVariant;

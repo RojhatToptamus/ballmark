@@ -1,9 +1,7 @@
 .credits {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  gap: var(--space-6);
   color: var(--text-2);
 }
 
@@ -15,8 +13,7 @@
 
 .credits h3 {
   color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
 .notice {

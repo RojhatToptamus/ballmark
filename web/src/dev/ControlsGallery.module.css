@@ -21,8 +21,8 @@
 }
 
 .number {
-  font-size: var(--text-2xl);
-  line-height: var(--leading-2xl);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }

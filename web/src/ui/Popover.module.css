@@ -5,14 +5,14 @@
   padding: var(--space-4);
   border: var(--hairline) solid var(--line-overlay);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--shadow-overlay);
   transform-origin: var(--radix-popover-content-transform-origin);
-  animation: pop-in var(--dur-3) var(--ease-out);
+  animation: pop-in var(--dur-2) var(--ease-out);
 }
 
 .content[data-state="closed"] {
-  animation: pop-out var(--dur-2) var(--ease-out) forwards;
+  animation: pop-out var(--dur-1) var(--ease-out) forwards;
 }
 
 .content:focus-visible {

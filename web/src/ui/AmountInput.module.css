@@ -1,7 +1,7 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -10,8 +10,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .label {
@@ -29,7 +29,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding-right: var(--space-1-5);
+  padding-right: var(--space-2);
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-md);
   background: var(--fill);
@@ -70,29 +70,36 @@
 .md {
   height: calc(var(--control-md) - 2 * var(--hairline));
   padding: 0 var(--space-3);
-  font-size: var(--text-md);
+  font-size: var(--text-body);
+}
+
+/* The ticket's amount: the one display-size value of the ticket, in a 64 px field with 12 px corners. A unit switch
+   inside it is 6 px from the edge, so its corners are 12 minus 6 (DESIGN.md 0.4). */
+.wrap:has(> .lg) {
+  border-radius: var(--radius-lg);
+  padding-right: var(--space-4);
 }
 
 .lg {
   height: calc(var(--control-xl) - 2 * var(--hairline));
-  padding: 0 var(--space-3);
-  font-size: var(--text-2xl);
+  padding: 0 var(--space-4);
+  font-size: var(--text-display);
   font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-2xl);
+  letter-spacing: var(--tracking-display);
 }
 
 /* Touch screens: 16 px inputs, so the browser does not zoom on focus. */
 @media (pointer: coarse) {
   .md {
-    font-size: var(--text-lg);
+    font-size: var(--text-lead);
   }
 }
 
 .note,
 .error {
-  min-height: var(--leading-xs);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  min-height: var(--leading-caption);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -107,5 +114,5 @@
 .suffix {
   flex: none;
   color: var(--text-3);
-  font-size: var(--text-md);
+  font-size: var(--text-body);
 }

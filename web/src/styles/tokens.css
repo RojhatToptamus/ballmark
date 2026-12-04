@@ -1,14 +1,14 @@
-/* Design tokens. DESIGN.md sections 3 to 7 define every value here, and components use only the role tokens below
-   (never the ramp steps, never literals). tokens.test.ts checks the contrast of the role pairs in both themes and
-   rejects literal colors and pixel values in CSS modules. */
+/* Design tokens, version 3 (DESIGN.md section 0). Components use only the role tokens below, never the ramp steps
+   and never literals. tokens.test.ts checks the contrast of the role pairs in both themes, rejects literal colors,
+   lengths and durations in CSS modules, and fails when a module uses a token that is not defined here. */
 
 :root {
   color-scheme: light;
 
-  /* ---- neutral ramp, light (DESIGN.md 3.1). Private: components use the roles. */
+  /* ---- neutral ramp, light. Private: components use the roles. */
   --gray-0: oklch(1 0 0);
-  --gray-1: oklch(0.985 0.002 255);
-  --gray-2: oklch(0.970 0.003 255);
+  --gray-1: oklch(0.972 0.003 255);
+  --gray-2: oklch(0.968 0.003 255);
   --gray-3: oklch(0.955 0.004 255);
   --gray-4: oklch(0.935 0.005 255);
   --gray-5: oklch(0.915 0.006 255);
@@ -20,18 +20,24 @@
   --gray-11: oklch(0.440 0.014 255);
   --gray-12: oklch(0.200 0.012 255);
 
-  /* ---- neutral roles (3.2) */
-  --bg: var(--gray-1);
-  --surface: var(--gray-0);
+  /* ---- surfaces (0.5): group with fill and space, never with lines */
+  --surface-page: var(--gray-1);
+  --surface-panel: var(--gray-0);
+  --surface-raised: var(--gray-0);
+  --surface-overlay: var(--gray-0);
   --fill-subtle: var(--gray-2);
   --fill: var(--gray-3);
   --fill-hover: var(--gray-4);
   --fill-active: var(--gray-5);
-  /* A focused field: one step lighter than --fill in both themes (DESIGN.md 8.1). */
-  --fill-focus: var(--gray-2);
+  /* A focused field: one step lighter than --fill in both themes. */
+  --fill-focus: var(--gray-1);
+  /* Overlays for transparent controls (ghost buttons, rows, menu items). */
+  --surface-hover: oklch(0.200 0.012 255 / 0.045);
+  --surface-active: oklch(0.200 0.012 255 / 0.085);
+  /* Lines remain in four places only (0.5): the navbar edge, the tab indicator, a dark overlay's edge, a sticky
+     dialog footer. */
   --line: var(--gray-6);
-  --line-control: var(--gray-7);
-  --line-strong: var(--gray-8);
+  --line-overlay: transparent;
   --icon: var(--gray-9);
   --text-3: var(--gray-10);
   --text-2: var(--gray-11);
@@ -41,11 +47,7 @@
   --ink-active: oklch(0.380 0.012 255);
   --on-ink: var(--gray-0);
 
-  /* ---- interaction states (DESIGN.md 8.1): overlays for transparent and surface controls */
-  --surface-hover: oklch(0.200 0.012 255 / 0.045);
-  --surface-active: oklch(0.200 0.012 255 / 0.085);
-
-  /* ---- semantic roles (3.3) */
+  /* ---- semantic roles */
   --accent: oklch(0.530 0.180 262);
   --accent-hover: oklch(0.480 0.180 262);
   --accent-tint: oklch(0.960 0.018 262);
@@ -59,12 +61,19 @@
   --negative-solid-hover: oklch(0.500 0.190 25);
   --negative-solid-active: oklch(0.455 0.165 25);
   --negative-tint: oklch(0.960 0.018 25);
+  /* The selected side of the Long and Short switch and the phone's sticky buttons: tinted until the final action. */
+  --long-tint: oklch(0.952 0.045 152);
+  --long-tint-hover: oklch(0.966 0.032 152);
+  --short-tint: oklch(0.952 0.020 25);
+  --short-tint-hover: oklch(0.966 0.014 25);
+  /* Order book depth behind a row. */
+  --depth-long: oklch(0.520 0.130 152 / 0.10);
+  --depth-short: oklch(0.550 0.195 25 / 0.09);
   --warning: oklch(0.550 0.115 65);
   --warning-tint: oklch(0.965 0.034 85);
-  --warning-line: oklch(0.860 0.080 85);
   --on-solid: oklch(1 0 0);
 
-  /* ---- kit colors for market avatars (3.4), the same in both themes */
+  /* ---- kit colors for market avatars, the same in both themes */
   --kit-1: oklch(0.360 0.100 262);
   --kit-2: oklch(0.470 0.160 262);
   --kit-3: oklch(0.400 0.120 345);
@@ -90,72 +99,64 @@
      direction color (--positive, --negative, --text-2); these are the rest. */
   --chart-grid: var(--gray-2);
   --chart-text: var(--gray-10);
-  --chart-crosshair: var(--gray-8);
+  --chart-crosshair: var(--gray-9);
   --chart-fill-opacity: 0.16;
-  --chart-readout-h: 52px;
+  --chart-readout-h: 64px;
   --chart-marker: 10px;
 
-  /* ---- depth (6.2) */
-  --shadow-overlay: 0 1px 2px oklch(0.200 0.012 255 / 0.06), 0 8px 24px oklch(0.200 0.012 255 / 0.10);
-  --shadow-modal: 0 2px 4px oklch(0.200 0.012 255 / 0.06), 0 16px 48px oklch(0.200 0.012 255 / 0.16);
-  --shadow-selected: 0 1px 2px oklch(0.200 0.012 255 / 0.10), 0 0 0 1px oklch(0.200 0.012 255 / 0.04);
-  --line-overlay: transparent;
+  /* ---- depth (0.5) */
+  --shadow-raised: 0 1px 2px oklch(0.200 0.012 255 / 0.10), 0 0 0 1px oklch(0.200 0.012 255 / 0.03);
+  --shadow-overlay: 0 4px 12px oklch(0.200 0.012 255 / 0.06), 0 16px 40px oklch(0.200 0.012 255 / 0.12);
   --scrim: oklch(0.200 0.012 255 / 0.32);
 
-  /* ---- type (4) */
+  /* ---- type (0.2): five sizes */
   --font: "Inter Variable", "Inter Fallback", system-ui, sans-serif;
   --text-logo: 1.125rem;
-  --text-xs: 0.75rem;
-  --leading-xs: 1rem;
-  --text-sm: 0.8125rem;
-  --leading-sm: 1.125rem;
-  --text-md: 0.875rem;
-  --leading-md: 1.25rem;
-  --text-lg: 1rem;
-  --leading-lg: 1.5rem;
-  --text-xl: 1.25rem;
-  --leading-xl: 1.75rem;
-  --text-2xl: 1.5rem;
-  --leading-2xl: 2rem;
-  --text-3xl: 2rem;
-  --leading-3xl: 2.5rem;
-  --text-4xl: 2.5rem;
-  --leading-4xl: 3rem;
-  --tracking-xl: -0.01em;
-  --tracking-2xl: -0.015em;
-  --tracking-3xl: -0.02em;
-  --tracking-4xl: -0.022em;
+  --text-caption: 0.75rem;
+  --leading-caption: 1rem;
+  --text-body: 0.875rem;
+  --leading-body: 1.25rem;
+  --text-lead: 1rem;
+  --leading-lead: 1.5rem;
+  --text-title: 1.5rem;
+  --leading-title: 2rem;
+  --tracking-title: -0.015em;
+  --text-display: 2rem;
+  --leading-display: 2.5rem;
+  --tracking-display: -0.02em;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
 
-  /* ---- space (5.1) */
-  --space-0-5: 2px;
+  /* ---- space (0.3) */
   --space-1: 4px;
-  --space-1-5: 6px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
+  /* Roomy groups (0.3). Phones use 16 px. */
+  --pad-panel: 24px;
+  --gap-section: 24px;
+  /* The inset of a segmented thumb in its track and the offset of the keyboard ring. */
+  --inset: 2px;
   --hairline: 1px;
   --underline-offset: 0.2em;
   --rule: 2px;
 
-  /* ---- sizes (5.2) */
+  /* ---- sizes (DESIGN.md 0.3) */
   --control-xs: 24px;
-  --control-sm: 28px;
-  --control-md: 36px;
-  --control-lg: 44px;
-  --control-xl: 56px;
-  --row-dense: 28px;
-  --row-head: 32px;
-  --row: 44px;
-  --row-tall: 56px;
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --control-xl: 64px;
+  --row-book: 24px;
+  --row-head: 36px;
+  --row-table: 48px;
+  --row-table-2: 60px;
+  --row-menu: 36px;
   --icon-sm: 16px;
   --icon-md: 20px;
   --touch-min: 44px;
@@ -167,7 +168,7 @@
   --avatar-xl: 48px;
   --logo-mark: 24px;
   --page-max: 1440px;
-  --page-max-narrow: 1120px;
+  --page-max-narrow: 1200px;
   --gutter: 24px;
   --w-book: 296px;
   --w-book-narrow: 256px;
@@ -222,15 +223,16 @@
   --grabber-w: 36px;
   --grabber-h: 4px;
 
-  /* ---- shape (6.1) */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
+  /* ---- radius (0.4): nested radius = outer radius minus the inset when the inset is 8 px or less */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  --radius-2xl: 20px;
   --radius-full: 9999px;
 
-  /* ---- layers (6.3) */
+  /* ---- layers (DESIGN.md 6.3) */
   --z-base: 0;
   --z-raised: 1;
   --z-sticky: 10;
@@ -241,7 +243,7 @@
   --z-toast: 60;
   --z-skip: 70;
 
-  /* ---- motion (7) */
+  /* ---- motion (0.7) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -262,24 +264,27 @@
   color-scheme: dark;
 
   --gray-0: oklch(0.195 0.006 255);
-  --gray-1: oklch(0.165 0.005 255);
-  --gray-2: oklch(0.205 0.006 255);
-  --gray-3: oklch(0.230 0.007 255);
-  --gray-4: oklch(0.255 0.008 255);
-  --gray-5: oklch(0.280 0.009 255);
+  --gray-1: oklch(0.160 0.005 255);
+  --gray-2: oklch(0.215 0.006 255);
+  --gray-3: oklch(0.240 0.007 255);
+  --gray-4: oklch(0.262 0.008 255);
+  --gray-5: oklch(0.285 0.009 255);
   --gray-6: oklch(0.270 0.007 255);
   --gray-7: oklch(0.320 0.008 255);
   --gray-8: oklch(0.500 0.010 255);
-  --gray-9: oklch(0.580 0.011 255);
-  --gray-10: oklch(0.650 0.011 255);
-  --gray-11: oklch(0.770 0.009 255);
+  --gray-9: oklch(0.600 0.011 255);
+  --gray-10: oklch(0.680 0.011 255);
+  --gray-11: oklch(0.790 0.009 255);
   --gray-12: oklch(0.960 0.004 255);
 
-  --fill-focus: var(--gray-4);
+  --surface-raised: oklch(0.305 0.009 255);
+  --surface-overlay: oklch(0.235 0.007 255);
+  --fill-focus: oklch(0.275 0.008 255);
+  --surface-hover: oklch(0.960 0.004 255 / 0.05);
+  --surface-active: oklch(0.960 0.004 255 / 0.09);
+  --line-overlay: oklch(0.960 0.004 255 / 0.08);
   --ink-hover: oklch(0.880 0.006 255);
   --ink-active: oklch(0.810 0.006 255);
-  --surface-hover: oklch(0.960 0.004 255 / 0.06);
-  --surface-active: oklch(0.960 0.004 255 / 0.11);
   --on-ink: oklch(0.165 0.005 255);
 
   --accent: oklch(0.720 0.135 262);
@@ -295,32 +300,38 @@
   --negative-solid-hover: oklch(0.730 0.165 22);
   --negative-solid-active: oklch(0.770 0.120 22);
   --negative-tint: oklch(0.250 0.045 22);
+  --long-tint: oklch(0.290 0.055 152);
+  --long-tint-hover: oklch(0.320 0.065 152);
+  --short-tint: oklch(0.290 0.060 22);
+  --short-tint-hover: oklch(0.320 0.070 22);
+  --depth-long: oklch(0.760 0.150 152 / 0.12);
+  --depth-short: oklch(0.700 0.165 22 / 0.12);
   --warning: oklch(0.820 0.130 80);
   --warning-tint: oklch(0.275 0.045 75);
-  --warning-line: oklch(0.420 0.070 75);
   --on-solid: oklch(0.165 0.020 255);
 
   --avatar-ring: oklch(0.960 0.004 255 / 0.12);
 
   --chart-fill-opacity: 0.20;
 
-  --shadow-overlay: 0 1px 2px oklch(0 0 0 / 0.40), 0 8px 24px oklch(0 0 0 / 0.40);
-  --shadow-modal: 0 2px 4px oklch(0 0 0 / 0.40), 0 16px 48px oklch(0 0 0 / 0.60);
-  --shadow-selected: 0 1px 2px oklch(0 0 0 / 0.40), 0 0 0 1px oklch(1 0 0 / 0.04);
-  --line-overlay: var(--gray-7);
+  --shadow-raised: 0 1px 2px oklch(0 0 0 / 0.40);
+  --shadow-overlay: 0 16px 40px oklch(0 0 0 / 0.45);
   --scrim: oklch(0 0 0 / 0.56);
 }
 
+/* Phones: 16 px gutters and panel padding (0.3). */
 @media (width < 48rem) {
   :root {
     --gutter: 16px;
+    --pad-panel: 16px;
+    --gap-section: 16px;
   }
 }
 
-/* Coarse pointers: every target is at least 44 px (DESIGN.md 13). */
+/* Coarse pointers: every target is at least 44 px. */
 @media (pointer: coarse) {
   :root {
-    --control-sm: 36px;
+    --control-sm: 40px;
     --control-md: 44px;
     --control-lg: 48px;
   }

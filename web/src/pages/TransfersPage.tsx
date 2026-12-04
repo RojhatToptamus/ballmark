@@ -36,7 +36,7 @@ export function TransfersPage() {
         claims.length === 0 ? (
           <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision on them.</Empty>
         ) : (
-          <div className={t.scroll}>
+          <div className={`${t.scroll} ${s.tablePanel}`}>
             <table role="table" className={`${t.table} ${t.stack} ${t.list}`}>
               <thead role="rowgroup">
                 <tr role="row">

@@ -55,7 +55,7 @@ export function ControlsGallery() {
       <Shot name="icon button"><Button variant="ghost" icon aria-label="Theme"><Moon /></Button></Shot>
       <Shot name="segmented"><Segmented label="Show" value={seg} onChange={setSeg} options={[{ value: "all", label: "All" }, { value: "watch", label: "Watchlist" }]} /></Shot>
       <Shot name="segmented side"><Segmented label="Side" value={side} onChange={setSide} options={[{ value: "long", label: "Long", tone: "long" }, { value: "short", label: "Short", tone: "short" }]} /></Shot>
-      <Shot name="segmented text"><Segmented variant="text" label="Order type" value={kind} onChange={setKind} options={[{ value: "market", label: "Market" }, { value: "limit", label: "Limit" }]} /></Shot>
+      <Shot name="segmented sm"><Segmented size="sm" label="Order type" value={kind} onChange={setKind} options={[{ value: "market", label: "Market" }, { value: "limit", label: "Limit" }]} /></Shot>
       <Shot name="tabs">
         <Tabs defaultValue="a">
           <TabList aria-label="Tabs"><Tab value="a">Positions</Tab><Tab value="b">Orders</Tab><Tab value="c">Trades</Tab></TabList>

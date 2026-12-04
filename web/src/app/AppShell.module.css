@@ -20,13 +20,13 @@
   transform: none;
 }
 
-/* ---- navbar */
+/* ---- navbar: the page tone and the one line the system keeps at the top (DESIGN.md 0.5) */
 .header {
   position: sticky;
   top: 0;
   z-index: var(--z-header);
   border-bottom: var(--hairline) solid var(--line);
-  background: var(--bg);
+  background: var(--surface-page);
 }
 
 .headerInner {
@@ -63,8 +63,8 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  border-radius: 0;
-  color: var(--text-2);
+  border-radius: var(--radius-xs);
+  color: var(--text-3);
   font-weight: var(--weight-medium);
   transition: color var(--dur-1) var(--ease);
 }
@@ -76,6 +76,7 @@
   right: 0;
   bottom: calc(-1 * var(--hairline));
   height: var(--rule);
+  border-radius: var(--radius-full);
   background: var(--text);
   transform: scaleX(0);
   transition: transform var(--dur-3) var(--ease-out);
@@ -91,7 +92,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .navLink:hover {
-    color: var(--text);
+    color: var(--text-2);
     text-decoration: none;
   }
 }
@@ -107,11 +108,6 @@
   margin-left: auto;
 }
 
-@media (width < 48rem) {
-  .tools {
-    gap: var(--space-1-5);
-  }
-}
 
 /* Equity readout: a slot of fixed minimum width, so its appearance moves nothing else. */
 .equitySlot {
@@ -135,13 +131,13 @@
 
 .equityLabel {
   color: var(--text-3);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .equityValue {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }
@@ -173,11 +169,11 @@
 }
 
 /* ---- footer */
+/* The footer sits on the page tone with space above it; no line (DESIGN.md 0.5). */
 .footer {
-  border-top: var(--hairline) solid var(--line);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .footerInner {
@@ -188,17 +184,17 @@
   gap: var(--space-2) var(--space-6);
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: var(--space-5) var(--gutter);
+  padding: var(--space-8) var(--gutter);
 }
 
 .footerLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .quietLink {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -231,8 +227,8 @@
   width: min(var(--w-drawer), 100vw);
   padding: var(--space-2) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom));
   border-left: var(--hairline) solid var(--line-overlay);
-  background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
   overflow-y: auto;
   scrollbar-gutter: stable;
   animation: drawer-in var(--dur-4) var(--ease-drawer);
@@ -255,23 +251,22 @@
 }
 
 .drawerTitle {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
 }
 
 .drawerNav {
   display: flex;
   flex-direction: column;
-  padding: var(--space-2) 0;
-  border-bottom: var(--hairline) solid var(--line);
+  padding: var(--space-2) 0 var(--space-4);
 }
 
 .drawerLink {
   display: flex;
   align-items: center;
   min-height: var(--touch-min);
-  color: var(--text-2);
-  font-size: var(--text-lg);
+  color: var(--text-3);
+  font-size: var(--text-lead);
   font-weight: var(--weight-medium);
 }
 
@@ -293,9 +288,9 @@
   flex-direction: column;
   gap: var(--space-3);
   margin-top: auto;
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 @keyframes fade-in {
@@ -328,7 +323,7 @@
     gap: var(--space-6);
   }
   .nav {
-    gap: var(--space-5);
+    gap: var(--space-4);
   }
 }
 
@@ -339,30 +334,4 @@
   .tools {
     gap: var(--space-1);
   }
-}
-
-/* Hover and press: a pill behind the label, inside the bar's height, so the underline stays the selected mark. */
-.navLink {
-  position: relative;
-  isolation: isolate;
-}
-
-.navLink::before {
-  content: "";
-  position: absolute;
-  inset: var(--space-3) calc(-1 * var(--space-2));
-  z-index: -1;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  transition: background-color var(--dur-1) var(--ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .navLink:hover::before {
-    background: var(--surface-hover);
-  }
-}
-
-.navLink:active::before {
-  background: var(--surface-active);
 }

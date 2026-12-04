@@ -3,11 +3,12 @@
   align-items: baseline;
   gap: var(--space-1);
   font-variant-numeric: tabular-nums;
-  transition: color var(--dur-3) var(--ease);
 }
 
-.number[data-dir="up"] { color: var(--positive); }
-.number[data-dir="down"] { color: var(--negative); }
+/* The number keeps the text color; only the small triangle takes the direction color while it shows (DESIGN.md
+   0.7), so a change reads as motion, not as an alarm. */
+.number[data-dir="up"] .triangle { color: var(--positive); }
+.number[data-dir="down"] .triangle { color: var(--negative); }
 
 .digits {
   display: inline-block;

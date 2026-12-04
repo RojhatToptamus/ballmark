@@ -1,9 +1,9 @@
-/* Text tabs with a sliding 2 px indicator (DESIGN.md 9). The indicator moves with transform only. */
+/* Tabs switch the sections of a page (DESIGN.md 0.6). Text only: the selected tab is ink with a 2 px indicator that
+   slides with transform; there is no line under the bar. A bar wider than its space scrolls sideways. */
 .list {
   position: relative;
   display: flex;
-  gap: var(--space-5);
-  border-bottom: var(--hairline) solid var(--line);
+  gap: var(--space-6);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -16,14 +16,15 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
-  height: var(--control-lg);
+  gap: var(--space-1);
+  height: var(--control-md);
   padding: 0;
   border: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--text-2);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  color: var(--text-3);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   transition: color var(--dur-1) var(--ease);
@@ -31,7 +32,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .tab:hover {
-    color: var(--text);
+    color: var(--text-2);
   }
 }
 
@@ -58,6 +59,7 @@
   bottom: 0;
   width: var(--hairline);
   height: var(--rule);
+  border-radius: var(--radius-full);
   background: var(--text);
   transform-origin: left center;
   transition: transform var(--dur-3) var(--ease-in-out);
@@ -70,30 +72,4 @@
 
 .panel:focus-visible {
   outline-offset: var(--space-1);
-}
-
-/* Hover and press: a pill behind the label, inside the bar's height, so the underline stays the selected mark. */
-.tab {
-  position: relative;
-  isolation: isolate;
-}
-
-.tab::before {
-  content: "";
-  position: absolute;
-  inset: var(--space-2) calc(-1 * var(--space-2));
-  z-index: -1;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  transition: background-color var(--dur-1) var(--ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .tab:hover::before {
-    background: var(--surface-hover);
-  }
-}
-
-.tab:active::before {
-  background: var(--surface-active);
 }

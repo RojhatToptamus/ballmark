@@ -5,31 +5,31 @@
   max-width: var(--w-document);
 }
 
+/* The stored document sits in a subtle fill inside its panel, without a border (DESIGN.md 0.5). */
 .frame {
   width: 100%;
   height: var(--h-document);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--fill-subtle);
 }
 
 .image {
   display: block;
   max-width: 100%;
   height: auto;
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
 .meta {
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   overflow-wrap: anywhere;
 }
 
 .muted {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .text {
@@ -37,12 +37,11 @@
   margin: 0;
   padding: var(--space-3);
   overflow: auto;
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--fill-subtle);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

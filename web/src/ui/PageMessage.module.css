@@ -8,9 +8,10 @@
 }
 
 .title {
-  font-size: var(--text-2xl);
-  line-height: var(--leading-2xl);
-  letter-spacing: var(--tracking-2xl);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  font-weight: var(--weight-semibold);
 }
 
 .body {

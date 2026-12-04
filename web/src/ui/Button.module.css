@@ -1,41 +1,41 @@
-/* Buttons (DESIGN.md 8.1 and 9). Hover and press change the background only, so nothing moves. Disabled uses fixed
-   tokens, so its contrast is known; the reason is shown next to the button by its owner. */
+/* Buttons (DESIGN.md 0.6). One height ladder (32, 40, 48 px) and one radius family (8, 10, 12 px). Hover and press
+   change the background only, so nothing moves. Disabled is the same for every variant, so it never looks like an
+   enabled control; the owner shows the reason next to the button. */
 .button {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  border: var(--hairline) solid transparent;
-  border-radius: var(--radius-md);
+  border: 0;
   font-weight: var(--weight-medium);
   white-space: nowrap;
   user-select: none;
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-
 .sm {
   height: var(--control-sm);
   padding: 0 var(--space-3);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
   border-radius: var(--radius-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .md {
   height: var(--control-md);
   padding: 0 var(--space-4);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  border-radius: var(--radius-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .lg {
   height: var(--control-lg);
-  padding: 0 var(--space-5);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
-  font-weight: var(--weight-semibold);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
 }
 
 .block {
@@ -57,6 +57,7 @@
   color: var(--text-2);
 }
 
+/* The ticket's final action: the only solid side color on the page. */
 .long {
   background: var(--positive-solid);
   color: var(--on-solid);
@@ -67,19 +68,30 @@
   color: var(--on-solid);
 }
 
+/* Tinted sides for the phone's sticky bar: calm until the ticket's final action. */
+.longTint {
+  background: var(--long-tint);
+  color: var(--positive);
+}
+
+.shortTint {
+  background: var(--short-tint);
+  color: var(--negative);
+}
+
 .danger {
   background: transparent;
   color: var(--negative);
-  border-color: var(--line-control);
 }
 
-/* Hover changes the background only; pressed is one step stronger; disabled has neither (DESIGN.md 8.1). */
 @media (hover: hover) and (pointer: fine) {
   .primary:hover:not(:disabled) { background: var(--ink-hover); }
   .secondary:hover:not(:disabled) { background: var(--fill-hover); }
   .ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
   .long:hover:not(:disabled) { background: var(--positive-solid-hover); }
   .short:hover:not(:disabled) { background: var(--negative-solid-hover); }
+  .longTint:hover:not(:disabled) { background: var(--long-tint-hover); }
+  .shortTint:hover:not(:disabled) { background: var(--short-tint-hover); }
   .danger:hover:not(:disabled) { background: var(--negative-tint); }
 }
 
@@ -88,15 +100,17 @@
 .ghost:active:not(:disabled) { background: var(--surface-active); color: var(--text); }
 .long:active:not(:disabled) { background: var(--positive-solid-active); }
 .short:active:not(:disabled) { background: var(--negative-solid-active); }
-.danger:active:not(:disabled) { background: linear-gradient(var(--surface-active) 0 0), var(--negative-tint); color: var(--negative); }
+.longTint:active:not(:disabled) { background: var(--long-tint-hover); }
+.shortTint:active:not(:disabled) { background: var(--short-tint-hover); }
+.danger:active:not(:disabled) { background: var(--negative-tint); }
 
 .button:disabled {
-  background: var(--fill);
-  color: var(--icon);
-  border-color: transparent;
+  background: var(--fill-subtle);
+  color: var(--text-3);
 }
 
-.ghost:disabled {
+.ghost:disabled,
+.danger:disabled {
   background: transparent;
 }
 

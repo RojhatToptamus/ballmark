@@ -2,12 +2,12 @@
 .content {
   z-index: var(--z-popover);
   max-width: var(--w-tooltip);
-  padding: var(--space-1-5) var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--ink);
   color: var(--on-ink);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-weight: var(--weight-regular);
   transform-origin: var(--radix-tooltip-content-transform-origin);
   animation: enter var(--dur-2) var(--ease-out);
@@ -34,7 +34,7 @@
   color: inherit;
   font: inherit;
   text-align: inherit;
-  text-decoration: underline dotted var(--line-strong);
+  text-decoration: underline dotted var(--icon);
   text-decoration-thickness: var(--hairline);
   text-underline-offset: var(--underline-offset);
   cursor: help;

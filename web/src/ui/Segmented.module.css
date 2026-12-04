@@ -1,14 +1,11 @@
-/* Segmented control (DESIGN.md 9): a track with raised selected segment. The side variant fills the selected segment
-   with the side's solid color. The "text" variant is a row of words with an ink underline (order type). */
+/* Segmented control (DESIGN.md 0.6): the one pattern for a mode or a range inside a component. A filled track and a
+   raised thumb; nested radius = track radius minus the 2 px inset. The side tone tints the selected segment (Long,
+   Short): solid side colors are for the ticket's final action only. */
 .group {
   display: inline-flex;
   align-items: stretch;
-}
-
-.track {
-  padding: var(--space-0-5);
-  gap: var(--space-0-5);
-  border-radius: var(--radius-md);
+  padding: var(--inset);
+  gap: var(--inset);
   background: var(--fill);
 }
 
@@ -34,85 +31,54 @@
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.track .option {
+.sm {
   border-radius: var(--radius-sm);
 }
 
 .sm .option {
-  height: var(--control-xs);
-  padding: 0 var(--space-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  height: calc(var(--control-sm) - 2 * var(--inset));
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.md {
+  border-radius: var(--radius-md);
 }
 
 .md .option {
-  height: calc(var(--control-md) - 2 * var(--space-0-5));
-  padding: 0 var(--space-3);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  height: calc(var(--control-md) - 2 * var(--inset));
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .option:hover:not(:disabled):not([aria-checked="true"]) {
     color: var(--text);
   }
-  .track .option:hover:not(:disabled):not([aria-checked="true"]) {
-    background: var(--surface-hover);
-  }
 }
 
-.track .option:active:not(:disabled):not([aria-checked="true"]) {
-  background: var(--surface-active);
-}
-
-.track .option[aria-checked="true"] {
-  background: var(--surface);
+.option[aria-checked="true"] {
+  background: var(--surface-raised);
   color: var(--text);
-  box-shadow: var(--shadow-selected);
+  box-shadow: var(--shadow-raised);
 }
 
-.track .option[aria-checked="true"][data-tone="long"] {
-  background: var(--positive-solid);
-  color: var(--on-solid);
+.option[aria-checked="true"][data-tone="long"] {
+  background: var(--long-tint);
+  color: var(--positive);
+  box-shadow: none;
 }
 
-.track .option[aria-checked="true"][data-tone="short"] {
-  background: var(--negative-solid);
-  color: var(--on-solid);
+.option[aria-checked="true"][data-tone="short"] {
+  background: var(--short-tint);
+  color: var(--negative);
+  box-shadow: none;
 }
 
 .option:disabled {
-  color: var(--icon);
-}
-
-/* Words with an underline: the selected word is ink, a 2 px line under it. */
-.text {
-  gap: var(--space-4);
-}
-
-.text .option {
-  position: relative;
-  padding: 0;
-  height: var(--control-sm);
-}
-
-.text .option::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--rule);
-  border-radius: var(--radius-xs);
-  background: var(--text);
-  transform: scaleX(0);
-  transition: transform var(--dur-3) var(--ease-out);
-}
-
-.text .option[aria-checked="true"] {
-  color: var(--text);
-}
-
-.text .option[aria-checked="true"]::after {
-  transform: scaleX(1);
+  color: var(--text-3);
 }

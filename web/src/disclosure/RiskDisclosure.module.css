@@ -1,10 +1,10 @@
 .text {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
   color: var(--text-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .text section {
@@ -15,9 +15,9 @@
 
 .text h3 {
   color: var(--text);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
 }
 
 .text ul {
@@ -34,10 +34,10 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
-  margin: var(--space-5) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
   padding: var(--space-4) var(--space-6);
   border-top: var(--hairline) solid var(--line);
-  background: var(--surface);
+  background: var(--surface-overlay);
 }
 
 @media (width < 48rem) {

@@ -1,4 +1,5 @@
-/* Shared styles of the content pages: Transfers, a transfer, Operator. */
+/* Shared styles of the content pages: Transfers, a transfer, Operator (DESIGN.md 0.5). Each section is a panel on the
+   page tone; inside it, space separates. */
 .page {
   max-width: var(--page-max-narrow);
   margin: 0 auto;
@@ -8,11 +9,11 @@
 .back {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   margin-top: var(--space-6);
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  color: var(--text-3);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .back:hover {
@@ -24,18 +25,52 @@
   padding-top: var(--space-3);
 }
 
-.section {
+.section,
+.panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-8) 0 0;
+  gap: var(--space-4);
+  padding: var(--pad-panel);
+  border-radius: var(--radius-xl);
+  background: var(--surface-panel);
 }
 
-/* One section title size on every page (portfolio, transfer, operator): the panel title one step up. */
+.section + .section,
+.panel + .section,
+.section + .panel {
+  margin-top: var(--gap-section);
+}
+
+/* A table in a panel: the panel's inset is 8 px, so the row's hover fill has 8 px corners (16 minus 8). */
+.tablePanel {
+  padding: var(--space-2);
+  border-radius: var(--radius-xl);
+  background: var(--surface-panel);
+}
+
+/* Phones: the list records keep the panel's 12 px cell inset. */
+@container (width < 40rem) {
+  .tablePanel tbody tr {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+}
+
+.tablePanel td:first-child,
+.tablePanel th:first-child {
+  padding-left: var(--space-3);
+}
+
+.tablePanel td:last-child,
+.tablePanel th:last-child {
+  padding-right: var(--space-3);
+}
+
+/* One section title size on every page (portfolio, transfer, operator): the panel title (0.2). */
 .sectionTitle {
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  font-weight: var(--weight-medium);
 }
 
 .facts {
@@ -47,15 +82,14 @@
 .fact {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .fact dt {
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: var(--weight-medium);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .fact dd {
@@ -64,15 +98,15 @@
 }
 
 .muted {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .mono {
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .timeline {
@@ -84,13 +118,13 @@
   display: grid;
   grid-template-columns: var(--col-timeline) minmax(0, 1fr);
   gap: var(--space-4);
-  padding: var(--space-1-5) 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  padding: var(--space-2) 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .timeline time {
-  color: var(--text-2);
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -98,14 +132,14 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   max-width: var(--w-field);
 }
 
 .label {
   color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-weight: var(--weight-medium);
 }
 
@@ -132,7 +166,7 @@
 
 textarea.input {
   height: auto;
-  min-height: calc(3 * var(--leading-md) + 2 * var(--space-2));
+  min-height: calc(3 * var(--leading-body) + 2 * var(--space-2));
   padding: var(--space-2) var(--space-3);
   resize: vertical;
 }
@@ -171,13 +205,21 @@ textarea.input {
   }
 }
 
+.linkRow td:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.linkRow td:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
 .colDate { width: var(--col-date); }
 .colStatus { width: var(--col-status); }
 
 @media (width < 48rem) {
   .timeline li {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-0-5);
+    gap: var(--space-1);
   }
 }
 

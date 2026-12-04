@@ -20,7 +20,7 @@ html {
   font-optical-sizing: auto;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  background: var(--bg);
+  background: var(--surface-page);
   /* The page height can change with data; the scrollbar's space stays reserved so the layout never moves sideways. */
   scrollbar-gutter: stable;
 }
@@ -36,10 +36,10 @@ html body[data-scroll-locked] {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--bg);
+  background: var(--surface-page);
   color: var(--text);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   font-weight: var(--weight-regular);
   font-feature-settings: "cv11";
   font-kerning: normal;
@@ -52,8 +52,9 @@ h1, h2, h3, h4, p, ul, ol, dl, dd, figure {
   margin: 0;
 }
 
+/* Headings are medium by default; page titles alone are semibold (DESIGN.md 0.2). */
 h1, h2, h3, h4 {
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   font-size: inherit;
 }
 
@@ -105,7 +106,7 @@ output {
 
 :focus-visible {
   outline: var(--rule) solid var(--accent);
-  outline-offset: var(--space-0-5);
+  outline-offset: var(--inset);
 }
 
 /* Focus rings are for keyboard users. After a pointer press the browser can still match :focus-visible (for example

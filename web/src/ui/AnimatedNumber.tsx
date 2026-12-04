@@ -1,6 +1,6 @@
 // A live value whose changed digits roll (DESIGN.md 8): up when the value rises, down when it falls, about 300 ms,
-// ease-out. Unchanged characters stay still, the width never changes (tabular figures, same length), and the color and
-// the triangle change with the roll. The first render and a remount (page or market change) do not animate. A new value
+// ease-out. Unchanged characters stay still, the width never changes (tabular figures, same length), and the small
+// triangle shows the direction for 800 ms in the up or down color; the digits keep the text color. The first render and a remount (page or market change) do not animate. A new value
 // during a roll goes straight to it. Screen readers get the final value only: the visible digits are aria-hidden and
 // drawn as generated content (data attributes), so the element's text is the formatted value exactly once, for
 // screen readers, copying and tests alike. With reduced motion the value changes without moving.
@@ -18,7 +18,8 @@ interface Props {
   className?: string;
 }
 
-const HOLD_MS = 1_200;
+/** How long the triangle shows after a change (DESIGN.md 0.7: 800 ms). */
+const HOLD_MS = 800;
 
 export function AnimatedNumber({ text, value, indicator = false, className }: Props) {
   const prev = useRef<{ text: string; value: bigint | number } | null>(null);

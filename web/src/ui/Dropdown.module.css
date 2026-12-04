@@ -2,7 +2,7 @@
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   border: 0;
   border-radius: var(--radius-md);
   color: var(--text);
@@ -15,15 +15,15 @@
   height: var(--control-sm);
   padding: 0 var(--space-2) 0 var(--space-3);
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .md {
   height: var(--control-md);
   padding: 0 var(--space-3) 0 var(--space-4);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .secondary { background: var(--fill); }
@@ -40,7 +40,7 @@
 .ghost[data-state="open"] { background: var(--surface-active); color: var(--text); }
 
 .prefix {
-  color: var(--text-2);
+  color: var(--text-3);
   font-weight: var(--weight-regular);
 }
 
@@ -64,14 +64,14 @@
   padding: var(--space-1);
   border: var(--hairline) solid var(--line-overlay);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--surface-overlay);
   box-shadow: var(--shadow-overlay);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
-  animation: dropdown-in var(--dur-3) var(--ease-out);
+  animation: dropdown-in var(--dur-2) var(--ease-out);
 }
 
 .panel[data-state="closed"] {
-  animation: dropdown-out var(--dur-2) var(--ease-out) forwards;
+  animation: dropdown-out var(--dur-1) var(--ease-out) forwards;
 }
 
 @keyframes dropdown-in {
@@ -89,14 +89,14 @@
   justify-content: space-between;
   gap: var(--space-3);
   width: 100%;
-  min-height: var(--control-md);
+  min-height: var(--row-menu);
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   text-align: left;
   outline: none;
   cursor: default;
@@ -125,13 +125,13 @@
 
 .check {
   display: inline-flex;
-  color: var(--accent);
+  color: var(--text);
 }
 
 .sheet {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--inset);
 }
 
 @media (pointer: coarse) {

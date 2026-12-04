@@ -245,3 +245,45 @@ These are public, signed-out pages only. No logged-in view of any reference was 
 The data rules (on-chain values only, "derived" in the tooltip of derived values), the risk note, fees, risk levels,
 disabled-button reasons, no layout shift, AA contrast in both themes, the keyboard-only ring, no ring on fields, the
 rolling number, the dropdown and its phone sheet, and the order book's density.
+
+## Round six: the rebuild on version 3 (4 December)
+
+The owner approved the version 3 system canvas. Every screen now uses the tokens and components of `DESIGN.md`
+section 0. The token test enforces the system: AA contrast for every text pair in both themes, colors inside sRGB, no
+literal colors, lengths or durations in a module, and no token that `tokens.css` does not define.
+
+### Foundations
+
+- Five text sizes instead of eight: 12, 14, 16, 24 and 32 px. Labels are 12 px in the quietest gray. Weight 600 is
+  for page titles only; every other heading is 500.
+- One space scale (4 to 64 px). The 2, 6, 20 and 40 px steps are gone.
+- Radius one step softer (6 to 20 px). Inner elements near an edge follow their container's corner.
+- Surfaces: the page tone, borderless panels, raised segmented thumbs, overlays for menus, popovers, dialogs and
+  toasts. Lines remain at the navbar's edge, under the selected tab, at a dark overlay's edge and above a sticky
+  dialog footer. Tables lost their header and row lines; cards, the ticket, the network control, the wallet button
+  and the connect-wallet options lost their borders.
+- Controls: 32, 40 and 48 px buttons with 8, 10 and 12 px corners. Disabled looks the same for every variant (subtle
+  fill, quiet text), so a disabled button never looks like an enabled secondary one.
+- Two switching patterns: the segmented control for modes and ranges, tabs for page sections. The ticket's text
+  switch for Market and Limit is now a segmented control. Tabs are text with a 2 px indicator and no bar line.
+- Long and Short are tinted in the side switch and the phone's sticky bar. Only the ticket's order button is solid.
+- A live number keeps the text color while it rolls. Only its small triangle shows the direction, for 800 ms.
+
+### Per page
+
+- Markets: the table sits in one panel with quiet caption headers and a rounded hover row; cards on phones are
+  panels without borders. Page title semibold, context line quiet.
+- Market: the header and the chart are one panel; the order book, the ticket, the account and the tabs are panels of
+  their own, 24 px apart. The player name is 16 px. The mark in the chart readout is the page's one 32 px value. The
+  book is dense (12 px figures, 24 px rows, depth as a tint) and has no lines around the mark row. The ticket's
+  amount is 32 px in a 64 px field. Fees, the liquidation price, the 1x risk note and the reasons for disabled
+  buttons stay visible.
+- Portfolio: an overview panel with the equity as the one 32 px value and quiet figures beside it; one panel for each
+  of position, open orders and activity.
+- Transfers, transfer detail, Operator: every section is a panel; the transfers table is a panel with rounded hover
+  rows; a pending proposal is a subtle nested group instead of a bordered card; the stored document sits in a
+  subtle fill instead of a frame.
+- Navbar and footer: nav links follow the tab rules (quiet, ink with an indicator when selected). The footer lost
+  its top line. The phone drawer is an overlay surface without a line under its links.
+- Menus and dialogs: the overlay surface; menu groups are separated by space instead of lines; dialog titles are
+  16 px medium; dialogs have 20 px corners.

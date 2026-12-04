@@ -99,6 +99,7 @@ export function MarketsPage() {
         <Failure title="Markets unavailable">{describeFailure(markets.error)}</Failure>
       ) : (
         <>
+          <div className={s.tablePanel}>
           <table className={s.table} aria-busy={!rows || undefined}>
             <caption className="visually-hidden">
               Markets, sorted by {SORTS.find((x) => x.key === sort.key)?.label.toLowerCase()}, {sort.dir === "asc" ? "ascending" : "descending"}
@@ -131,6 +132,7 @@ export function MarketsPage() {
               {rows ? rows.map((m) => <Row key={m.id} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonRow />}
             </tbody>
           </table>
+          </div>
           <ul className={s.cards} aria-busy={!rows || undefined} aria-label="Markets">
             {rows ? rows.map((m) => <Card key={m.id} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonCard />}
           </ul>

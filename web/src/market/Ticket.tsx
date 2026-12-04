@@ -341,11 +341,11 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
   return (
     <div className={bare ? s.bare : s.ticket}>
       <Segmented<Kind>
-        variant="text"
+        size="sm"
+        block
         label="Order type"
         value={kind}
         onChange={switchKind}
-        className={s.kinds}
         options={[
           { value: "market", label: "Market" },
           { value: "limit", label: "Limit" },

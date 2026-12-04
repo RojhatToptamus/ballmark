@@ -1,5 +1,6 @@
-/* The trade ticket (DESIGN.md 9 and 8). The one raised surface on the market page. The amount hint and the reason
-   line keep their height when empty, so the button and the preview do not move while the user types. */
+/* The trade ticket (DESIGN.md 0.6, 9): a panel with no border. Long and Short are tinted; the order button is the only
+   solid side color. The amount line and the reason line keep their height when empty, so the button and the preview
+   do not move while the user types. */
 .ticket,
 .bare {
   display: flex;
@@ -9,14 +10,9 @@
 }
 
 .ticket {
-  padding: var(--space-4) var(--space-4) var(--space-5);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.kinds {
-  margin-bottom: calc(-1 * var(--space-1));
+  padding: var(--pad-panel);
+  border-radius: var(--radius-xl);
+  background: var(--surface-panel);
 }
 
 .amount {
@@ -31,17 +27,17 @@
 }
 
 .hint {
-  min-height: var(--leading-xs);
+  min-height: var(--leading-caption);
   color: var(--text-3);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-variant-numeric: tabular-nums;
 }
 
 .chips {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-1-5);
+  gap: var(--space-2);
 }
 
 /* The simulated outcome. While a new simulation runs, the last values dim instead of disappearing. */
@@ -67,12 +63,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .row dt {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .row dd {
@@ -82,18 +78,18 @@
 
 /* Two lines reserved: most reasons fit in one, the longest in two, and the panel below must not move. */
 .reason {
-  min-height: calc(2 * var(--leading-sm));
+  min-height: calc(2 * var(--leading-caption));
   margin-top: calc(-1 * var(--space-2));
   color: var(--text-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   text-align: center;
 }
 
 .footnote {
   color: var(--text-3);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 /* The share buttons are secondary buttons (ui/Button); on touch screens they keep the full touch height. */

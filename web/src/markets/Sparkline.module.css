@@ -41,5 +41,5 @@
   gap: var(--space-1);
   width: auto;
   color: var(--text-3);
-  font-size: var(--text-sm);
+  font-size: var(--text-body);
 }

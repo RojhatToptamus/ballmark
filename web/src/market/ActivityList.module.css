@@ -4,16 +4,16 @@
 .colTx { width: var(--col-tx); }
 
 .time {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .day th {
   height: auto;
   padding: var(--space-4) 0 var(--space-1);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: var(--weight-semibold);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
   text-align: left;
 }
 

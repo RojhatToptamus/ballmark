@@ -16,13 +16,15 @@
 .heading {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
 }
 
+/* "Mark" is a label: caption size, quiet (DESIGN.md 0.2). The value under it is the page's one display value. */
 .title {
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
-  font-weight: var(--weight-semibold);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-regular);
 }
 
 /* ---- readout: a fixed height in every state, so nothing moves when data or the crosshair changes it */
@@ -34,10 +36,10 @@
 }
 
 .readPrice {
-  font-size: var(--text-2xl);
-  line-height: var(--leading-2xl);
-  letter-spacing: var(--tracking-2xl);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -47,8 +49,8 @@
   gap: var(--space-3);
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   white-space: nowrap;
 }
 
@@ -103,7 +105,7 @@
   width: var(--chart-marker);
   height: var(--chart-marker);
   padding: 0;
-  border: var(--rule) solid var(--surface);
+  border: var(--rule) solid var(--surface-panel);
   border-radius: var(--radius-full);
   background: var(--text-3);
   cursor: pointer;

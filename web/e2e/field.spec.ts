@@ -5,9 +5,14 @@ import { gotoMarket, onboard, ticketOf } from "./wallet";
 // keyboard; focus is a lighter fill. Only digits and one decimal point get in. Too large an amount is one red edge and
 // a message under the field. Both themes.
 
+/** The browser's getComputedStyle, typed for this Node-typed file; the callbacks below run in the page. */
+type Win = { getComputedStyle(el: unknown): Record<string, string> };
+/** The browser's clipboard event types, for the paste below. */
+type Paste = { DataTransfer: new () => { setData(type: string, value: string): void }; ClipboardEvent: new (type: string, init: object) => never };
+
 const styles = (el: Locator) =>
   el.evaluate((n) => {
-    const c = getComputedStyle(n);
+    const c = (globalThis as unknown as Win).getComputedStyle(n);
     return { outlineStyle: c.outlineStyle, outlineWidth: c.outlineWidth, outlineColor: c.outlineColor, boxShadow: c.boxShadow, background: c.backgroundColor, border: c.borderTopColor };
   });
 
@@ -62,9 +67,10 @@ for (const scheme of ["light", "dark"] as const) {
     // Pasted text is cleaned: letters, spaces and the currency sign go, the thousands comma goes.
     await field.fill("");
     await field.evaluate((el) => {
-      const data = new DataTransfer();
+      const g = globalThis as unknown as Paste;
+      const data = new g.DataTransfer();
       data.setData("text/plain", "€1,234.50 USDC");
-      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      el.dispatchEvent(new g.ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     });
     await expect(field).toHaveValue("1234.50");
   });
@@ -86,7 +92,7 @@ test("an amount above the balance shows the error at once, as one red edge and n
   const deposit = await styles(page.getByRole("button", { name: "Deposit", exact: true }));
   const share = await styles(max);
   expect(share.background).toBe(deposit.background);
-  expect(await max.evaluate((n) => getComputedStyle(n).color)).toBe(await page.getByRole("button", { name: "Deposit", exact: true }).evaluate((n) => getComputedStyle(n).color));
+  expect(await max.evaluate((n) => (globalThis as unknown as Win).getComputedStyle(n).color)).toBe(await page.getByRole("button", { name: "Deposit", exact: true }).evaluate((n) => (globalThis as unknown as Win).getComputedStyle(n).color));
 
   for (const scheme of ["light", "dark"] as const) {
     if (scheme === "dark") await page.getByRole("button", { name: "Switch to dark theme" }).click();
@@ -101,7 +107,7 @@ test("an amount above the balance shows the error at once, as one red edge and n
     await expectNoRing(field, `${scheme}: invalid field`);
     await expectNoRing(wrap, `${scheme}: invalid wrapper`);
     // The edge has the message's color (both are --negative), and it is the only border.
-    expect((await styles(wrap)).border).toBe(await message.evaluate((n) => getComputedStyle(n).color));
+    expect((await styles(wrap)).border).toBe(await message.evaluate((n) => (globalThis as unknown as Win).getComputedStyle(n).color));
     await expect(ticket.getByRole("button", { name: "Long", exact: true })).toBeDisabled();
 
     await page.keyboard.press("Backspace");

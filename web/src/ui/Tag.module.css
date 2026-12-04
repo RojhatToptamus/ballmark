@@ -1,11 +1,11 @@
 .tag {
   display: inline-flex;
   align-items: center;
-  height: var(--space-5);
-  padding: 0 var(--space-1-5);
+  height: calc(var(--leading-caption) + var(--space-1));
+  padding: 0 var(--space-2);
   border-radius: var(--radius-xs);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }

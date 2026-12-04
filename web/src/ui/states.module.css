@@ -37,9 +37,9 @@
 }
 
 .emptyBody {
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .fill .emptyBody {
@@ -62,12 +62,12 @@
   border-radius: var(--radius-md);
   background: var(--warning-tint);
   color: var(--text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .delayed svg {
   flex: none;
-  margin-top: var(--space-0-5);
+  margin-top: 0;
   color: var(--warning);
 }

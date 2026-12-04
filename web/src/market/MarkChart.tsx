@@ -142,7 +142,7 @@ export default function MarkChart({ points, from, to, direction, markers, onMark
       topColor: tokenColor(DIRECTION_TOKEN[direction], fill),
       bottomColor: tokenColor(DIRECTION_TOKEN[direction], 0),
       crosshairMarkerBackgroundColor: line,
-      crosshairMarkerBorderColor: tokenColor("--surface"),
+      crosshairMarkerBorderColor: tokenColor("--surface-panel"),
       pointMarkersVisible: points.length === 1,
       pointMarkersRadius: 4,
     });

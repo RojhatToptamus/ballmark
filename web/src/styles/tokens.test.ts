@@ -66,26 +66,28 @@ function contrast(fg: Color, bg: Color): number {
 
 const TEXT = 4.5, UI = 3;
 const pairs: [fg: string, bg: string, min: number][] = [
-  ["--text", "--bg", TEXT], ["--text", "--surface", TEXT], ["--text", "--fill", TEXT], ["--text", "--fill-active", TEXT],
-  ["--text-2", "--bg", TEXT], ["--text-2", "--surface", TEXT], ["--text-2", "--fill", TEXT], ["--text-2", "--fill-hover", TEXT],
-  ["--text-3", "--bg", TEXT], ["--text-3", "--surface", TEXT], ["--text-3", "--fill", TEXT],
-  ["--line-strong", "--bg", UI], ["--line-strong", "--surface", UI], ["--icon", "--surface", UI], ["--icon", "--bg", UI],
-  ["--accent", "--bg", TEXT], ["--accent", "--surface", TEXT], ["--accent", "--accent-tint", TEXT], ["--accent", "--fill", UI],
-  ["--positive", "--bg", TEXT], ["--positive", "--surface", TEXT], ["--positive", "--positive-tint", TEXT],
-  ["--negative", "--bg", TEXT], ["--negative", "--surface", TEXT], ["--negative", "--negative-tint", TEXT],
-  ["--on-solid", "--positive-solid", TEXT], ["--on-solid", "--positive-solid-hover", TEXT],
-  ["--on-solid", "--negative-solid", TEXT], ["--on-solid", "--negative-solid-hover", TEXT],
-  ["--warning", "--bg", TEXT], ["--warning", "--surface", TEXT], ["--text", "--warning-tint", TEXT], ["--warning", "--warning-tint", UI],
+  // Text on every surface and fill it can sit on (DESIGN.md 0.5).
+  ["--text", "--surface-page", TEXT], ["--text", "--surface-panel", TEXT], ["--text", "--surface-raised", TEXT], ["--text", "--surface-overlay", TEXT],
+  ["--text", "--fill", TEXT], ["--text", "--fill-hover", TEXT], ["--text", "--fill-active", TEXT], ["--text", "--fill-focus", TEXT], ["--text", "--fill-subtle", TEXT],
+  ["--text-2", "--surface-page", TEXT], ["--text-2", "--surface-panel", TEXT], ["--text-2", "--surface-overlay", TEXT], ["--text-2", "--fill", TEXT], ["--text-2", "--fill-hover", TEXT],
+  ["--text-3", "--surface-page", TEXT], ["--text-3", "--surface-panel", TEXT], ["--text-3", "--surface-overlay", TEXT], ["--text-3", "--fill", TEXT],
+  ["--text-3", "--fill-hover", TEXT], ["--text-3", "--fill-focus", TEXT], ["--text-3", "--fill-subtle", TEXT],
+  ["--icon", "--surface-panel", UI], ["--icon", "--surface-page", UI], ["--icon", "--fill", UI],
+  ["--accent", "--surface-page", TEXT], ["--accent", "--surface-panel", TEXT], ["--accent", "--surface-overlay", TEXT], ["--accent", "--accent-tint", TEXT], ["--accent", "--fill", UI],
+  ["--positive", "--surface-page", TEXT], ["--positive", "--surface-panel", TEXT], ["--positive", "--positive-tint", TEXT], ["--positive", "--long-tint", TEXT], ["--positive", "--long-tint-hover", TEXT],
+  ["--negative", "--surface-page", TEXT], ["--negative", "--surface-panel", TEXT], ["--negative", "--negative-tint", TEXT], ["--negative", "--short-tint", TEXT], ["--negative", "--short-tint-hover", TEXT],
+  ["--on-solid", "--positive-solid", TEXT], ["--on-solid", "--positive-solid-hover", TEXT], ["--on-solid", "--positive-solid-active", TEXT],
+  ["--on-solid", "--negative-solid", TEXT], ["--on-solid", "--negative-solid-hover", TEXT], ["--on-solid", "--negative-solid-active", TEXT],
+  ["--warning", "--surface-page", TEXT], ["--warning", "--surface-panel", TEXT], ["--text", "--warning-tint", TEXT],
   ["--on-ink", "--ink", TEXT], ["--on-ink", "--ink-hover", TEXT], ["--on-ink", "--ink-active", TEXT],
-  ["--on-solid", "--positive-solid-active", TEXT], ["--on-solid", "--negative-solid-active", TEXT],
-  // Fields (DESIGN.md 8.1): the value, the placeholder and the message on the rest and focus fills; the error edge
-  // is a UI part on both fills and next to the surface.
-  ["--text", "--fill-focus", TEXT], ["--text-3", "--fill-focus", TEXT], ["--text-3", "--fill-hover", TEXT],
-  ["--negative", "--fill", UI], ["--negative", "--fill-focus", UI], ["--negative", "--fill-hover", UI],
+  // A field's error edge is a UI part on every field fill (0.6).
+  ["--negative", "--fill", UI], ["--negative", "--fill-hover", UI], ["--negative", "--fill-focus", UI],
+  // Order book figures on their depth tints, composited over the panel.
+  ["--positive", "--surface-panel", TEXT], ["--negative", "--surface-panel", TEXT],
   // Chart colors read at run time (MarkChart, Sparkline): the direction lines and the crosshair are UI parts, axis
   // labels are text.
-  ["--positive", "--fill-subtle", UI], ["--negative", "--fill-subtle", UI], ["--text-2", "--bg", UI],
-  ["--chart-text", "--surface", TEXT], ["--chart-text", "--bg", TEXT], ["--chart-crosshair", "--surface", UI], ["--chart-crosshair", "--bg", UI],
+  ["--positive", "--fill-subtle", UI], ["--negative", "--fill-subtle", UI],
+  ["--chart-text", "--surface-panel", TEXT], ["--chart-text", "--surface-page", TEXT], ["--chart-crosshair", "--surface-panel", UI], ["--chart-crosshair", "--surface-page", UI],
 ];
 const kits = Object.keys(light).filter((k) => /^--kit-\d+$/.test(k));
 
@@ -137,6 +139,16 @@ describe("components use tokens", () => {
       ...(css.match(/\b\d*\.?\d+s\b/g) ?? []),
     ];
     expect(found).toEqual([]);
+  });
+
+  // Tokens set at run time by a component's inline style, not in tokens.css.
+  const inline = new Set(["--lines"]);
+  const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  it.each(Object.keys(modules))("%s uses only tokens that tokens.css defines", (file) => {
+    const css = rules(modules[file]);
+    const local = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+    const used = [...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]).filter((v) => !v.startsWith("--radix-") && !inline.has(v) && !local.has(v));
+    expect(used.filter((v) => !defined.has(v))).toEqual([]);
   });
 
   it.each(Object.keys(modules))("%s uses role tokens, not ramp steps", (file) => {

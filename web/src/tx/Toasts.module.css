@@ -15,13 +15,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   padding: var(--space-3) var(--space-3) var(--space-4) var(--space-4);
   overflow: hidden;
   border: var(--hairline) solid var(--line-overlay);
   border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
   pointer-events: auto;
   animation: toast-in var(--dur-4) var(--ease-out);
 }
@@ -106,12 +106,12 @@
 .body,
 .links {
   padding-left: calc(var(--icon-sm) + var(--space-2));
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .step {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .toast[data-tone="positive"] .step {
@@ -141,7 +141,7 @@
   bottom: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   height: var(--rule);
 }
 
