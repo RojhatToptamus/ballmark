@@ -181,26 +181,44 @@ export class Guardian {
     return out;
   }
 
-  /** Refresh stale legs (losing side first, so winners can be paid) and liquidate what the core lets us. */
+  /** Settle in the order the core's payouts depend on, with native instructions only:
+   *  1. refresh the losing side's stale legs, so that their losses reach the market's pool;
+   *  2. liquidate every position below its maintenance margin (mode 0), so that a bankruptcy puts the market into
+   *     deficit mode before any profit is released;
+   *  3. refresh the winning side's stale legs, which releases profit from the pool. In deficit mode the core holds it
+   *     back until every position is closed and then pays pro rata.
+   *  A position below its margin cannot be refreshed (107); it is liquidated instead. `losersAreShort`: the side that
+   *  lost with the last mark move. RefreshLeg is permissionless, so this order binds only the keeper's own sends. */
   async keeper(losersAreShort: boolean, force = false) {
     if (!this.keeperEnabled) return;
     const mk = await this.client.market();
-    let open = await this.openPortfolios();
-    const order = (xs: typeof open) => xs.sort((a, b) => Number((a.leg.side === L.SIDE.SHORT) === losersAreShort ? 0 : 1) - Number((b.leg.side === L.SIDE.SHORT) === losersAreShort ? 0 : 1));
-    const stale = order(open.filter((x) => force || x.leg.lastRefreshSlot < mk.lastOracleSlot));
-    // RefreshLeg fails (107) for a position that is already below its margin; such a position must be
-    // liquidated, not refreshed. Refresh one by one so a failing account does not block the others.
+    const losing = losersAreShort ? L.SIDE.SHORT : L.SIDE.LONG;
+    const stale = (x: OpenLeg) => force || x.leg.lastRefreshSlot < mk.lastOracleSlot;
     const unrefreshable = new Set<string>();
-    for (const x of stale) {
-      try { await this.chain.send("keeper: RefreshLeg", [this.client.refreshIx(x.pubkey)]); }
-      catch (e) { if (!(e instanceof TxFailure)) throw e; unrefreshable.add(x.pubkey.toBase58()); }
-    }
-    if (stale.length) open = await this.openPortfolios();
+    const refresh = async (xs: OpenLeg[], label: string) => {
+      // one by one, so that a failing account does not block the others
+      for (const x of xs) {
+        try { await this.chain.send(label, [this.client.refreshIx(x.pubkey)]); }
+        catch (e) { if (!(e instanceof TxFailure)) throw e; unrefreshable.add(x.pubkey.toBase58()); }
+      }
+      return xs.length;
+    };
+    await refresh((await this.openPortfolios()).filter((x) => x.leg.side === losing && stale(x)), "keeper: RefreshLeg (losing side)");
+    await this.liquidateBelowMargin(unrefreshable);
+    const n = unrefreshable.size;
+    await refresh((await this.openPortfolios()).filter((x) => x.leg.side !== losing && stale(x)), "keeper: RefreshLeg (winning side)");
+    if (unrefreshable.size > n) await this.liquidateBelowMargin(unrefreshable);
+  }
+
+  /** Liquidate (mode 0) every position that is below its maintenance margin or could not be refreshed, as far as the
+   *  core allows it in a simulation first. */
+  private async liquidateBelowMargin(unrefreshable: Set<string>) {
+    const open = await this.openPortfolios();
     for (const x of open) {
       if (!unrefreshable.has(x.pubkey.toBase58()) && x.p.capital + x.p.totalLockedMm >= x.p.totalMm) continue; // above maintenance margin
       const ix = L.liquidate(this.P(), this.client.cfg, { market: this.d.market, portfolio: x.pubkey, liquidatorToken: this.d.keeperToken, mode: 0 });
       const [pre, sim] = await Promise.all([this.client.market(), simulate(this.chain.conn, this.admin.publicKey, [ix], { accounts: [this.d.market], core: this.P() })]);
-      if (sim.failure || !sim.accounts[0]) continue; // e.g. 116: the core no longer sees it below its maintenance margin
+      if (sim.failure || !sim.accounts[0]) continue; // e.g. 116: the core does not see it below its maintenance margin
       const before = await this.client.view(x.pubkey);
       const ev = sim.events.find((e) => e.type === "liquidate");
       const details: LiquidationDetails = { ...liquidationDetails(x, before, pre, L.parseMarket(sim.accounts[0]), open),
@@ -248,7 +266,7 @@ export class Guardian {
     // the StartWindDown (still in deficit mode): then wait for a fresh read.
     if (this.state.deficitReset) {
       if (L.deficitMode(data)) return;
-      if (mk.maxOi !== 1n) await this.setMaxOi("deficit reset: SetParams maxOi = 1", 1n);
+      if (mk.maxOi !== 1n) await this.setMaxOi("deficit reset: SetMaxOi 1", 1n);
       return await this.finishReset(null);
     }
     if (L.deficitMode(data) && (this.state.opened || this.state.afterReset)) {
@@ -265,7 +283,7 @@ export class Guardian {
     const closedAfterReset = !this.state.opened && this.state.afterReset === true;
     const claim = this.state.opened || closedAfterReset ? this.oracle.active() : undefined;
     if (claim) {
-      if (mk.maxOi !== 1n) await this.setMaxOi("fixing: SetParams maxOi = 1", 1n);
+      if (mk.maxOi !== 1n) await this.setMaxOi("fixing: SetMaxOi 1", 1n);
       const F = BigInt(claim.feeEur);
       if (claim.status === "APPROVED") this.oracle.executed(claim.id, "CARRYING", { fromMark: mk.markPrice.toString(), startedSlot: slot.toString(), steps: 0 });
       if (claim.status === "CARRYING" || claim.status === "APPROVED") {
@@ -274,7 +292,7 @@ export class Guardian {
           await this.keeper(up, true);
           if (closedAfterReset)
             await this.record({ type: "guardian", level: "info" }, null, `The interrupted transfer fixing finished at ${price(F)} on the closed market. The market stays closed until a new opening auction.`);
-          else await this.setMaxOi("fixing: SetParams maxOi restored", this.capFor(F));
+          else await this.setMaxOi("fixing: SetMaxOi restored", this.capFor(F));
           this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
           return;
         }
@@ -293,7 +311,7 @@ export class Guardian {
     // nominal OI cap
     if (this.state.opened && !claim) {
       const cur = await this.client.market(), target = this.capFor(cur.markPrice), diff = cur.maxOi > target ? cur.maxOi - target : target - cur.maxOi;
-      if (diff * 100n > target) await this.setMaxOi("SetParams maxOi (nominal cap)", target);
+      if (diff * 100n > target) await this.setMaxOi("SetMaxOi (nominal cap)", target);
     }
   }
 
@@ -355,7 +373,7 @@ export class Guardian {
   }
 
   private async finishOpening(price: bigint, matchedQty: bigint, sig: string | null) {
-    const capSig = await this.setMaxOi("opening: SetParams maxOi", this.capFor(price));
+    const capSig = await this.setMaxOi("opening: SetMaxOi", this.capFor(price));
     this.state.opened = true; this.state.openingPrice = price.toString(); delete this.state.opening; delete this.state.afterReset; this.save();
     await this.record({ type: "market_opened", price: price.toString(), matchedQty: matchedQty.toString() }, sig ?? capSig);
   }
@@ -395,7 +413,7 @@ export class Guardian {
     // transaction, so the market never trades at the old mark. maxOi = 1 still admits 0.000001-unit positions.
     for (const x of legs) await this.chain.send("deficit reset: RefreshLeg", [this.client.refreshIx(x.pubkey)]).catch(() => {});
     try {
-      const sig = await this.chain.send("deficit reset 3/3: SetParams maxOi = 1 + Reopen", [
+      const sig = await this.chain.send("deficit reset 3/3: SetMaxOi 1 + Reopen", [
         L.setMaxOi(this.P(), { market: this.d.market, admin: this.admin.publicKey, maxOi: 1n }),
         L.reopenMarket(this.P(), { market: this.d.market, admin: this.admin.publicKey }),
       ], [this.admin]);

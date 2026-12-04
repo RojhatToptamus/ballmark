@@ -268,7 +268,8 @@ are in a USDC-like token (the prototype mints its own test token).
   carry (measured on devnet: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
 - **Liquidation and ADL.** Below its maintenance margin a position can be liquidated in either of the core's two
   modes. A takeover (mode 1) moves it to the liquidator's portfolio at the mark. A close at the mark (mode 0) reduces
-  the opposite side pro rata (ADL), and those positions keep the profit earned so far. The guardian's keeper sends
+  the opposite side pro rata (ADL), and those positions keep the profit earned so far. After each mark move the
+  keeper settles the losing side, liquidates, and then settles the winning side. The guardian's keeper sends
   mode 0 only. Anyone can send either mode, but nobody runs takeovers. After ADL a close needs care: a netted fill of the core's close cap against
   a maker who can close only part of it ends one raw unit (0.000001 units) beyond zero, because the core first closes
   that part with the raw reduction rounded up. The SDK plans one raw unit less in that case, which ends at exactly
@@ -395,11 +396,12 @@ Open problems that block any use with real money:
    for the taker. A client funded by the operator then trades on the operator's own decisions.
 9. **Weak anchor.** Most transfers never publish an official fee; a market whose player is never transferred
    for a disclosed fee has no external anchor at all.
-10. **Uneven haircut in a deficit.** If deficit mode has not started and the pool covers the claims settled so far,
-    the core pays a winner in full. The keeper settles losers first and liquidates afterwards. Suppose it
-    settles a solvent loser and then one winner before it liquidates the bankrupt loser. That winner is then paid in
-    full, and the other winners take the whole haircut. `pnpm test:recovery` measured it: one long received 100% of its claim, the other
-    89%. Changing the keeper's order is a change to liquidation and needs the owner's decision.
+10. **Haircut order in a deficit.** If deficit mode has not started and the pool covers the claims settled so far,
+    the core pays a winner in full. The keeper therefore works in three passes. It settles the losing side first. Then
+    it liquidates every position below its maintenance margin, so that a bankruptcy starts deficit mode. Only then does
+    it refresh the winning side. In deficit mode the core holds profit back until every position is closed. Then it
+    pays pro rata, and `pnpm test:recovery` checks the order and the split. RefreshLeg is permissionless, though.
+    A winner whose position someone else settles before the keeper liquidates a bankrupt loser is still paid in full.
 
 Operational limits of this prototype:
 

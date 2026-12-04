@@ -3,7 +3,8 @@
 // an approved transfer fixing, orders from before the reset keep resting, and the guardian is restarted twice.
 // Checked: the market reopens closed (maxOi = 1) and stays closed until a new opening auction; the interrupted
 // fixing finishes on the closed market; the opening is refused while it is unfinished; old orders cannot open
-// positions while the market is closed (apart from one 0.000001-unit position, which maxOi = 1 still allows).
+// positions while the market is closed (apart from one 0.000001-unit position, which maxOi = 1 still allows); the
+// keeper settles losses and liquidates the bankrupt short before it releases profit, so the haircut is pro rata.
 //
 //   pnpm localnet          (terminal 1)
 //   pnpm test:recovery     (terminal 2)   → results/deficit-recovery-<cluster>.md
@@ -74,8 +75,16 @@ let m = await c.market();
 const markAtDeficit = m.markPrice;
 check(oracle.get(claim.id)!.status === "CARRYING" && m.markPrice < F, `the guardian is paused mid-carry at ${usd(m.markPrice)}: the fixing to ${usd(F)} is CARRYING`);
 g.keeperEnabled = true;
+const keeperFrom = chain.log.length;
 await g.keeper(true, true);
 m = await c.market();
+// the keeper's own transactions, in the order they confirmed
+const steps = chain.log.slice(keeperFrom).map((x) => x.label);
+const firstLiq = steps.indexOf("keeper: Liquidate (mode 0)"), lastLiq = steps.lastIndexOf("keeper: Liquidate (mode 0)");
+const losing = steps.flatMap((l, i) => (l === "keeper: RefreshLeg (losing side)" ? [i] : []));
+const winning = steps.flatMap((l, i) => (l === "keeper: RefreshLeg (winning side)" ? [i] : []));
+check(firstLiq >= 0 && losing.length > 0 && winning.length > 0 && losing.every((i) => i < firstLiq) && winning.every((i) => i > lastLiq),
+  `the keeper settled the losing side (${losing.length} RefreshLeg), then liquidated bob (bankrupt), then refreshed the winning side (${winning.length} RefreshLeg): ${steps.map((l) => l.replace("keeper: ", "")).join(" → ")}`);
 check(L.deficitMode(await chain.data(d.market)) && m.oiLong > 0n && m.oiShort > 0n,
   `bob's late liquidation put the market into deficit mode; both sides still hold positions (long ${usd(m.oiLong)}, short ${usd(m.oiShort)})`);
 
@@ -92,7 +101,7 @@ await until("the new guardian finishes the reset", async () => { const x = await
 await pause();
 const labels = chain.log.slice(logStart).map((x) => x.label);
 const fcp = labels.filter((l) => l.includes("ForceClosePair")).length;
-check(fcp > 0 && labels.some((l) => l.includes("SetParams maxOi = 1 + Reopen")), `the restarted guardian closed the remaining pairs itself (${fcp} ForceClosePair) and reopened with maxOi = 1 and Reopen in one transaction`);
+check(fcp > 0 && labels.some((l) => l.includes("SetMaxOi 1 + Reopen")), `the restarted guardian closed the remaining pairs itself (${fcp} ForceClosePair) and reopened with maxOi = 1 and Reopen in one transaction`);
 m = await c.market();
 check(m.status === L.STATUS.ACTIVE && m.oiLong === 0n && m.oiShort === 0n && m.maxOi === 1n && !L.deficitMode(await chain.data(d.market)) && m.markPrice >= markAtDeficit && m.markPrice < F,
   `after Reopen the market is Active, empty and closed: maxOi ${m.maxOi}, mark ${usd(m.markPrice)} (closed at ${usd(markAtDeficit)}; the closed carry may have taken one step)`);
@@ -159,8 +168,9 @@ check(rd === -(danLoss + fee(50)), `dan paid 50 × (${usd(markAtDeficit)} − ${
 const paidIn = danLoss + (Q(505) - fee(100)), paidOut = ra + fee(100) + rc + fee(50);
 check(paidIn - paidOut >= 0n && paidIn - paidOut <= 10n, `the longs received what the losers paid in, up to rounding dust of at most 0.00001: dan's loss ${usd(danLoss)} and bob's remaining collateral ${usd(Q(505) - fee(100))} = ${usd(paidIn)}`);
 const claimA = (Q(100) * (markAtDeficit - M0)) / E6, claimC = (Q(50) * (markAtDeficit - M0)) / E6;
-out(`  The split is not pro rata. Before deficit mode starts, the core pays a winner in full when the pool covers the claims settled so far.`);
-out(`  alice received ${usd(ra + fee(100))} of her claim ${usd(claimA)}, carol ${usd(rc + fee(50))} of ${usd(claimC)}: the keeper settled dan and then one long before it liquidated bob.`);
+const gotA = ra + fee(100), gotC = rc + fee(50), skew = gotA * claimC - gotC * claimA;
+check((skew < 0n ? -skew : skew) <= claimA + claimC,
+  `the haircut is pro rata: alice received ${usd(gotA)} of her claim ${usd(claimA)}, carol ${usd(gotC)} of ${usd(claimC)} (${(Number(gotA) / Number(claimA) * 100).toFixed(4)}% each, up to one micro-unit of rounding)`);
 const cons = await c.conservation();
 check(cons.ok, `vault balanced: ${usd(cons.vault)}`);
 const stages = events().filter((e) => e.type === "deficit").map((e) => (e.type === "deficit" ? e.stage : "")).join(" → ");
