@@ -11,7 +11,10 @@ test("a wallet without SOL is told to get test funds before it creates an accoun
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   const ticket = page.getByRole("complementary", { name: "Trade" });
   await expect(ticket.getByRole("button", { name: "Create trading account" })).toBeDisabled();
-  await expect(ticket.getByText(/^Your wallet needs [\d.]+ SOL for rent and fees\. Use the test faucet/)).toBeVisible();
+  const reason = ticket.getByText(/^Needs [\d.]+ SOL for rent and fees: use the faucet$/);
+  await expect(reason).toBeVisible();
+  // The ticket reserves one line for a reason that appears without input; this one must fit it.
+  expect((await reason.boundingBox())!.height, "the reason fits one line").toBeLessThanOrEqual(20);
 });
 
 test("when the market service stops answering, the last values stay and say they are delayed", async ({ page }) => {

@@ -75,6 +75,7 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ["--icon", "--surface-panel", UI], ["--icon", "--surface-page", UI], ["--icon", "--fill", UI],
   ["--accent", "--surface-page", TEXT], ["--accent", "--surface-panel", TEXT], ["--accent", "--surface-overlay", TEXT], ["--accent", "--accent-tint", TEXT], ["--accent", "--fill", UI],
   ["--positive", "--surface-page", TEXT], ["--positive", "--surface-panel", TEXT], ["--positive", "--positive-tint", TEXT], ["--positive", "--long-tint", TEXT], ["--positive", "--long-tint-hover", TEXT],
+  ["--positive", "--surface-raised", TEXT], ["--negative", "--surface-raised", TEXT],
   ["--negative", "--surface-page", TEXT], ["--negative", "--surface-panel", TEXT], ["--negative", "--negative-tint", TEXT], ["--negative", "--short-tint", TEXT], ["--negative", "--short-tint-hover", TEXT],
   ["--on-solid", "--positive-solid", TEXT], ["--on-solid", "--positive-solid-hover", TEXT], ["--on-solid", "--positive-solid-active", TEXT],
   ["--on-solid", "--negative-solid", TEXT], ["--on-solid", "--negative-solid-hover", TEXT], ["--on-solid", "--negative-solid-active", TEXT],

@@ -29,8 +29,9 @@
   --fill: var(--gray-3);
   --fill-hover: var(--gray-4);
   --fill-active: var(--gray-5);
-  /* A focused field: one step lighter than --fill in both themes. */
-  --fill-focus: var(--gray-1);
+  /* A focused field moves one step away from the surface behind it (DESIGN.md 0.5): darker in light, lighter in dark.
+     It never takes the color of the page or a panel, so a focused field never disappears into its background. */
+  --fill-focus: oklch(0.945 0.005 255);
   /* Overlays for transparent controls (ghost buttons, rows, menu items). */
   --surface-hover: oklch(0.200 0.012 255 / 0.045);
   --surface-active: oklch(0.200 0.012 255 / 0.085);

@@ -67,20 +67,24 @@
   box-shadow: var(--shadow-raised);
 }
 
+/* The selected side is the same raised thumb as every selected segment, in the side's color. A tint on the track
+   would have almost the track's own lightness and could be told apart by hue alone. */
 .option[aria-checked="true"][data-tone="long"] {
-  background: var(--long-tint);
   color: var(--positive);
-  box-shadow: none;
 }
 
 .option[aria-checked="true"][data-tone="short"] {
-  background: var(--short-tint);
   color: var(--negative);
-  box-shadow: none;
 }
 
 .option:disabled {
   color: var(--text-3);
+}
+
+/* On a filled surface (inside a field) the surface is the track: the control drops its own fill, which would have the
+   same color and disappear. */
+.onFill {
+  background: transparent;
 }
 
 /* Quiet: for secondary controls such as the chart's time ranges (DESIGN.md 0.6). No track; the words are the
