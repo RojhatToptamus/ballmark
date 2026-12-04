@@ -18,18 +18,9 @@
   }
 }
 
-.field:focus-within {
-  background: var(--fill-hover);
-}
-
-/* The shared focus ring, on the field, after keyboard focus only (base.css hides it after pointer input). */
-.field:has(.input:focus-visible) {
-  outline: var(--rule) solid var(--accent);
-  outline-offset: var(--space-0-5);
-}
-
-html[data-input="pointer"] .field:has(.input:focus-visible) {
-  outline: none;
+/* Focus: one step lighter and the caret, no ring (DESIGN.md 8.1). The clear button keeps its own keyboard ring. */
+.field:has(.input:focus) {
+  background: var(--fill-focus);
 }
 
 .icon {
@@ -76,7 +67,7 @@ html[data-input="pointer"] .field:has(.input:focus-visible) {
   line-height: 1;
 }
 
-.field:focus-within .kbd {
+.field:has(.input:focus) .kbd {
   visibility: hidden;
 }
 

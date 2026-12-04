@@ -27,6 +27,8 @@
   --fill: var(--gray-3);
   --fill-hover: var(--gray-4);
   --fill-active: var(--gray-5);
+  /* A focused field: one step lighter than --fill in both themes (DESIGN.md 8.1). */
+  --fill-focus: var(--gray-2);
   --line: var(--gray-6);
   --line-control: var(--gray-7);
   --line-strong: var(--gray-8);
@@ -273,6 +275,7 @@
   --gray-11: oklch(0.770 0.009 255);
   --gray-12: oklch(0.960 0.004 255);
 
+  --fill-focus: var(--gray-4);
   --ink-hover: oklch(0.880 0.006 255);
   --ink-active: oklch(0.810 0.006 255);
   --surface-hover: oklch(0.960 0.004 255 / 0.06);

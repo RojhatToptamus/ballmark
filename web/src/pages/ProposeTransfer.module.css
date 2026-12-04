@@ -43,7 +43,7 @@
 }
 
 .input:focus {
-  background: var(--fill-hover);
+  background: var(--fill-focus);
 }
 
 .input[aria-invalid="true"] {

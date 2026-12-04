@@ -110,8 +110,16 @@ output {
 
 /* Focus rings are for keyboard users. After a pointer press the browser can still match :focus-visible (for example
    on a radio-role button that moves focus); main.tsx records the last input, and pointer input hides the ring until
-   a key is pressed. Fields keep their own focus border and halo. */
+   a key is pressed. */
 html[data-input="pointer"] :focus-visible {
+  outline: none;
+}
+
+/* Fields never show a ring, not even after typing (typing is keyboard input): their focus is a lighter fill and the
+   caret (DESIGN.md 8.1). Check boxes, radios and file pickers are controls and keep the keyboard ring. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
   outline: none;
 }
 

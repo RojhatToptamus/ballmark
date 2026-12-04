@@ -44,32 +44,6 @@
   gap: var(--space-1-5);
 }
 
-.chip {
-  height: var(--control-sm);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--fill);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
-}
-
-
-@media (hover: hover) and (pointer: fine) {
-  .chip:hover:not(:disabled) {
-    background: var(--fill-hover);
-    color: var(--text);
-  }
-}
-
-.chip:disabled {
-  background: var(--fill-subtle);
-  color: var(--icon);
-}
-
 /* The simulated outcome. While a new simulation runs, the last values dim instead of disappearing. */
 .preview {
   display: flex;
@@ -122,12 +96,9 @@
   line-height: var(--leading-xs);
 }
 
+/* The share buttons are secondary buttons (ui/Button); on touch screens they keep the full touch height. */
 @media (pointer: coarse) {
-  .chip {
+  .chips .chip {
     height: var(--touch-min);
   }
-}
-
-.chip:active:not(:disabled) {
-  background: var(--fill-active);
 }

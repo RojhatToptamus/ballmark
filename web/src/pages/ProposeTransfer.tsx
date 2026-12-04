@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { parseAmount } from "../lib/amount";
+import { decimalHandlers } from "../lib/decimalInput";
 import { api } from "../lib/api";
 import { describeRefusal } from "../lib/failure";
 import { changePercentE6 } from "../lib/format";
@@ -115,9 +116,9 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
             className={s.input}
             inputMode="numeric"
             autoComplete="off"
-            placeholder="75,000,000"
+            placeholder="75000000"
             value={fee}
-            onChange={(e) => setFee(e.target.value)}
+            {...decimalHandlers(fee, setFee, false)}
             aria-invalid={!!show(problems.fee) || undefined}
             aria-describedby={field("fee-note")}
           />

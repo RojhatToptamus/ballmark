@@ -37,6 +37,9 @@ type Unit = "usdc" | "units";
 /** Quantities derived from a USDC amount are whole multiples of 0.01 units. */
 const UNIT_STEP = 10_000n;
 
+/** The message under the amount when its new exposure needs more than the free collateral. */
+const OVER_BALANCE = "More than your balance";
+
 /** Network fees of one transaction with room to spare, for the SOL check before account creation. */
 const FEE_RESERVE_LAMPORTS = 20_000n;
 
@@ -57,6 +60,9 @@ interface Action {
   reason: string | null;
   /** The reason is the button's label, not a line under it (a missing input: "Enter an amount"). */
   inLabel?: boolean;
+  /** The reason is the message under a field (an invalid amount or price), so the line under the button repeats it
+      only for screen readers. */
+  inField?: boolean;
   note?: string;
 }
 
@@ -84,7 +90,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
   const [limit, setLimit] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const ids = { amount: useId(), limit: useId(), reason: useId(), derived: useId() };
+  const ids = { amount: useId(), limit: useId(), reason: useId() };
 
   const params = config.data?.market.params;
   const status = st && params ? marketStatus(st, params) : null;
@@ -109,8 +115,20 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
   const orders = useMemo(() => (book.data ? book.data.orders.map(orderFromWire) : []), [book.data]);
   const ordersKey = useMemo(() => book.data?.orders.map((o) => `${o.book}:${o.index}:${o.price}:${o.qty}`).join("|") ?? "", [book.data]);
 
+  // An amount whose new exposure costs more than the free collateral: initial margin and the trade fee at the price.
+  // Slippage and the price-impact fee only add to that cost, so above this line the amount is certainly too large.
+  // A closing part needs no margin; what opens past the position can use the whole equity once the position is closed.
+  // This is the ticket's own check, so the message shows at once. The chain enforces margin when the order executes.
+  const overBalance = useMemo(() => {
+    if (!portfolio || !mk || qty === null || !sizePrice) return false;
+    const opening = reducing && position ? (qty > position.closeQty ? qty - position.closeQty : 0n) : qty;
+    if (opening === 0n) return false;
+    const free = reducing ? portfolio.equity : portfolio.equity > portfolio.initialMargin ? portfolio.equity - portfolio.initialMargin : 0n;
+    return (((opening * sizePrice) / E6) * (mk.params.imBps + mk.params.tradeFeeBps)) / 10_000n > free;
+  }, [portfolio, mk, qty, sizePrice, reducing, position]);
+
   // ---- market preview: simulated on chain once the amount has settled
-  const canPreview = kind === "market" && qty !== null && qty > 0n && !!keys?.portfolio && !!keys.book && !!status && (!status.openBlocked || reducing);
+  const canPreview = kind === "market" && qty !== null && qty > 0n && !overBalance && !!keys?.portfolio && !!keys.book && !!status && (!status.openBlocked || reducing);
   const previewQty = useDebounced(canPreview ? qty : null, 400);
   // A take that only reduces the position is a closing request: REDUCE_ONLY orders become eligible, and the SDK plans
   // each fill as the core executes it, so a full close after auto-deleveraging ends at exactly zero.
@@ -261,6 +279,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
   const action = ((): Action => {
     const blocked = (reason: string): Action => ({ label: sideWord, variant: side, reason });
     const missing = (reason: string): Action => ({ label: reason, variant: side, reason, inLabel: true });
+    const inField = (reason: string): Action => ({ label: sideWord, variant: side, reason, inField: true });
     if (!publicKey) return { label: "Connect wallet to trade", variant: "primary", onClick: openConnect, reason: null };
     if (!status || !mark) return blocked(state.isError ? "Market data unavailable" : "Loading market data");
     if (accounts.isError) return blocked("Trading account lookup failed");
@@ -279,11 +298,12 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
     if (kind === "limit" && !status.ordersAllowed) return blocked(status.openBlocked ?? "Orders are not accepted now");
     if (kind === "limit" && freeOrderSlot(snap.orders) === null) return blocked("All 8 order slots are in use. Cancel an order first.");
     if (kind === "limit" && !limitParsed) return missing("Enter a limit price");
-    if (limitParsed && !limitParsed.ok) return blocked(limitParsed.reason);
+    if (limitParsed && !limitParsed.ok) return inField(limitParsed.reason);
     if (kind === "limit" && !limitPrice) return blocked("Enter a limit price above zero");
     if (!amountParsed) return missing("Enter an amount");
-    if (!amountParsed.ok) return blocked(amountParsed.reason);
+    if (!amountParsed.ok) return inField(amountParsed.reason);
     if (!qty) return blocked("Enter an amount above zero");
+    if (overBalance) return inField(OVER_BALANCE);
     if (kind === "limit") return { label: `Place ${side} order`, variant: side, onClick: () => void submitLimit(), reason: null };
 
     if (previewQty !== qty || preview.isFetching) return blocked("Checking the order book");
@@ -303,7 +323,9 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
   }, [fresh]);
   const pendingPreview = previewQty !== qty || preview.isFetching;
   const shownPreview = kind === "market" && canPreview ? (fresh ?? (pendingPreview ? lastPreview : null)) : null;
-  const inputError = amountParsed && !amountParsed.ok ? amountParsed.reason : null;
+  const ready = !!portfolio && !needsAccount && !needsDeposit;
+  const amountError = amountParsed && !amountParsed.ok ? amountParsed.reason : ready && overBalance ? OVER_BALANCE : null;
+  const limitError = limitParsed && !limitParsed.ok ? limitParsed.reason : null;
   const conversion =
     qty !== null && sizePrice
       ? unit === "usdc"
@@ -315,7 +337,6 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
       ? `This closes your ${position.side} of ${units(position.closeQty, "floor")} units and opens a ${side} of ${units(qty - position.closeQty, "floor")} units`
       : null;
   const derived = [readAs(amountParsed), conversion, flip].filter(Boolean).join(". ") || " ";
-  const ready = !!portfolio && !needsAccount && !needsDeposit;
 
   return (
     <div className={bare ? s.bare : s.ticket}>
@@ -348,7 +369,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
           label="Limit price"
           value={limit}
           onChange={setLimit}
-          invalid={limitParsed !== null && !limitParsed.ok}
+          error={limitError}
           aside={readAs(limitParsed)}
           suffix={<span className={s.suffix}>€m</span>}
         />
@@ -361,8 +382,9 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
           size="lg"
           value={amount}
           onChange={setAmount}
-          invalid={inputError !== null}
-          describedBy={`${ids.derived} ${ids.reason}`}
+          error={amountError}
+          note={derived}
+          describedBy={ids.reason}
           aside={
             reducing && position ? (
               <>
@@ -389,14 +411,11 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
         />
         <div className={s.chips} role="group" aria-label={reducing ? "Share of your position" : "Share of the amount you can open"}>
           {([25n, 50n, 75n, 100n] as const).map((p) => (
-            <button key={String(p)} type="button" className={s.chip} disabled={!ready || maxQty === null || maxQty === 0n} onClick={() => setShare(p)}>
+            <Button key={String(p)} variant="secondary" size="sm" block className={s.chip} disabled={!ready || maxQty === null || maxQty === 0n} onClick={() => setShare(p)}>
               {p === 100n ? "Max" : `${p}%`}
-            </button>
+            </Button>
           ))}
         </div>
-        <p id={ids.derived} className={s.hint}>
-          {derived}
-        </p>
       </div>
 
 
@@ -418,7 +437,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
         {action.label}
       </Button>
       <p id={ids.reason} className={s.reason} aria-live="polite">
-        {notice ?? (action.inLabel ? null : action.reason) ?? action.note ?? " "}
+        {notice ?? (action.inField ? <span className="visually-hidden">{action.reason}</span> : action.inLabel ? null : action.reason) ?? action.note ?? " "}
       </p>
       <p className={s.footnote}>
         Positions are 1x: each locks its full value as collateral. <TextButton onClick={showDisclosure}>Risk disclosure</TextButton>

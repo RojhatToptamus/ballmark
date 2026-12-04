@@ -42,20 +42,13 @@
   }
 }
 
-.wrap:focus-within {
-  background: var(--fill-hover);
+/* Focus is one step lighter and the caret: no ring, outline or shadow, also after typing (DESIGN.md 8.1). It follows
+   the input only, so a focused unit switch inside the field keeps its own keyboard ring and leaves the fill alone. */
+.wrap:has(.input:focus) {
+  background: var(--fill-focus);
 }
 
-.wrap:has(.input:focus-visible) {
-  outline: var(--rule) solid var(--accent);
-  outline-offset: var(--space-0-5);
-}
-
-html[data-input="pointer"] .wrap:has(.input:focus-visible) {
-  outline: none;
-}
-
-/* An error is a state, not a hover: a negative edge drawn inside the field. */
+/* The one error style: a negative edge inside the field, drawn by its own transparent border, so nothing moves. */
 .wrap:has(.input[aria-invalid="true"]) {
   border-color: var(--negative);
 }
@@ -93,6 +86,22 @@ html[data-input="pointer"] .wrap:has(.input:focus-visible) {
   .md {
     font-size: var(--text-lg);
   }
+}
+
+.note,
+.error {
+  min-height: var(--leading-xs);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  color: var(--text-3);
+}
+
+.error {
+  color: var(--negative);
 }
 
 .suffix {

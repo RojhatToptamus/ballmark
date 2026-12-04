@@ -78,6 +78,10 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ["--warning", "--bg", TEXT], ["--warning", "--surface", TEXT], ["--text", "--warning-tint", TEXT], ["--warning", "--warning-tint", UI],
   ["--on-ink", "--ink", TEXT], ["--on-ink", "--ink-hover", TEXT], ["--on-ink", "--ink-active", TEXT],
   ["--on-solid", "--positive-solid-active", TEXT], ["--on-solid", "--negative-solid-active", TEXT],
+  // Fields (DESIGN.md 8.1): the value, the placeholder and the message on the rest and focus fills; the error edge
+  // is a UI part on both fills and next to the surface.
+  ["--text", "--fill-focus", TEXT], ["--text-3", "--fill-focus", TEXT], ["--text-3", "--fill-hover", TEXT],
+  ["--negative", "--fill", UI], ["--negative", "--fill-focus", UI], ["--negative", "--fill-hover", UI],
   // Chart colors read at run time (MarkChart, Sparkline): the direction lines and the crosshair are UI parts, axis
   // labels are text.
   ["--positive", "--fill-subtle", UI], ["--negative", "--fill-subtle", UI], ["--text-2", "--bg", UI],

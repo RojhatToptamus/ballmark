@@ -58,7 +58,7 @@
 }
 
 .note:focus {
-  background: var(--fill-hover);
+  background: var(--fill-focus);
 }
 
 .fields {

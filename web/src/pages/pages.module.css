@@ -127,7 +127,7 @@
 }
 
 .input:focus {
-  background: var(--fill-hover);
+  background: var(--fill-focus);
 }
 
 textarea.input {

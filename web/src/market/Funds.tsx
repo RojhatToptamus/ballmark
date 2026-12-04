@@ -65,7 +65,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
   const problem =
     parsed && !parsed.ok ? parsed.reason
     : amount === 0n ? "Enter an amount above zero."
-    : amount !== null && available !== undefined && amount > available ? `More than the ${mode === "deposit" ? "test USDC in your wallet" : "withdrawable amount"}. Enter at most ${usdc(available, "floor")} USDC.`
+    : amount !== null && available !== undefined && amount > available ? (mode === "deposit" ? "More than your wallet balance" : "More than you can withdraw")
     : null;
   const ready = amount !== null && amount > 0n && problem === null && portfolio !== null && portfolioKey !== null && connection !== null && chain !== null && publicKey !== null;
 
