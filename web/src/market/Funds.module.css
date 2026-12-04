@@ -1,15 +1,17 @@
+/* The funds form (DESIGN.md 0.3): the amount field as in the ticket, its message line, then the action. */
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .suffix {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  padding-right: var(--space-2);
   color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .note,

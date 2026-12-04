@@ -92,13 +92,12 @@
   color: var(--text-3);
 }
 
-/* The scrollbar's space is reserved on both edges, so long content does not move when it starts to scroll and the
-   body stays centered. */
+/* The body's left edge lines up with the title and the description. Its content keeps its height while it changes
+   (each owner reserves its message lines), so the body does not start or stop scrolling as the user types. */
 .body {
   padding: var(--space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable both-edges;
 }
 
 @keyframes fade-in {

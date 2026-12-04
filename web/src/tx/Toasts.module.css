@@ -1,4 +1,4 @@
-/* Toasts (DESIGN.md 8 and 9): bottom right, bottom center on phones, at most three. Enter 240 ms, leave by unmount. */
+/* Toasts (DESIGN.md 0.5, 0.7): the overlay surface, bottom right, bottom center on phones, at most three. Enter 240 ms, leave by unmount. */
 .region {
   position: fixed;
   right: var(--gutter);
@@ -16,7 +16,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-3) var(--space-3) var(--space-4) var(--space-4);
+  padding: var(--space-4) var(--space-3) var(--space-6) var(--space-4);
   overflow: hidden;
   border: var(--hairline) solid var(--line-overlay);
   border-radius: var(--radius-lg);
@@ -133,21 +133,29 @@
   margin-top: var(--space-1);
 }
 
-/* Four segments: checked, signed, sent, confirmed. */
+/* Four quiet segments inside the toast: checked, signed, sent, confirmed. They fade out once the transaction is
+   confirmed or failed, so a finished toast is only its text. */
 .progress {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: var(--space-3);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-1);
   height: var(--rule);
+  transition: opacity var(--dur-3) var(--ease);
 }
 
 .progress span {
-  background: var(--line);
+  border-radius: var(--radius-full);
+  background: var(--fill-active);
   transition: background-color var(--dur-3) var(--ease);
+}
+
+.toast[data-tone="positive"] .progress,
+.toast[data-tone="negative"] .progress {
+  opacity: 0;
 }
 
 .progress span[data-on="true"] {

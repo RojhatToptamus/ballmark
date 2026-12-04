@@ -17,11 +17,13 @@ interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
   options: SegmentOption<T>[];
   size?: "sm" | "md";
+  /** "quiet": no track, words in the quietest gray, the selected one ink on a light pill (chart ranges). */
+  variant?: "track" | "quiet";
   block?: boolean;
   className?: string;
 }
 
-export function Segmented<T extends string>({ label, value, onChange, options, size = "md", block = false, className }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, value, onChange, options, size = "md", variant = "track", block = false, className }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const enabled = options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
 
@@ -39,7 +41,7 @@ export function Segmented<T extends string>({ label, value, onChange, options, s
   };
 
   return (
-    <div role="radiogroup" aria-label={label} className={[s.group, s[size], block && s.block, className].filter(Boolean).join(" ")} onKeyDown={onKeyDown}>
+    <div role="radiogroup" aria-label={label} className={[s.group, s[size], variant === "quiet" && s.quiet, block && s.block, className].filter(Boolean).join(" ")} onKeyDown={onKeyDown}>
       {options.map((o, i) => {
         const checked = o.value === value;
         return (

@@ -82,3 +82,29 @@
 .option:disabled {
   color: var(--text-3);
 }
+
+/* Quiet: for secondary controls such as the chart's time ranges (DESIGN.md 0.6). No track; the words are the
+   quietest gray and the selected one is ink on a light pill, so the control never competes with the data. */
+.quiet {
+  padding: 0;
+  gap: var(--space-1);
+  background: transparent;
+}
+
+.quiet .option {
+  color: var(--text-3);
+  font-weight: var(--weight-regular);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quiet .option:hover:not(:disabled):not([aria-checked="true"]) {
+    color: var(--text-2);
+  }
+}
+
+.quiet .option[aria-checked="true"] {
+  background: var(--surface-hover);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  box-shadow: none;
+}

@@ -101,7 +101,7 @@
   --chart-text: var(--gray-10);
   --chart-crosshair: var(--gray-9);
   --chart-fill-opacity: 0.16;
-  --chart-readout-h: 64px;
+  --chart-readout-h: 56px;
   --chart-marker: 10px;
 
   /* ---- depth (0.5) */

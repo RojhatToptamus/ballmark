@@ -12,7 +12,6 @@ import { AmountInput } from "../ui/AmountInput";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Num } from "../ui/Num";
-import { TextButton } from "../ui/TextButton";
 import s from "./Funds.module.css";
 
 export type FundsMode = "deposit" | "withdraw";
@@ -92,6 +91,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
           id={ids.amount}
           inputRef={input}
           label="Amount"
+          size="lg"
           value={text}
           onChange={setText}
           invalid={problem !== null}
@@ -106,7 +106,11 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
           suffix={
             <span className={s.suffix}>
               USDC
-              {available !== undefined && available > 0n && <TextButton onClick={() => setText(inputValue(available))}>Max</TextButton>}
+              {available !== undefined && available > 0n && (
+                <Button size="sm" onClick={() => setText(inputValue(available))}>
+                  Max
+                </Button>
+              )}
             </span>
           }
         />

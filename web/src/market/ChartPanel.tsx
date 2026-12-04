@@ -88,7 +88,6 @@ export function ChartPanel() {
             {network?.kind === "test" && network.name === "localnet" && " On a local validator, history starts when the operator began indexing."}
           </InfoTip>
         </div>
-        <Segmented<Range> size="sm" label="Time range" value={range} onChange={setRange} options={(["1H", "1D", "1W", "1M", "All"] as const).map((r) => ({ value: r, label: r }))} />
       </div>
 
       {win ? <Readout store={store} win={win} range={range} single={points.length === 1} /> : <ReadoutPlaceholder failed={history.isError && !history.data} />}
@@ -109,6 +108,9 @@ export function ChartPanel() {
         ) : (
           <div className={s.skeleton} aria-busy="true" />
         )}
+      </div>
+      <div className={s.bottom}>
+        <Segmented<Range> size="sm" variant="quiet" label="Time range" value={range} onChange={setRange} options={(["1H", "1D", "1W", "1M", "All"] as const).map((r) => ({ value: r, label: r }))} />
       </div>
       <div className={s.status}>
         {history.data && history.isError && <Delayed>Not updated: {describeFailure(history.error)}</Delayed>}
