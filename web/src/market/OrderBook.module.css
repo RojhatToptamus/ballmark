@@ -23,10 +23,11 @@
   margin-left: auto;
 }
 
-/* As tall as the chart beside it (readout and canvas), in every state. */
+/* One height in every state: the head and the mark row (64 px together) and two sides of --book-rows whole rows.
+   Nothing is cut and nothing moves when the book loads or deepens. */
 .table,
 .area {
-  height: calc(var(--h-chart) + var(--chart-readout-h) + 2 * var(--space-2) - var(--space-3));
+  height: calc(2 * var(--book-rows) * var(--row-book) + var(--space-16));
 }
 
 /* Dense (0.3): 24 px rows and caption-size figures. */
@@ -58,10 +59,19 @@
 
 /* Asks grow upwards from the middle row; the farthest levels are cut off first. */
 .side {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: none;
   display: flex;
+  height: calc(var(--book-rows) * var(--row-book));
   overflow: hidden;
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  height: var(--row-book);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .ask { flex-direction: column-reverse; }

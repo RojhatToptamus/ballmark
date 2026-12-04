@@ -53,7 +53,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
   const snap = useUserSnapshot(publicKey).data;
   const run = useTx();
   const [text, setText] = useState("");
-  const ids = { amount: useId(), note: useId() };
+  const ids = { amount: useId() };
   const input = useRef<HTMLInputElement>(null);
   const t = TEXT[mode];
 
@@ -94,8 +94,9 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
           size="lg"
           value={text}
           onChange={setText}
-          invalid={problem !== null}
-          describedBy={ids.note}
+          error={problem}
+          note={portfolio && amount !== null ? [readAs(parsed), afterText(mode, portfolio.equity, portfolio.withdrawable, amount, portfolio.position !== null)].filter(Boolean).join(". ") : undefined}
+          live
           aside={
             available !== undefined && (
               <>
@@ -114,9 +115,6 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
             </span>
           }
         />
-        <p id={ids.note} className={problem ? s.problem : s.note} aria-live="polite">
-          {problem ?? (portfolio && amount !== null ? [readAs(parsed), afterText(mode, portfolio.equity, portfolio.withdrawable, amount, portfolio.position !== null)].filter(Boolean).join(". ") : " ")}
-        </p>
         <Button type="submit" variant="primary" size="lg" block disabled={!ready}>
           {t.title}
         </Button>
@@ -127,10 +125,11 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
 
 /**
  * A deposit moves capital one to one, so the equity after is exact. A withdrawal is exact only without a position:
- * with one, the withdrawal first settles the position to the mark, and the balances after follow from that.
+ * with one, the withdrawal first settles the position to the mark, and the balances after follow from that. Each
+ * message fits the field's one reserved line.
  */
 function afterText(mode: FundsMode, equity: bigint, withdrawable: bigint, amount: bigint, position: boolean): string {
-  if (mode === "withdraw" && position) return "The withdrawal first settles your position to the mark, so the balances after are known only then.";
+  if (mode === "withdraw" && position) return "Balances after are known once your position settles to the mark.";
   return mode === "deposit"
     ? `Equity after: ${usdc(equity + amount)} USDC.`
     : `Equity after: ${usdc(equity - amount)} USDC. Withdrawable after: ${usdc(withdrawable - amount, "floor")} USDC.`;

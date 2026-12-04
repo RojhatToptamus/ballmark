@@ -1,10 +1,11 @@
 /* The market header (DESIGN.md 0.2, 10.5): the top of the chart panel. The player and the two figures that matter now
    share one row; notes take the full width below. The live price is the chart's readout, the one display value. */
+/* A grid, not a wrapping row: the figures keep their place at any width of their values, and the player's details
+   shorten with an ellipsis instead. */
 .header {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-4) var(--space-6);
 }
 
@@ -61,9 +62,12 @@
 }
 
 .facts {
+  overflow: hidden;
   color: var(--text-3);
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- before the opening: the auction's indicative price is the lead value */
@@ -102,7 +106,7 @@
 .statsRow {
   display: flex;
   align-items: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-3) var(--space-6);
 }
 
@@ -162,7 +166,7 @@
 
 /* ---- one-line state notes, the full width under the row */
 .header > :not(.top):not(.statsRow) {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .note {
@@ -198,7 +202,7 @@
 
 @media (width < 48rem) {
   .header {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
   }
   .top {

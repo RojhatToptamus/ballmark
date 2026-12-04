@@ -13,18 +13,3 @@
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
 }
-
-.note,
-.problem {
-  min-height: calc(2 * var(--leading-caption));
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
-}
-
-.note {
-  color: var(--text-3);
-}
-
-.problem {
-  color: var(--negative);
-}

@@ -3,7 +3,7 @@
 // window secondary, the time quiet; it follows the crosshair. The window is fitted to the real data; when the history
 // is shorter than the range, the readout says where it starts. States: loading, no history, one update, error.
 import type { MarkPoint, TransferClaimView } from "@ballmark/sdk/api-types";
-import { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { describeFailure } from "../lib/failure";
@@ -78,19 +78,19 @@ export function ChartPanel() {
   const onMarkerClick = useCallback((id: string) => id !== "opening" && navigate(`/transfers/${encodeURIComponent(id)}`), [navigate]);
 
   const empty = !history.data ? null : points.length === 0;
+  // "Mark" is the price's label and sits beside the value (DESIGN.md 10.5).
+  const markLabel = (
+    <div className={s.heading}>
+      <h2 className={s.title}>Mark</h2>
+      <InfoTip label="About the mark">
+        The price every position is valued at, as a transfer fee{state ? ` (${price(BigInt(state.markPrice))} = ${eurMillions(BigInt(state.markPrice))})` : ""}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation. Every point is a confirmed oracle update, in your time zone; the line moves in steps because the mark holds until the next update.
+        {network?.kind === "test" && network.name === "localnet" && " On a local validator, history starts when the operator began indexing."}
+      </InfoTip>
+    </div>
+  );
   return (
     <div className={s.root}>
-      <div className={s.top}>
-        <div className={s.heading}>
-          <h2 className={s.title}>Mark</h2>
-          <InfoTip label="About the mark">
-            The price every position is valued at, as a transfer fee{state ? ` (${price(BigInt(state.markPrice))} = ${eurMillions(BigInt(state.markPrice))})` : ""}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation. Every point is a confirmed oracle update, in your time zone; the line moves in steps because the mark holds until the next update.
-            {network?.kind === "test" && network.name === "localnet" && " On a local validator, history starts when the operator began indexing."}
-          </InfoTip>
-        </div>
-      </div>
-
-      {win ? <Readout store={store} win={win} range={range} single={points.length === 1} /> : <ReadoutPlaceholder failed={history.isError && !history.data} />}
+      {win ? <Readout store={store} win={win} range={range} single={points.length === 1} label={markLabel} /> : <ReadoutPlaceholder failed={history.isError && !history.data} label={markLabel} />}
 
       <div className={s.canvas}>
         {win ? (
@@ -145,7 +145,7 @@ function fitWindow(points: Timed[], range: Range): Window | null {
 }
 
 /** The price large, the change over the window secondary, the time quiet. It follows the crosshair. */
-function Readout({ store, win, range, single }: { store: ReturnType<typeof hoverStore>; win: Window; range: Range; single: boolean }) {
+function Readout({ store, win, range, single, label }: { store: ReturnType<typeof hoverStore>; win: Window; range: Range; single: boolean; label: ReactNode }) {
   const hover = useSyncExternalStore(store.subscribe, store.get);
   const now = useNow(60_000);
   const shown = hover ?? win.last;
@@ -154,9 +154,12 @@ function Readout({ store, win, range, single }: { store: ReturnType<typeof hover
   const span = range === "All" ? `since ${absolute(win.from * 1000, now)}` : win.starts !== null ? null : range;
   return (
     <div className={s.readout} aria-live="off">
-      <p className={s.readPrice} data-testid="mark" title={hover ? undefined : `${price(win.lastE6)} (€m)`}>
-        {hover ? <Num>{eurMillions(BigInt(Math.round(shown.value * 1e6)))}</Num> : <AnimatedNumber text={eurMillions(win.lastE6)} value={win.lastE6} indicator />}
-      </p>
+      <div className={s.priceLine}>
+        <p className={s.readPrice} data-testid="mark" title={hover ? undefined : `${price(win.lastE6)} (€m)`}>
+          {hover ? <Num>{eurMillions(BigInt(Math.round(shown.value * 1e6)))}</Num> : <AnimatedNumber text={eurMillions(win.lastE6)} value={win.lastE6} indicator />}
+        </p>
+        {label}
+      </div>
       <p className={s.readMeta}>
         {single ? (
           <span>One oracle update so far</span>
@@ -175,11 +178,14 @@ function Readout({ store, win, range, single }: { store: ReturnType<typeof hover
   );
 }
 
-function ReadoutPlaceholder({ failed }: { failed: boolean }) {
+function ReadoutPlaceholder({ failed, label }: { failed: boolean; label: ReactNode }) {
   return (
-    <div className={s.readout} aria-hidden="true">
-      <p className={s.readPrice}>{failed ? "—" : <Skeleton width="6ch" />}</p>
-      <p className={s.readMeta}>{failed ? " " : <Skeleton width="24ch" />}</p>
+    <div className={s.readout}>
+      <div className={s.priceLine}>
+        <p className={s.readPrice} aria-hidden="true">{failed ? "—" : <Skeleton width="6ch" />}</p>
+        {label}
+      </div>
+      <p className={s.readMeta} aria-hidden="true">{failed ? " " : <Skeleton width="24ch" />}</p>
     </div>
   );
 }

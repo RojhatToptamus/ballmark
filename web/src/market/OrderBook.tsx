@@ -94,11 +94,17 @@ export function OrderBook() {
   );
 }
 
+/** Levels shown per side, nearest the mark first. The side's height is reserved for these, the band-limit row and
+ *  the "more levels" row (--book-rows in tokens.css), so the book shows whole rows and never changes height. */
+const BOOK_LEVELS = 8;
+
 const maxCumulative = (a: Level[], b: Level[]) => [...a, ...b].reduce((m, l) => (l.cumulative > m ? l.cumulative : m), 0n);
 
 function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "ask" | "bid"; decimals: number; band: string | null; max: bigint }) {
   let total = 0n;
-  const rows = levels.map((l) => ({ level: l, total: (total += l.notional) }));
+  const all = levels.map((l) => ({ level: l, total: (total += l.notional) }));
+  const rows = all.slice(0, BOOK_LEVELS);
+  const hidden = all.length - rows.length;
   const boundary = band === null ? -1 : levels.findIndex((l) => !l.inBand);
   // The limit is named only when every level past it lies beyond that edge of the band.
   const beyond = band === null ? false : levels.filter((l) => !l.inBand).every((l) => (side === "ask" ? l.price > BigInt(band) : l.price < BigInt(band)));
@@ -135,6 +141,13 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
           </div>
         </div>
       ))}
+      {hidden > 0 && (
+        <div className={s.more} role="row">
+          <span role="cell">
+            {hidden} more {hidden === 1 ? "level" : "levels"} {side === "ask" ? "above" : "below"}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

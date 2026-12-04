@@ -153,6 +153,8 @@
   --control-lg: 48px;
   --control-xl: 64px;
   --row-book: 24px;
+  /* Rows per order book side: 8 levels, the band-limit row and the "more levels" row. */
+  --book-rows: 10;
   --row-head: 36px;
   --row-table: 48px;
   --row-table-2: 60px;

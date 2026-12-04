@@ -24,11 +24,13 @@ interface AmountInputProps {
   error?: string | null;
   note?: ReactNode;
   describedBy?: string;
+  /** Announce the line under the field when it changes (dialogs; the ticket's line changes with every key). */
+  live?: boolean;
   placeholder?: string;
   inputRef?: Ref<HTMLInputElement>;
 }
 
-export function AmountInput({ id, label, value, onChange, suffix, aside, size = "md", invalid = false, error, note, describedBy, placeholder = "0.00", inputRef }: AmountInputProps) {
+export function AmountInput({ id, label, value, onChange, suffix, aside, size = "md", invalid = false, error, note, describedBy, live = false, placeholder = "0.00", inputRef }: AmountInputProps) {
   const line = error !== undefined || note !== undefined;
   const lineId = `${id}-line`;
   return (
@@ -56,7 +58,7 @@ export function AmountInput({ id, label, value, onChange, suffix, aside, size = 
         {suffix}
       </div>
       {line && (
-        <p id={lineId} className={error ? s.error : s.note}>
+        <p id={lineId} className={error ? s.error : s.note} aria-live={live ? "polite" : undefined}>
           {error || note || " "}
         </p>
       )}
