@@ -27,13 +27,13 @@ export function CreditsLink() {
           </section>
           <section>
             <h3>Typeface</h3>
-            <p>Schibsted Grotesk by Schibsted, used under the SIL Open Font License 1.1.</p>
+            <p>Inter by The Inter Project Authors, used under the SIL Open Font License 1.1.</p>
           </section>
           <section>
             <h3>Software</h3>
             <p>
-              Built with React, React Router, TanStack Query, Radix UI, Solana web3.js, SPL Token and the Solana wallet
-              adapter, used under the MIT and Apache 2.0 licenses.
+              Built with React, React Router, TanStack Query, Radix UI, Solana web3.js and the Solana wallet adapter,
+              used under the MIT and Apache 2.0 licenses.
             </p>
           </section>
         </div>

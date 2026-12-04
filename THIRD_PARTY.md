@@ -17,13 +17,15 @@ this project from the upstream Lean sources.
 
 | Package | License | Note |
 |---|---|---|
-| [lightweight-charts](https://github.com/tradingview/lightweight-charts) | Apache-2.0 | TradingView Lightweight Charts™. The app shows the library's attribution notice and keeps the default TradingView attribution logo on the chart, which links to <https://www.tradingview.com/> as the license asks |
-| [@fontsource-variable/schibsted-grotesk](https://fontsource.org/fonts/schibsted-grotesk) | OFL-1.1 | Schibsted Grotesk font files, served from the app's own origin |
+| [lightweight-charts](https://github.com/tradingview/lightweight-charts) | Apache-2.0 | TradingView Lightweight Charts™. The chart shows no logo (`attributionLogo: false`). The license then asks for the attribution notice and a link to <https://www.tradingview.com/> on a page users can open: the Credits dialog in the footer shows the notice from the library's NOTICE file, and every page's footer links to tradingview.com ("Charts by TradingView") |
+| [@fontsource-variable/inter](https://fontsource.org/fonts/inter) | OFL-1.1 | Inter font files by The Inter Project Authors, served from the app's own origin |
 | react, react-dom | MIT | |
 | react-router | MIT | |
 | @tanstack/react-query | MIT | |
-| @radix-ui/react-dialog, @radix-ui/react-dropdown-menu, @radix-ui/react-tabs, @radix-ui/react-tooltip | MIT | |
+| @radix-ui/react-dialog, @radix-ui/react-dropdown-menu, @radix-ui/react-popover, @radix-ui/react-tabs, @radix-ui/react-tooltip | MIT | |
 | @solana/wallet-adapter-base, @solana/wallet-adapter-react | Apache-2.0 | |
 | @solana/web3.js | MIT | also used by the service and the tests |
-| @solana/spl-token | Apache-2.0 | also used by the service and the tests |
 | buffer, bs58 | MIT | |
+
+The service and the tests also use `@solana/spl-token` (Apache-2.0). The web app does not bundle it:
+`src/sdk/token.ts` builds the few SPL Token instructions the browser needs.
