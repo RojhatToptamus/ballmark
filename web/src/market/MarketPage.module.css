@@ -77,7 +77,9 @@
   }
 }
 
-@media (width < 64rem) {
+/* Below 1200 px three columns would leave the chart too narrow: the chart takes the full width, the book and the side
+   column share the row below. */
+@media (width < 75rem) {
   .page {
     grid-template-columns: minmax(0, 1fr) var(--w-ticket-narrow);
     grid-template-areas:

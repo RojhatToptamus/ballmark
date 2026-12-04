@@ -349,6 +349,25 @@
   white-space: nowrap;
 }
 
+/* From 1024 to 1280 px the name needs the room: the 24h sparkline and the 24h volume columns step aside (the cards
+   below 1024 px and the full table from 1280 px show both). The state column stays: a paused market must say so. */
+@media (64rem <= width < 80rem) {
+  .colSpark,
+  .colVolume {
+    width: 0;
+  }
+  /* Collapsed, not removed: removed cells would shift the others into the wrong columns. */
+  .table th:nth-child(2),
+  .table td:nth-child(2),
+  .table th:nth-child(6),
+  .table td:nth-child(6) {
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    visibility: hidden;
+  }
+}
+
 @media (width < 64rem) {
   .tablePanel {
     display: none;

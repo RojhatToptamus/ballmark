@@ -111,3 +111,45 @@ test("the skip link is the first stop and moves focus to the page", async ({ pag
   await page.keyboard.press("Enter");
   await expect(page.locator("#content")).toBeFocused();
 });
+
+// The market header and the markets index between phone and wide desktop: the player's name is never clipped and the
+// header's parts never overlap. Measured in the page as text (no DOM types here): each check returns a list of faults.
+const HEADER_FAULTS = `(() => {
+  const faults = [];
+  const h1 = document.querySelector("main h1");
+  if (!h1) return ["no player name"];
+  if (h1.scrollWidth > h1.clientWidth + 1) faults.push("name clipped: " + h1.clientWidth + " of " + h1.scrollWidth + " px");
+  const header = h1.closest("main h1") && h1.parentElement.closest("[class*='header']");
+  const parts = header ? [...header.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0) : [];
+  const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (overlap(parts[i], parts[j])) faults.push("header parts " + i + " and " + j + " overlap");
+  const avatar = header && header.querySelector("svg");
+  const facts = header && header.querySelector("dl");
+  if (avatar && facts && overlap(avatar.getBoundingClientRect(), facts.getBoundingClientRect())) faults.push("the figures overlap the avatar");
+  return faults;
+})()`;
+
+const INDEX_FAULTS = (name: string) => `(() => {
+  const link = [...document.querySelectorAll("main a")].find((a) => a.textContent.trim() === ${JSON.stringify(name)} && a.getBoundingClientRect().width > 0);
+  if (!link) return ["no visible market name"];
+  return link.scrollWidth > link.clientWidth + 1 ? ["name clipped: " + link.clientWidth + " of " + link.scrollWidth + " px"] : [];
+})()`;
+
+test("the player's name stays readable and the header's parts never overlap, from 375 to 1440 px", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page0 = await browser.newPage();
+  const config = (await (await page0.request.get("/api/config")).json()) as PublicConfig;
+  await page0.close();
+  for (const width of [1440, 1366, 1280, 1180, 1024, 900, 768, 375]) {
+    const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 } });
+    const page = await context.newPage();
+    await page.goto(`/markets/${config.market.id}`);
+    await expect(page.locator("main h1")).toHaveText(config.market.player.name);
+    await expect(page.locator("main dl").first()).toBeVisible();
+    expect(await page.evaluate(HEADER_FAULTS), `market header at ${width} px`).toEqual([]);
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: config.market.player.name }).first()).toBeVisible();
+    expect(await page.evaluate(INDEX_FAULTS(config.market.player.name)), `markets index at ${width} px`).toEqual([]);
+    await context.close();
+  }
+});
