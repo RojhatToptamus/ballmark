@@ -38,7 +38,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
       </p>
       <p className={s.text}>
         {review
-          ? "An administrator is checking an official transfer. If it is approved, the mark moves to the fee. If it is rejected, the market returns to its state before the review."
+          ? "An administrator is checking an official transfer. If it is approved, the mark moves to the fee. If it is rejected, the mark does not move."
           : `The mark moves to the fee in steps of at most ${percentBps(maxMoveBps)} per oracle update, and every open position is re-priced as it moves.`}{" "}
         New positions are off on-chain. Closing through the book and withdrawing free collateral still work.
         {!review && " Positions that fall below their maintenance margin are liquidated as the mark moves."}

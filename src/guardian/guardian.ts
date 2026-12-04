@@ -182,32 +182,44 @@ export class Guardian {
   }
 
   /** Settle in the order the core's payouts depend on, with native instructions only:
-   *  1. refresh the losing side's stale legs, so that their losses reach the market's pool;
+   *  1. refresh every stale leg whose loss since its last refresh (`entryK` above its side's K index) is larger than
+   *     its unpaid profit (`posPnl`), so that the losses reach the market's pool. The core first burns unpaid profit
+   *     with a loss and pays out the rest, so a smaller loss adds nothing to the pool and waits for step 3;
    *  2. liquidate every position below its maintenance margin (mode 0), so that a bankruptcy puts the market into
    *     deficit mode before any profit is released;
-   *  3. refresh the winning side's stale legs, which releases profit from the pool. In deficit mode the core holds it
-   *     back until every position is closed and then pays pro rata.
-   *  A position below its margin cannot be refreshed (107); it is liquidated instead. `losersAreShort`: the side that
-   *  lost with the last mark move. RefreshLeg is permissionless, so this order binds only the keeper's own sends. */
-  async keeper(losersAreShort: boolean, force = false) {
+   *  3. refresh the other stale legs, which releases profit from the pool. In deficit mode the core holds the profit
+   *     back until every position is closed, then pays pro rata. Only UpdateOracle moves a K index, so a loss shows up
+   *     here only for a leg that opened during the run;
+   *  4. liquidate again, for positions that the third pass left below their margin.
+   *  The sign comes from the core's K indices, not from the last mark move, so a leg that stayed stale over several
+   *  moves is sorted by its net result. A leg counts as stale when its `entryK` differs from its side's K index, also
+   *  when it was refreshed in the slot of the last UpdateOracle but before it. RefreshLeg fails only for a bankrupt leg (107); such a leg is liquidated
+   *  instead. RefreshLeg is permissionless, so this order binds only the keeper's own sends. */
+  async keeper(force = false) {
     if (!this.keeperEnabled) return;
-    const mk = await this.client.market();
-    const losing = losersAreShort ? L.SIDE.SHORT : L.SIDE.LONG;
-    const stale = (x: OpenLeg) => force || x.leg.lastRefreshSlot < mk.lastOracleSlot;
-    const unrefreshable = new Set<string>();
+    const refreshed = new Set<string>(), unrefreshable = new Set<string>();
     const refresh = async (xs: OpenLeg[], label: string) => {
       // one by one, so that a failing account does not block the others
       for (const x of xs) {
-        try { await this.chain.send(label, [this.client.refreshIx(x.pubkey)]); }
+        try { await this.chain.send(label, [this.client.refreshIx(x.pubkey)]); refreshed.add(x.pubkey.toBase58()); }
         catch (e) { if (!(e instanceof TxFailure)) throw e; unrefreshable.add(x.pubkey.toBase58()); }
       }
-      return xs.length;
     };
-    await refresh((await this.openPortfolios()).filter((x) => x.leg.side === losing && stale(x)), "keeper: RefreshLeg (losing side)");
+    // stale legs not yet tried in this run; `loss`: the next refresh adds money to the pool (as settleFirewallLoss)
+    const staleLegs = async () => {
+      const mk = await this.client.market();
+      const k = (x: OpenLeg) => (x.leg.side === L.SIDE.LONG ? mk.kLong : mk.kShort);
+      const loss = (x: OpenLeg) => x.leg.entryK > k(x) && (x.leg.rawBasis * (x.leg.entryK - k(x)) + L.POS_SCALE - 1n) / L.POS_SCALE > x.leg.posPnl;
+      const tried = (x: OpenLeg) => refreshed.has(x.pubkey.toBase58()) || unrefreshable.has(x.pubkey.toBase58());
+      const xs = (await this.openPortfolios()).filter((x) => !tried(x) && (force || x.leg.entryK !== k(x) || x.leg.lastRefreshSlot < mk.lastOracleSlot));
+      return { losses: xs.filter(loss), others: xs.filter((x) => !loss(x)) };
+    };
+    await refresh((await staleLegs()).losses, "keeper: RefreshLeg (loss)");
     await this.liquidateBelowMargin(unrefreshable);
-    const n = unrefreshable.size;
-    await refresh((await this.openPortfolios()).filter((x) => x.leg.side !== losing && stale(x)), "keeper: RefreshLeg (winning side)");
-    if (unrefreshable.size > n) await this.liquidateBelowMargin(unrefreshable);
+    const rest = await staleLegs();
+    await refresh(rest.losses, "keeper: RefreshLeg (loss)");
+    await refresh(rest.others, "keeper: RefreshLeg (gain)");
+    await this.liquidateBelowMargin(unrefreshable);
   }
 
   /** Liquidate (mode 0) every position that is below its maintenance margin or could not be refreshed, as far as the
@@ -237,6 +249,9 @@ export class Guardian {
       this.health.lastTickAt = new Date().toISOString(); this.health.lastTickSlot = Number(slot);
     } finally { this.busy = false; }
   }
+
+  /** Wait until a tick that is running ends. */
+  async idle() { while (this.busy) await new Promise((r) => setTimeout(r, 50)); }
 
   /** Run `fn` while no tick runs, and keep ticks out until it ends (the tick skips while `busy`). */
   private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -287,9 +302,8 @@ export class Guardian {
       const F = BigInt(claim.feeEur);
       if (claim.status === "APPROVED") this.oracle.executed(claim.id, "CARRYING", { fromMark: mk.markPrice.toString(), startedSlot: slot.toString(), steps: 0 });
       if (claim.status === "CARRYING" || claim.status === "APPROVED") {
-        const up = F > BigInt(claim.execution?.fromMark ?? mk.markPrice);
         if (mk.markPrice === F) {
-          await this.keeper(up, true);
+          await this.keeper(true);
           if (closedAfterReset)
             await this.record({ type: "guardian", level: "info" }, null, `The interrupted transfer fixing finished at ${price(F)} on the closed market. The market stays closed until a new opening auction.`);
           else await this.setMaxOi("fixing: SetMaxOi restored", this.capFor(F));
@@ -299,14 +313,14 @@ export class Guardian {
         if (dt < 2n) return; // the core gives the full ±3% band only two slots after the last update
         if (!(await this.updateOracle("fixing: UpdateOracle", carryStep(mk, F), "carry", mk))) return;
         this.oracle.carryStepped(claim.id);
-        return await this.keeper(up);
+        return await this.keeper();
       }
       // UNDER_REVIEW: keep following trades below
     }
     // follower / heartbeat
     if (mk.premiumE6 !== 0n && dt >= GUARDIAN.crankSlots) {
       const next = followerStep(mk, slot)!;
-      if ((await this.updateOracle("crank: UpdateOracle (follower)", next, "follow", mk)) && next !== mk.markPrice) await this.keeper(next > mk.markPrice);
+      if ((await this.updateOracle("crank: UpdateOracle (follower)", next, "follow", mk)) && next !== mk.markPrice) await this.keeper();
     } else if (dt >= GUARDIAN.heartbeatSlots) await this.updateOracle("crank: UpdateOracle (heartbeat)", mk.markPrice, "heartbeat", mk);
     // nominal OI cap
     if (this.state.opened && !claim) {
@@ -362,14 +376,14 @@ export class Guardian {
   private async continueOpening(mk: L.Market, slot: bigint) {
     const o = this.state.opening!, target = BigInt(o.price);
     if (mk.markPrice === target) {
-      await this.keeper(target > BigInt(o.fromMark), true);
+      await this.keeper(true);
       return await this.finishOpening(target, BigInt(o.matchedQty), null);
     }
     if (slot - mk.lastOracleSlot < 2n) return; // the core gives the full band only two slots after the last update
     if (!(await this.updateOracle("opening: UpdateOracle (carry step)", carryStep(mk, target), "opening", mk))) return;
     o.steps++;
     this.save();
-    await this.keeper(target > mk.markPrice);
+    await this.keeper();
   }
 
   private async finishOpening(price: bigint, matchedQty: bigint, sig: string | null) {
@@ -409,7 +423,7 @@ export class Guardian {
       for (const x of live) await windDown(await this.chain.send("deficit reset 2/3: ClearDeadLeg", [L.clearDeadLeg(this.P(), { dex: this.d.dex, market: this.d.market, portfolio: x.pubkey })]));
       return;
     }
-    // pay out what the pool holds (see README, "Uneven haircut in a deficit"), then reopen closed: maxOi = 1 and Reopen in one
+    // pay out what the pool holds (see README, "Haircut order in a deficit"), then reopen closed: maxOi = 1 and Reopen in one
     // transaction, so the market never trades at the old mark. maxOi = 1 still admits 0.000001-unit positions.
     for (const x of legs) await this.chain.send("deficit reset: RefreshLeg", [this.client.refreshIx(x.pubkey)]).catch(() => {});
     try {

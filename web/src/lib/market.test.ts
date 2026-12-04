@@ -73,6 +73,7 @@ describe("withChain", () => {
     expect(chainPhase("OPEN", { status: 1, deficitMode: true })).toBe("WIND_DOWN");
     expect(chainPhase("FIXING_CARRYING", { status: 0, deficitMode: true })).toBe("DEFICIT");
     expect(chainPhase("DEFICIT", { status: 0, deficitMode: false })).toBe("OPEN");
+    expect(chainPhase("WIND_DOWN", { status: 0, deficitMode: false })).toBe("PRE_OPENING");
     expect(chainPhase("PRE_OPENING", { status: 0, deficitMode: false })).toBe("PRE_OPENING");
   });
 });

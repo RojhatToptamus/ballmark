@@ -269,7 +269,7 @@ are in a USDC-like token (the prototype mints its own test token).
 - **Liquidation and ADL.** Below its maintenance margin a position can be liquidated in either of the core's two
   modes. A takeover (mode 1) moves it to the liquidator's portfolio at the mark. A close at the mark (mode 0) reduces
   the opposite side pro rata (ADL), and those positions keep the profit earned so far. After each mark move the
-  keeper settles the losing side, liquidates, and then settles the winning side. The guardian's keeper sends
+  keeper settles the positions with a loss, liquidates, and then settles the positions with a gain. The guardian's keeper sends
   mode 0 only. Anyone can send either mode, but nobody runs takeovers. After ADL a close needs care: a netted fill of the core's close cap against
   a maker who can close only part of it ends one raw unit (0.000001 units) beyond zero, because the core first closes
   that part with the raw reduction rounded up. The SDK plans one raw unit less in that case, which ends at exactly
@@ -388,7 +388,8 @@ Open problems that block any use with real money:
 6. **Collateral withdrawal before a fixing.** The losing side can withdraw everything above its initial margin
    before the mark moves, so winners can only rely on the losers' initial margin.
 7. **Proofs.** Two upstream theorems build against the patched source only with `programs/proofs/c1-proof-repairs.patch`,
-   and one of them is weaker afterwards: a stranger can wind down a stale market only after about 30 more days. No
+   and one of them is weaker afterwards: a stranger can wind down a stale market only after about 30 more days. Apart
+   from the market-admin signature, which an upstream theorem still requires for every `UpdateMarketAuth` role, no
    theorem covers the code that the patch adds. The patched programs are not formally verified and have not been
    audited.
 8. **No takeover bot.** Takeovers (mode 1) are open to anyone, but nobody runs them. A capital-funded takeover client
@@ -396,12 +397,16 @@ Open problems that block any use with real money:
    for the taker. A client funded by the operator then trades on the operator's own decisions.
 9. **Weak anchor.** Most transfers never publish an official fee; a market whose player is never transferred
    for a disclosed fee has no external anchor at all.
-10. **Haircut order in a deficit.** If deficit mode has not started and the pool covers the claims settled so far,
-    the core pays a winner in full. The keeper therefore works in three passes. It settles the losing side first. Then
-    it liquidates every position below its maintenance margin, so that a bankruptcy starts deficit mode. Only then does
-    it refresh the winning side. In deficit mode the core holds profit back until every position is closed. Then it
-    pays pro rata, and `pnpm test:recovery` checks the order and the split. RefreshLeg is permissionless, though.
-    A winner whose position someone else settles before the keeper liquidates a bankrupt loser is still paid in full.
+10. **Haircut order in a deficit.** If deficit mode has not started and the pool covers the claims settled so far, the
+    core pays a winner in full. The keeper therefore settles in a fixed order. First it refreshes every unsettled
+    position whose loss is larger than its unpaid profit, because only such a refresh adds money to the pool. The sign
+    comes from the core's K indices, so a position that stayed unsettled over several mark moves is sorted by its net
+    result. Then the keeper liquidates every position below its maintenance margin, so that a bankruptcy starts
+    deficit mode. Only then does it refresh the positions with a gain, and it checks the margins once more. In deficit
+    mode the core holds profit back until every position is closed. Then it pays pro rata. `pnpm test:recovery` checks
+    the order, the split, and a position that stayed unsettled over two moves in opposite directions. RefreshLeg is
+    permissionless, though. A winner whose position someone else settles before the keeper liquidates a bankrupt loser
+    is still paid in full.
 
 Operational limits of this prototype:
 

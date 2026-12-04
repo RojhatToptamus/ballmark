@@ -61,7 +61,7 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
     case "WIND_DOWN":
       return {
         ...base, label: "Wind-down", tone: "negative",
-        note: "The market is winding down. Remaining positions are closed at the mark after the exit window, then the market reopens.",
+        note: "The market is winding down. Remaining positions are closed at the mark after the exit window. The market then reopens closed, until a new opening auction.",
         openBlocked: "New positions are off during the wind-down",
       };
     case "RESOLVED":
@@ -90,11 +90,12 @@ const CHAIN_DECIDED: MarketPhase[] = ["WIND_DOWN", "RESOLVED", "TOMBSTONED", "DE
 
 /**
  * The phase as far as the chain decides it, in the guardian's order of precedence: the market's status, then deficit
- * mode. Pre-opening and fixings depend on the guardian's own records, so the last phase it reported stays; a phase
- * the chain decided and no longer shows becomes OPEN.
+ * mode. Pre-opening and fixings depend on the guardian's own records, so the last phase it reported stays. A
+ * wind-down that ended in Active was a deficit reset: the market stays closed until a new opening auction, so it
+ * becomes PRE_OPENING. Deficit mode that ended without a wind-down was cleared by the core itself, so it becomes OPEN.
  */
 export function chainPhase(last: MarketPhase, m: Pick<MarketView, "status" | "deficitMode">): MarketPhase {
-  return STATUS_PHASE[m.status] ?? (m.deficitMode ? "DEFICIT" : CHAIN_DECIDED.includes(last) ? "OPEN" : last);
+  return STATUS_PHASE[m.status] ?? (m.deficitMode ? "DEFICIT" : last === "WIND_DOWN" ? "PRE_OPENING" : CHAIN_DECIDED.includes(last) ? "OPEN" : last);
 }
 
 /**

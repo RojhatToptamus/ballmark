@@ -153,7 +153,7 @@ index f87dc7c..9da88b0 100644
        creditTradeFee dData mData fee
 -      updatePremiumEwma mData qty execPrice markP oiSide fee
 +      let created ← updatePremiumEwma mData qty execPrice markP oiSide fee
-+      -- same payer as `applyExecSpread` above: mode 2 buyer pays above mark, mode 3 seller-of-cover pays above mark
++      -- PATCH C5: same payer as `applyExecSpread` above: mode 2 buyer pays above mark, mode 3 seller-of-cover pays above mark
 +      let payer := if mode == 2 then (if execPrice > markP then fSData else fLData)
 +                   else (if execPrice > markP then fLData else fSData)
 +      chargeImpactFee dData mData payer created

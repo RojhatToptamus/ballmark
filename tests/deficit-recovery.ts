@@ -4,7 +4,8 @@
 // Checked: the market reopens closed (maxOi = 1) and stays closed until a new opening auction; the interrupted
 // fixing finishes on the closed market; the opening is refused while it is unfinished; old orders cannot open
 // positions while the market is closed (apart from one 0.000001-unit position, which maxOi = 1 still allows); the
-// keeper settles losses and liquidates the bankrupt short before it releases profit, so the haircut is pro rata.
+// keeper settles losses and liquidates the bankrupt short before it releases profit, so the haircut is pro rata; it
+// does so also when a position stayed unsettled over two mark moves in opposite directions.
 //
 //   pnpm localnet          (terminal 1)
 //   pnpm test:recovery     (terminal 2)   → results/deficit-recovery-<cluster>.md
@@ -16,13 +17,13 @@ import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client, type User } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, IS_LOCAL, ROOT, RPC } from "../src/config.ts";
-import { Guardian } from "../src/guardian/guardian.ts";
+import { carryStep, Guardian } from "../src/guardian/guardian.ts";
 import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
 import { RequestError } from "../src/guardian/request-error.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
 import { TxFailure } from "../src/sdk/errors.ts";
-import { Report, usd, Q, sleep, until } from "./harness.ts";
+import { Report, usd, Q, until } from "./harness.ts";
 
 if (!IS_LOCAL) throw new Error("this run pauses and restarts the guardian on purpose; it runs on localnet only");
 const r = new Report();
@@ -35,7 +36,7 @@ const c = new Client(chain, d);
 let oracle = new AdminApprovalOracle(DATA, d.market), g = new Guardian(chain, d, admin, oracle, DATA, () => {});
 g.start();
 /** Pause the guardian and let a tick that is already running finish. */
-async function pause() { g.paused = true; await sleep(3_000); }
+async function pause() { g.paused = true; await g.idle(); }
 /** Stop the guardian like a process exit, then create a new one on the same data directory. */
 function restart(start = true) {
   g.stop(); g.store.close();
@@ -45,6 +46,19 @@ function restart(start = true) {
 }
 const codeOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof TxFailure) return e.code ?? e.runtimeError ?? e.kind; throw e; } };
 const events = () => g.store.events({ limit: 500 }).items.reverse();
+/** The keeper's transactions since log entry `from`, in the order they confirmed, named by the portfolio they touch
+ *  (read from each transaction's accounts, not from its label). */
+async function keeperSends(from: number, users: User[]) {
+  const out: string[] = [];
+  for (const x of chain.log.slice(from).filter((x) => x.label.startsWith("keeper: "))) {
+    const tx = await chain.conn.getTransaction(x.sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    if (!tx) throw new Error(`transaction ${x.sig} (${x.label}) not found`);
+    const keys = tx.transaction.message.getAccountKeys().staticAccountKeys.map((k) => k.toBase58());
+    const who = users.find((u) => keys.includes(u.portfolio.toBase58()));
+    out.push(`${x.label.includes("Liquidate") ? "Liquidate" : "RefreshLeg"} ${who?.name ?? "?"}`);
+  }
+  return out;
+}
 
 const WALLET = Q(5000);
 const mk = async (n: string, dep: number) => { const u = await c.createUser(n, WALLET); await c.deposit(u, Q(dep)); return u; };
@@ -76,15 +90,12 @@ const markAtDeficit = m.markPrice;
 check(oracle.get(claim.id)!.status === "CARRYING" && m.markPrice < F, `the guardian is paused mid-carry at ${usd(m.markPrice)}: the fixing to ${usd(F)} is CARRYING`);
 g.keeperEnabled = true;
 const keeperFrom = chain.log.length;
-await g.keeper(true, true);
+await g.keeper(true);
 m = await c.market();
-// the keeper's own transactions, in the order they confirmed
-const steps = chain.log.slice(keeperFrom).map((x) => x.label);
-const firstLiq = steps.indexOf("keeper: Liquidate (mode 0)"), lastLiq = steps.lastIndexOf("keeper: Liquidate (mode 0)");
-const losing = steps.flatMap((l, i) => (l === "keeper: RefreshLeg (losing side)" ? [i] : []));
-const winning = steps.flatMap((l, i) => (l === "keeper: RefreshLeg (winning side)" ? [i] : []));
-check(firstLiq >= 0 && losing.length > 0 && winning.length > 0 && losing.every((i) => i < firstLiq) && winning.every((i) => i > lastLiq),
-  `the keeper settled the losing side (${losing.length} RefreshLeg), then liquidated bob (bankrupt), then refreshed the winning side (${winning.length} RefreshLeg): ${steps.map((l) => l.replace("keeper: ", "")).join(" → ")}`);
+const steps = await keeperSends(keeperFrom, [alice, carol, bob, dan]);
+const liqBob = steps.indexOf("Liquidate bob");
+check(liqBob >= 0 && steps.indexOf("RefreshLeg dan") >= 0 && steps.indexOf("RefreshLeg dan") < liqBob && ["alice", "carol"].every((n) => steps.indexOf(`RefreshLeg ${n}`) > liqBob),
+  `the keeper settled dan's loss, then liquidated bob (bankrupt, his refresh fails), and only then refreshed the longs: ${steps.join(" → ")}`);
 check(L.deficitMode(await chain.data(d.market)) && m.oiLong > 0n && m.oiShort > 0n,
   `bob's late liquidation put the market into deficit mode; both sides still hold positions (long ${usd(m.oiLong)}, short ${usd(m.oiShort)})`);
 
@@ -175,6 +186,34 @@ const cons = await c.conservation();
 check(cons.ok, `vault balanced: ${usd(cons.vault)}`);
 const stages = events().filter((e) => e.type === "deficit").map((e) => (e.type === "deficit" ? e.stage : "")).join(" → ");
 check(stages.startsWith("started → wind_down → reset_done"), `market events: ${stages}`);
+
+out("\n## 8. Keeper order after two moves in opposite directions\n");
+// lou's short stays unsettled over two moves: up past his maintenance margin, then a smaller step down. The last move
+// went down, but lou lost on net, so the keeper must settle and liquidate him before it refreshes any long.
+const kim = await mk("kim", 3000), lou = await mk("lou", 1215);
+await c.placeOrder(lou, { index: 0, side: "ask", price: Q(12), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
+await c.take(kim, lou, { side: "buy", qty: Q(100) });
+await pause();
+const moveTo = async (target: bigint) => {
+  while ((await c.market()).markPrice !== target) {
+    await until("two slots since the last oracle update", async () => (await chain.slot()) - (await c.market()).lastOracleSlot >= 2n, 30_000);
+    const price = carryStep(await c.market(), target);
+    await chain.send("test: UpdateOracle", [L.updateOracle(d.percolator, { market: d.market, oracleAuth: d.oracle.publicKey, price })], [d.oracle]);
+  }
+};
+await moveTo(Q(20.6));
+await moveTo(Q(20.4));
+const louLeg = L.openLegs(L.parsePortfolio(await chain.data(lou.portfolio))).find((l) => l.market.equals(d.market));
+check(louLeg !== undefined && louLeg.lastRefreshSlot < (await c.market()).lastOracleSlot,
+  "lou's short (collateral 1,215) is still unsettled after the moves 12 → 20.60 → 20.40: a loss of about 840 leaves him below his maintenance margin of about 408, but not bankrupt");
+const keeper8 = chain.log.length;
+await g.keeper();
+const steps8 = await keeperSends(keeper8, [kim, lou, gina, ivan, frank, hank]);
+const liqLou = steps8.indexOf("Liquidate lou");
+check(liqLou >= 0 && (await c.view(lou.portfolio)).side === "flat" && !L.deficitMode(await chain.data(d.market)),
+  "the keeper liquidated lou in this run, after a move down; no deficit");
+check(steps8.indexOf("RefreshLeg lou") >= 0 && steps8.indexOf("RefreshLeg lou") < liqLou && ["kim", "gina", "frank"].every((n) => steps8.indexOf(`RefreshLeg ${n}`) > liqLou),
+  `the longs, which gained on net, were refreshed only after the liquidation: ${steps8.join(" → ")}`);
 out("\nGuardian events:\n");
 for (const e of events().filter((e) => e.type !== "fixing")) out(`- ${e.type}: ${e.message}`);
 g.stop();

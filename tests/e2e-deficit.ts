@@ -46,7 +46,7 @@ oracle.decide(claim.id, "REVIEW", "admin"); oracle.decide(claim.id, "APPROVE", "
 await until("carry to 11", async () => oracle.get(claim.id)!.status === "DONE", 900_000);
 check((await c.market()).markPrice === Q(11), "mark carried to 11.00; bob's loss is 600, his collateral 504 (not liquidated)");
 g.keeperEnabled = true;
-await g.keeper(true, true);
+await g.keeper(true);
 check(L.deficitMode(await chain.data(d.market)), "the late liquidation put the market into deficit mode");
 await until("guardian resets the market", async () => { const data = await chain.data(d.market); return L.parseMarket(data).status === L.STATUS.ACTIVE && !L.deficitMode(data) && !g.state.deficitReset; }, 900_000);
 const m = await c.market();

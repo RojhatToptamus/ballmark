@@ -68,9 +68,10 @@ Removed after the independent review of 4 December 2026:
 Fixed at `CreateMarket` and never changed by any instruction: margins, fees, the impact rate, the trade band,
 `maxStaleness`, `exitWindow`, `minMm`, `fundingCfg` and the reward settings.
 
-Anyone can, without any key: liquidate a position below its maintenance margin in either mode, and wind a market down
-after the C1 silence. After the exit window of a `WindDown`, anyone can also close the remaining positions
-(`ForceClosePair`, `ClearDeadLeg`). Then anyone can send `ResolveMarket` on the empty market. That ends the market for good: Reopen
+Anyone can, without any key: liquidate a position below its maintenance margin in either mode, wind a market down
+after the C1 silence, and close a leg whose side has no open interest left (`ClearDeadLeg`, while the market is Active
+or in `WindDown`). After the exit window of a `WindDown`, anyone can also close the remaining pairs (`ForceClosePair`).
+Then anyone can send `ResolveMarket` on the empty market. That ends the market for good: Reopen
 needs `WindDown`, and a resolved market only pays out claims (`ClaimResolved`, also permissionless). The guardian's
 deficit reset sends its last steps in separate transactions, so a third party can resolve the market between them.
 
@@ -93,8 +94,10 @@ about five minutes) builds every proof file, all 85 Lake jobs, against the patch
 Without the repair patch those two theorems fail and nothing else does. No other theorem changes. Removing C3 restored
 `handleLiquidate_safety_post_fee_and_deadlock_free` without any repair.
 
-What this does not cover: no theorem states anything about Reopen, SetMaxOi, the role rule, the impact fee or the
-LimitMatcher ownership check. The proofs are about the Lean source. The compiled sBPF also depends on the lean-svm
+What this does not cover: apart from the market-admin signature, no theorem states anything about Reopen, SetMaxOi,
+the role rule, the impact fee or the LimitMatcher ownership check. The signature is covered because the upstream
+theorem `handleUpdateMarketAuth_requires_mkt_admin_signer` unfolds the whole patched handler and still builds, so every
+successful `UpdateMarketAuth`, Reopen and SetMaxOi included, is signed by the market admin. The proofs are about the Lean source. The compiled sBPF also depends on the lean-svm
 compiler. `build.sh` does not run the proofs. The patched programs are not formally verified and have not been
 audited.
 
