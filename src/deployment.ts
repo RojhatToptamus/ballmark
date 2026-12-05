@@ -1,4 +1,5 @@
 // One deployment = our four programs + one Dex + one test-USDC mint + one player market with its on-chain oracle.
+import { redactUrls } from "./redact.ts";
 import fs from "fs";
 import path from "path";
 import { Keypair, PublicKey, LAMPORTS_PER_SOL, SystemProgram, TransactionInstruction } from "@solana/web3.js";
@@ -134,7 +135,7 @@ export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeh
       O.initEwmaOracle({ ...oracle, bump, maxFeedAgeSlots: ORACLE.maxFeedAgeSlots, horizonSlots: (params.fundingCfg! >> 48n) & 0xffffn })], [config]);
   }
   const mk = L.parseMarket(await chain.data(market));
-  const d: Deployment = { rpc: RPC, createdAt: new Date().toISOString(), player: opts.player, percolator: P, limitMatcher: programs.limitMatcher, dex, mint, vault, feeVault, keeperToken, market, marketId: mk.marketId, oracle, testOracleKey, signatures };
+  const d: Deployment = { rpc: redactUrls(RPC) /* the cluster, not its key: records get copied */, createdAt: new Date().toISOString(), player: opts.player, percolator: P, limitMatcher: programs.limitMatcher, dex, mint, vault, feeVault, keeperToken, market, marketId: mk.marketId, oracle, testOracleKey, signatures };
   saveDeployment(d);
   return d;
 }
