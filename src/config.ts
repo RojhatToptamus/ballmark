@@ -2,7 +2,7 @@
 // transfer fee in whole euros.
 import path from "path";
 import { fileURLToPath } from "url";
-import { LAMPORTS_PER_SOL } from "@solana/web3.js";
+import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import * as L from "./percolator/index.ts";
 
 export const E6 = 1_000_000n;
@@ -51,7 +51,7 @@ export const PUBLIC_RPC: string | null = process.env.PUBLIC_RPC_URL ?? (IS_LOCAL
 /** Whether a proposal's document may be downloaded from private and loopback addresses (and over http). Only for a
  *  local test document server: on by default on localnet only. */
 export const DOCUMENTS_ALLOW_PRIVATE_HOSTS = process.env.DOCUMENTS_ALLOW_PRIVATE_HOSTS ? process.env.DOCUMENTS_ALLOW_PRIVATE_HOSTS === "1" : IS_LOCAL;
-/** Directory with percolator.so and limit_matcher.so (output of programs/build.sh). */
+/** Directory with percolator.so, limit_matcher.so, ewma_oracle.so and fixing_feed.so (output of programs/build.sh). */
 export const ELF_DIR = process.env.ELF_DIR ?? path.join(ROOT, "programs", "elf");
 /** Fee payer, upgrade authority, Dex admin, market admin and test-USDC mint authority. Never committed. */
 export const ADMIN_KEYPAIR = process.env.ADMIN_KEYPAIR ?? path.join(ROOT, ".keys", "admin-keypair.json");
@@ -80,6 +80,35 @@ export function marketParams(initPrice: bigint): L.MarketParams {
     maxInsDrawBps: 10_000n,
   };
 }
+
+/** On-chain oracle and verified transfer fees (docs/ORACLE.md).
+ *  Solana: the Wormhole core program that verifies messages, and the EVM contract whose messages a market's feed
+ *  accepts (fixed when the market is created). EVM: where the guardian submits assertions and relays from; without
+ *  EVM_RPC_URL the guardian neither submits nor relays, and a verified fee reaches Solana only if somebody else relays. */
+const DEVNET_WORMHOLE = "3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5", SEPOLIA_WORMHOLE_CHAIN = 10002;
+/** Emitter of the test messages that tests sign themselves on a local validator (src/oracle/test-guardian.ts). */
+export const LOCAL_TEST_EMITTER = `0x${"ba11".repeat(10)}`;
+const evmAddress = (name: string): string | null => {
+  const v = process.env[name];
+  if (!v) return null;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(v)) throw new Error(`${name} must be an EVM address (0x and 40 hex digits), got "${v}"`);
+  return v;
+};
+export const ORACLE = {
+  wormholeProgram: new PublicKey(process.env.WORMHOLE_PROGRAM ?? DEVNET_WORMHOLE),
+  emitterChain: Number(envInt("WORMHOLE_EMITTER_CHAIN", SEPOLIA_WORMHOLE_CHAIN)),
+  /** TransferFeeOracle on the EVM chain. Required to create a market off localnet. */
+  transferFeeOracle: evmAddress("TRANSFER_FEE_ORACLE"),
+  evmRpc: process.env.EVM_RPC_URL || null,
+  /** Pays EVM gas and posts the bond of assertions the guardian submits. Holds no authority over any result. */
+  evmPrivateKey: process.env.EVM_PRIVATE_KEY || null,
+  wormholescan: process.env.WORMHOLESCAN_API ?? "https://api.testnet.wormholescan.io",
+  /** EVM polling interval, and the block where the search for assertions starts when no progress is stored. */
+  evmPollMs: Number(envInt("EVM_POLL_MS", 10_000)),
+  evmFromBlock: process.env.EVM_FROM_BLOCK ? Number(envInt("EVM_FROM_BLOCK", 0)) : null,
+  /** The feed counts as fresh for this many slots after a price or a touch: the length of the tail of a fixing. */
+  maxFeedAgeSlots: 150n,
+};
 
 const apiPort = Number(envInt("GUARDIAN_PORT", 8787));
 // The end-to-end test serves its fixture document on GUARDIAN_PORT + 1.

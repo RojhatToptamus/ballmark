@@ -32,7 +32,8 @@
   },
   "dependencies": {
     "@solana/spl-token": "^0.3.11",
-    "@solana/web3.js": "^1.95.4"
+    "@solana/web3.js": "^1.95.4",
+    "ethers": "^6.13.4"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

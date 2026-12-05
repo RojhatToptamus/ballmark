@@ -6,9 +6,12 @@ import fs from "fs";
 import path from "path";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { loadDeployment } from "../src/deployment.ts";
-import { ADMIN_KEYPAIR, CLUSTER, DATA, GUARDIAN, IS_LOCAL, PUBLIC_RPC, RPC } from "../src/config.ts";
+import { ADMIN_KEYPAIR, CLUSTER, DATA, GUARDIAN, IS_LOCAL, ORACLE, PUBLIC_RPC, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle, type UmaLink } from "../src/guardian/transfer-oracle.ts";
+import { EvmOracle } from "../src/oracle/evm.ts";
+import { WormholescanSource } from "../src/oracle/wormhole.ts";
+import { deliverFee } from "../src/oracle/deliver.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { checkAdminToken, startApi } from "../src/guardian/api.ts";
 
@@ -26,7 +29,15 @@ const { token, source } = adminToken();
 if (!PUBLIC_RPC) throw new Error("set PUBLIC_RPC_URL: off localnet, GET /config must not publish the guardian's own RPC endpoint, which can carry a private API key");
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin), d = loadDeployment();
 chain.keepLog = false; // a long-running service keeps no in-memory transaction list
-const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA);
+if (!d.oracle) throw new Error("this deployment's market has a key as oracle authority; the guardian runs markets with the on-chain oracle only");
+// The relay needs an EVM endpoint, an EVM account for gas and bonds, and the contract the market's feed listens to.
+let link: UmaLink | null = null;
+if (ORACLE.evmRpc && ORACLE.evmPrivateKey && ORACLE.transferFeeOracle) {
+  const evm = new EvmOracle(ORACLE.evmRpc, ORACLE.transferFeeOracle, ORACLE.evmPrivateKey), oracle = d.oracle;
+  if (evm.emitter.toString("hex") !== oracle.emitterAddress) throw new Error(`TRANSFER_FEE_ORACLE is ${ORACLE.transferFeeOracle}, but the market's feed accepts messages from 0x${oracle.emitterAddress.slice(24)} only`);
+  link = { evm, vaas: new WormholescanSource(ORACLE.wormholescan), emitterChain: oracle.emitterChain, deliver: (vaa) => deliverFee(chain, oracle, vaa), pollMs: ORACLE.evmPollMs, fromBlock: ORACLE.evmFromBlock };
+} else console.log("no EVM connection (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE): the guardian submits and relays no transfer fees; a fee that somebody else relays is still carried out");
+const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const { apiHost: host, apiPort: port } = GUARDIAN;
 startApi(g, { host, port, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();

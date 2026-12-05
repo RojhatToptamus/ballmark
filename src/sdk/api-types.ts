@@ -289,6 +289,9 @@ export interface TransferClaimView {
   status: ClaimStatus;
   history: { at: string; status: ClaimStatus; by: string; note?: string }[];
   execution: { fromMark: U64 | null; startedSlot: number | null; finishedSlot: number | null; steps: number | null } | null;
+  /** The assertion on UMA's Optimistic Oracle, once the claim was submitted; null for a proposal. Times in unix seconds. */
+  uma: { assertionId: string; asserter: string; assertedAt: number; challengeEndsAt: number; txHash: string; block: number;
+    disputed: boolean; wormholeSequence: string | null; delivered: boolean } | null;
 }
 
 /** POST /fixings (anyone). A proposal alone changes nothing on-chain. */

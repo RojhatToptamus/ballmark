@@ -12,7 +12,7 @@ import { bootstrap } from "../src/deployment.ts";
 import { Client, User } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, IS_LOCAL, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
 import { LM } from "../src/percolator/index.ts";
 import { fillIxs } from "../src/sdk/instructions.ts";
 import { Report, usd, Q } from "./harness.ts";
@@ -26,7 +26,7 @@ for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.j
 out(`# Mode-1 closes outside the trade band — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
 const d = await bootstrap(chain, { player: { name: "Band Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
-const c = new Client(chain, d), g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const c = new Client(chain, d), g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 const user = async (name: string, dep: number) => { const u = await c.createUser(name, Q(5000)); await c.deposit(u, Q(dep)); return u; };
 const alice = await user("alice", 2000), bob = await user("bob", 1000);
 await c.placeOrder(alice, { index: 0, side: "bid", price: Q(5.1), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });

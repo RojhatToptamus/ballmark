@@ -10,7 +10,7 @@ import { bootstrap } from "../src/deployment.ts";
 import { Client } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, GUARDIAN, IS_LOCAL, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
 import { LM } from "../src/percolator/index.ts";
 import { Report, usd, Q, until } from "./harness.ts";
 
@@ -23,7 +23,7 @@ for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.j
 out(`# Opening with dust positions — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
 const d = await bootstrap(chain, { player: { name: "Dust Test Player", club: null, position: null, fictional: true }, placeholderPrice: E6, say: () => {} });
-const c = new Client(chain, d), g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const c = new Client(chain, d), g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 const user = async (name: string) => { const u = await c.createUser(name, Q(5000)); await c.deposit(u, Q(2000)); return u; };
 const [alice, bob, carol, dave] = [await user("alice"), await user("bob"), await user("carol"), await user("dave")];
 

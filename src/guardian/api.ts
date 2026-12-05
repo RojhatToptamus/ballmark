@@ -247,9 +247,9 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
       const decision = DECISIONS.get(seg[2] as "review");
       if (post && seg.length === 3 && decision) {
         requireAdmin(req);
-        if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be reviewed only after the opening auction", 409);
+        if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be submitted to UMA only after the opening auction", 409);
         const b = await readJson(req);
-        return reply(200, claimView(g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
+        return reply(200, claimView(await g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
       }
     }
     if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {

@@ -19,7 +19,7 @@ import { Client, User } from "../src/client.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, GUARDIAN, IS_LOCAL, PUBLIC_RPC, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { checkAdminToken, startApi } from "../src/guardian/api.ts";
 import * as sdk from "../src/sdk/index.ts";
@@ -58,7 +58,7 @@ const d = await bootstrap(chain, { player: { name, club: values.club ?? "Saltmar
 console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (closed)`);
 
 // 2. guardian and API, as `pnpm guardian` runs them
-const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA);
+const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA);
 const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();

@@ -1,19 +1,27 @@
-// Guardian service (hackathon prototype). Holds the market's oracleAuth and marketAdmin keys and runs:
-//   1. follower oracle  — the mark follows the core's own trade-premium EWMA; heartbeat otherwise
+// Guardian service (hackathon prototype). The mark is computed on-chain: the market's oracle authority is the
+// EwmaOracle program, which follows the trade premium, or walks to the price in the market's feed while that is fresh
+// (docs/ORACLE.md). The guardian holds no oracle key. It holds the market admin key and runs:
+//   1. crank            — sends the oracle's permissionless update: often while there is premium, a heartbeat otherwise
 //   2. keeper           — refreshes positions and liquidates (mode 0) when the core allows it
 //   3. OI cap           — maxOi (units) = nominal cap / mark
-//   4. transfer fixing  — after an oracle-finalized official transfer, carries the mark to the fee F
-//   5. opening          — uniform-price auction over resting orders, on an empty market
-//   6. deficit exit     — wind-down, force-close, reopen closed (maxOi = 1); trading resumes only with a new opening
-//   7. indexer          — keeps this market's on-chain history in the store (indexer.ts)
+//   4. transfer fixing  — when the feed holds a verified transfer fee: closes the market to new positions, cranks the
+//                         walk with the keeper after every step, ends the fixing, restores the cap
+//   5. relay            — submits proposals to UMA, settles, publishes, brings the signed message to Solana
+//                         (transfer-oracle.ts). No authority: UMA and the Wormhole guardians decide the content
+//   6. opening          — uniform-price auction over resting orders; the admin sets the price in the feed of the
+//                         closed, empty market
+//   7. deficit exit     — wind-down, force-close, reopen closed (maxOi = 1); trading resumes only with a new opening
+//   8. indexer          — keeps this market's on-chain history in the store (indexer.ts)
 // Everything financial happens in on-chain instructions; this service only decides which ones to send.
-// It is a trusted party: whoever holds these keys can move the mark (see README, "Trust assumptions").
+// With the admin key it can close the market, set the opening price of an empty market and, through the core's
+// UpdateMarketAuth, replace the oracle authority (see README, "Trust assumptions").
 import fs from "fs";
 import path from "path";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client, type UserView } from "../client.ts";
-import { Deployment } from "../deployment.ts";
+import { Deployment, type OracleSetup } from "../deployment.ts";
+import * as O from "../oracle/programs.ts";
 import * as L from "../percolator/index.ts";
 import { CLUSTER, E6, GUARDIAN } from "../config.ts";
 import type { AuctionState, MarketEvent, MarketPhase, MarketState, OracleUpdateKind } from "../sdk/api-types.ts";
@@ -35,23 +43,11 @@ interface State {
   opened: boolean; openingPrice?: string;
   opening?: { price: string; matchedQty: string; fromMark: string; startedSlot: string; steps: number };
   deficitReset?: { startedSlot: string; windDown?: boolean };
+  /** A fixing this guardian is carrying out: the feed's price and assertion when it started. */
+  fixing?: { price: string; assertionId: string | null; fromMark: string; startedSlot: string; steps: number; closed: boolean };
   afterReset?: boolean;
 }
 type OpenLeg = { pubkey: PublicKey; p: L.Portfolio; leg: L.Leg };
-
-/** Follower rule: consume the premium accumulated since the last update, at most one decay period of it. */
-export function followerStep(mk: L.Market, slot: bigint): bigint | null {
-  const dt = slot - mk.lastOracleSlot;
-  if (dt <= 0n || !mk.funding) return null;
-  const D = BigInt(mk.funding.decaySlots), use = dt < D ? dt : D;
-  return mk.markPrice + (mk.markPrice * mk.premiumE6 * use) / (D * 1_000_000n);
-}
-/** One carry step toward `target`, limited by the core's per-update band. */
-export function carryStep(mk: L.Market, target: bigint): bigint {
-  const M = mk.markPrice, lim = (M * mk.maxMoveBps) / 10_000n;
-  if (target > M) return target - M > lim ? M + lim : target;
-  return M - target > lim ? M - lim : target;
-}
 
 /** A state file of the older per-cluster format names no market. Its events and deficit-reset progress move into this
  *  market's store only when it was last written after the market was created (`writtenAfter`, ms); whether the market
@@ -92,7 +88,7 @@ export class Guardian {
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
-  private dataDir: string;
+  private dataDir: string; private acc: OracleSetup;
   /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
   health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
@@ -100,6 +96,8 @@ export class Guardian {
   /** Test hook: no oracle update, keeper run or fixing step while paused. The indexer keeps running. */
   paused = false;
   constructor(public chain: Chain, public d: Deployment, public admin: Keypair, public oracle: TransferOracle, dataDir: string, private say: (s: string) => void = console.log) {
+    if (!d.oracle) throw new Error("this market's oracle authority is a key; the guardian runs markets with the on-chain oracle only");
+    this.acc = d.oracle;
     this.client = new Client(chain, d);
     const market = d.market.toBase58();
     this.lockFile = path.join(dataDir, `guardian-${market}.lock`);
@@ -110,7 +108,7 @@ export class Guardian {
     // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
     // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
     const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
-    this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs);
+    this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs, { oracleProgram: d.oracle.oracleProgram });
     oracle.onChange((c) => void this.claimChanged(c).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
   private save() { this.store.setMeta("guardian", this.state); }
@@ -153,19 +151,13 @@ export class Guardian {
   }
 
   private P = () => this.d.percolator;
-  /** Send an oracle update that was decided from the market state `basis`. The market is read again right before
-   *  signing: if its mark or last oracle slot changed since (another step of this guardian landed in between), the
-   *  update is not sent and null is returned; the next tick decides again. Every update sent is recorded with its kind
-   *  when it is signed, so that the indexed mark history can tell an opening, a follower step, a heartbeat and a
-   *  fixing step apart. */
-  private async updateOracle(label: string, price: bigint, kind: OracleUpdateKind, basis: L.Market): Promise<string | null> {
-    const now = await this.client.market();
-    if (now.markPrice !== basis.markPrice || now.lastOracleSlot !== basis.lastOracleSlot) {
-      this.say(`[guardian] ${label} not sent: the market changed since the step was decided`);
-      return null;
-    }
-    return this.chain.send(label, [L.updateOracle(this.P(), { market: this.d.market, oracleAuth: this.d.oracle.publicKey, price })], [this.d.oracle], undefined,
-      { onSignature: (s) => this.store.setOracleKind(s, kind) });
+  private feed = async () => O.parseFeed(await this.chain.data(this.acc.feed));
+  /** One oracle update: EwmaOracle's permissionless crank, which computes the next mark on-chain (toward the feed's
+   *  price while the feed is fresh, else along the trade premium). `before`: instructions for the same transaction.
+   *  The update is recorded with its kind when it is signed, so that the indexed mark history can tell an opening,
+   *  a follower step, a heartbeat and a fixing step apart. */
+  private crank(label: string, kind: OracleUpdateKind, before: TransactionInstruction[] = [], signers: Keypair[] = []): Promise<string> {
+    return this.chain.send(label, [...before, O.crank(this.acc)], signers, undefined, { onSignature: (s) => this.store.setOracleKind(s, kind) });
   }
   private setMaxOi = (label: string, maxOi: bigint) => this.chain.send(label, [L.setMaxOi(this.P(), { market: this.d.market, admin: this.admin.publicKey, maxOi })], [this.admin]);
   private capFor = (mark: bigint) => (GUARDIAN.oiCapUsd * E6) / mark;
@@ -244,6 +236,8 @@ export class Guardian {
     if (this.busy || this.paused) return;
     this.busy = true;
     try {
+      // the relay first, on its own: a failing EVM endpoint must not stop the crank and the keeper
+      await this.oracle.advance().catch((e) => this.failed(e));
       const data = await this.chain.data(this.d.market), mk = L.parseMarket(data), slot = await this.chain.slot();
       await this.step(data, mk, slot);
       this.health.lastTickAt = new Date().toISOString(); this.health.lastTickSlot = Number(slot);
@@ -268,7 +262,6 @@ export class Guardian {
     const opened = mk.maxOi > 1n || mk.oiLong > 1n || mk.oiShort > 1n;
     const old = adoptLegacyState(this.dataDir, this.store, writtenAfter);
     if (old) { this.state = { ...this.state, ...old, opened }; this.save(); }
-    this.oracle.adoptLegacy?.({ writtenAfter, allowActive: opened && mk.maxOi === 1n });
     this.store.setMeta("legacyChecked", true);
   }
 
@@ -290,43 +283,62 @@ export class Guardian {
       this.save();
       return await this.record({ type: "deficit", stage: "started" }, sig);
     }
-    if (this.state.opening) return await this.continueOpening(mk, slot);
+    const feed = await this.feed();
+    if (this.state.opening) return await this.continueOpening(mk, slot, feed);
+    if (feed.active || this.state.fixing) return await this.fixingStep(mk, slot, feed);
+    // crank: follow the trade premium, or a heartbeat
     const dt = slot - mk.lastOracleSlot;
-    // A fixing acts only on an opened market: it would otherwise move the mark and set the cap without an auction.
-    // After a deficit reset the market is closed until a new opening; a fixing that the reset interrupted is finished
-    // there first, without restoring the cap (openNow refuses to open while a claim is active).
-    const closedAfterReset = !this.state.opened && this.state.afterReset === true;
-    const claim = this.state.opened || closedAfterReset ? this.oracle.active() : undefined;
-    if (claim) {
-      if (mk.maxOi !== 1n) await this.setMaxOi("fixing: SetMaxOi 1", 1n);
-      const F = BigInt(claim.feeEur);
-      if (claim.status === "APPROVED") this.oracle.executed(claim.id, "CARRYING", { fromMark: mk.markPrice.toString(), startedSlot: slot.toString(), steps: 0 });
-      if (claim.status === "CARRYING" || claim.status === "APPROVED") {
-        if (mk.markPrice === F) {
-          await this.keeper(true);
-          if (closedAfterReset)
-            await this.record({ type: "guardian", level: "info" }, null, `The interrupted transfer fixing finished at ${price(F)} on the closed market. The market stays closed until a new opening auction.`);
-          else await this.setMaxOi("fixing: SetMaxOi restored", this.capFor(F));
-          this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
-          return;
-        }
-        if (dt < 2n) return; // the core gives the full ±3% band only two slots after the last update
-        if (!(await this.updateOracle("fixing: UpdateOracle", carryStep(mk, F), "carry", mk))) return;
-        this.oracle.carryStepped(claim.id);
-        return await this.keeper();
-      }
-      // UNDER_REVIEW: keep following trades below
-    }
-    // follower / heartbeat
     if (mk.premiumE6 !== 0n && dt >= GUARDIAN.crankSlots) {
-      const next = followerStep(mk, slot)!;
-      if ((await this.updateOracle("crank: UpdateOracle (follower)", next, "follow", mk)) && next !== mk.markPrice) await this.keeper();
-    } else if (dt >= GUARDIAN.heartbeatSlots) await this.updateOracle("crank: UpdateOracle (heartbeat)", mk.markPrice, "heartbeat", mk);
+      await this.crank("crank: EwmaOracle (follower)", "follow");
+      if ((await this.client.market()).markPrice !== mk.markPrice) await this.keeper();
+    } else if (dt >= GUARDIAN.heartbeatSlots) await this.crank("crank: EwmaOracle (heartbeat)", "heartbeat");
     // nominal OI cap
-    if (this.state.opened && !claim) {
+    if (this.state.opened) {
       const cur = await this.client.market(), target = this.capFor(cur.markPrice), diff = cur.maxOi > target ? cur.maxOi - target : target - cur.maxOi;
       if (diff * 100n > target) await this.setMaxOi("SetMaxOi (nominal cap)", target);
     }
+  }
+
+  /** A fixing: the feed holds a price that the mark has not reached (a verified transfer fee that anybody relayed).
+   *  The oracle walks the mark there by itself, one band step per crank. The guardian closes an open market to new
+   *  positions for the walk, sends the cranks, runs the keeper after every step, ends the fixing and restores the
+   *  cap. On a market that is not open (before its opening, or closed after a deficit reset) the cap is left alone. */
+  private async fixingStep(mk: L.Market, slot: bigint, feed: O.Feed) {
+    const claimOf = (id: string | null) => (id ? this.oracle.byAssertion(id) : undefined);
+    const now = { price: feed.price.toString(), assertionId: feed.assertionId };
+    let f = this.state.fixing;
+    if (f && feed.active && (f.price !== now.price || f.assertionId !== now.assertionId)) {
+      // a newer verified fee replaced the target during the walk: the earlier claim ends where the mark is
+      const old = claimOf(f.assertionId);
+      if (old?.status === "CARRYING") this.oracle.executed(old.id, "DONE", { finishedSlot: slot.toString() });
+      f = undefined;
+    }
+    if (!f) {
+      f = this.state.fixing = { ...now, fromMark: mk.markPrice.toString(), startedSlot: slot.toString(), steps: 0, closed: false };
+      this.save();
+      const c = claimOf(f.assertionId);
+      if (c && (c.status === "APPROVED" || c.status === "UNDER_REVIEW")) this.oracle.executed(c.id, "CARRYING", { fromMark: f.fromMark, startedSlot: f.startedSlot, steps: 0 });
+      else if (!c) await this.record({ type: "guardian", level: "info" }, null, `A verified transfer fee of ${price(feed.price)} reached the market's feed${feed.assertionId ? ` (UMA assertion ${feed.assertionId})` : ""}. The fixing starts at ${price(mk.markPrice)}.`);
+    }
+    if (this.state.opened && !f.closed) {
+      if (mk.maxOi !== 1n) await this.setMaxOi("fixing: SetMaxOi 1", 1n);
+      f.closed = true; this.save();
+    }
+    const F = BigInt(f.price), claim = claimOf(f.assertionId);
+    if (!feed.active || mk.markPrice === F) {
+      await this.keeper(true);
+      if (feed.active) await this.chain.send("fixing: FixingFeed Touch (the mark is at the fee)", [O.touchFeed(this.acc)]);
+      if (f.closed) await this.setMaxOi("fixing: SetMaxOi restored", this.capFor(mk.markPrice));
+      else if (this.state.afterReset) await this.record({ type: "guardian", level: "info" }, null, `The transfer fixing finished at ${price(mk.markPrice)} on the closed market. The market stays closed until a new opening auction.`);
+      if (claim && claim.status !== "DONE" && claim.status !== "REJECTED") this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
+      delete this.state.fixing; this.save();
+      return;
+    }
+    if (slot - mk.lastOracleSlot < 2n) return; // the core gives the full ±3% band only two slots after the last update
+    await this.crank("fixing: FixingFeed Touch + EwmaOracle crank", "carry", [O.touchFeed(this.acc)]);
+    f.steps++; this.save();
+    if (claim?.status === "CARRYING") this.oracle.carryStepped(claim.id);
+    await this.keeper();
   }
 
   /** Uniform-price clearing of the resting orders; each order counts only up to what its portfolio can afford. */
@@ -349,8 +361,7 @@ export class Guardian {
     if (this.state.opened) throw new RequestError("market is already open", 409);
     if (this.state.opening) throw new RequestError("the opening is in progress", 409);
     if (this.state.deficitReset) throw new RequestError("a deficit reset is in progress", 409);
-    const claim = this.oracle.active();
-    if (claim) throw new RequestError(`transfer claim ${claim.id} is ${claim.status}; it must be finished or rejected before the opening`, 409);
+    if ((await this.feed()).active || this.state.fixing) throw new RequestError("a transfer fixing is in progress; the market can open when it has finished", 409);
     const data = await this.chain.data(this.d.market), mk = L.parseMarket(data);
     if (mk.status !== L.STATUS.ACTIVE || L.deficitMode(data)) throw new RequestError(`the market is ${mk.statusName}${L.deficitMode(data) ? " in deficit mode" : ""}; it cannot open now`, 409);
     const { c } = await this.clearing(mk);
@@ -358,36 +369,41 @@ export class Guardian {
     if (c.price <= 0n || c.price > L.MAX_PRICE || this.capFor(c.price) <= 1n)
       throw new RequestError(`the clearing price ${c.price} is outside the core's price range or gives no open-interest cap; the market stays closed`, 409);
     while ((await this.chain.slot()) <= mk.lastOracleSlot) await this.chain.waitSlots(1);
-    if (mk.oiLong === 0n && mk.oiShort === 0n) {
-      const sig = await this.updateOracle("opening: UpdateOracle (auction price, empty market)", c.price, "opening", mk);
-      if (!sig) throw new RequestError("the market changed during the opening; try again", 409);
-      await this.finishOpening(c.price, c.qty, sig);
-      return c;
-    }
+    // The admin sets the auction price in the feed (the feed allows it only on a closed market without positions);
+    // the crank in the same transaction moves the mark: at once on an empty market.
+    const sig = await this.crank("opening: FixingFeed Open + EwmaOracle crank", "opening", [O.openPrice(this.acc, this.admin.publicKey, c.price)], [this.admin]);
+    if ((await this.client.market()).markPrice === c.price) { await this.finishOpening(c.price, c.qty, sig); return c; }
     // "Closed" (maxOi = 1 raw unit) still allows positions of 0.000001 units. The mark of a market with positions
-    // may move at most one band step per update, so it is carried to the clearing price as in a fixing.
-    this.state.opening = { price: c.price.toString(), matchedQty: c.qty.toString(), fromMark: mk.markPrice.toString(), startedSlot: (await this.chain.slot()).toString(), steps: 0 };
+    // moves at most one band step per update, so it is walked to the clearing price as in a fixing.
+    this.state.opening = { price: c.price.toString(), matchedQty: c.qty.toString(), fromMark: mk.markPrice.toString(), startedSlot: (await this.chain.slot()).toString(), steps: 1 };
     this.save();
     await this.record({ type: "guardian", level: "info" }, null, `The opening started at the auction price ${price(c.price)}. Positions of dust size exist (open interest ${quantity(mk.oiLong)} long and ${quantity(mk.oiShort)} short), so the mark is carried from ${price(mk.markPrice)} in steps of at most 3%; the market opens when the mark reaches the auction price.`);
     return c;
   }
 
-  /** One step of an opening with dust positions: carry the mark toward the auction price, or open when it is there. */
-  private async continueOpening(mk: L.Market, slot: bigint) {
+  /** One step of an opening with dust positions: walk the mark toward the auction price, or open when it is there. */
+  private async continueOpening(mk: L.Market, slot: bigint, feed: O.Feed) {
     const o = this.state.opening!, target = BigInt(o.price);
+    if (feed.price !== target) {
+      // a verified transfer fee replaced the auction price in the feed: the fixing runs first, on the closed market
+      delete this.state.opening; this.save();
+      return await this.record({ type: "guardian", level: "warning" }, null, `A verified transfer fee reached the market during the opening. The opening at ${price(target)} is cancelled; open the market again after the fixing.`);
+    }
     if (mk.markPrice === target) {
       await this.keeper(true);
       return await this.finishOpening(target, BigInt(o.matchedQty), null);
     }
     if (slot - mk.lastOracleSlot < 2n) return; // the core gives the full band only two slots after the last update
-    if (!(await this.updateOracle("opening: UpdateOracle (carry step)", carryStep(mk, target), "opening", mk))) return;
+    await this.crank("opening: FixingFeed Touch + EwmaOracle crank", "opening", [O.touchFeed(this.acc)]);
     o.steps++;
     this.save();
     await this.keeper();
   }
 
   private async finishOpening(price: bigint, matchedQty: bigint, sig: string | null) {
-    const capSig = await this.setMaxOi("opening: SetMaxOi", this.capFor(price));
+    // end the feed's fixing state (the mark is at the price) and open, in one transaction
+    const capSig = await this.chain.send("opening: FixingFeed Touch + SetMaxOi", [...((await this.feed()).active ? [O.touchFeed(this.acc)] : []),
+      L.setMaxOi(this.P(), { market: this.d.market, admin: this.admin.publicKey, maxOi: this.capFor(price) })], [this.admin]);
     this.state.opened = true; this.state.openingPrice = price.toString(); delete this.state.opening; delete this.state.afterReset; this.save();
     await this.record({ type: "market_opened", price: price.toString(), matchedQty: matchedQty.toString() }, sig ?? capSig);
   }
@@ -449,9 +465,10 @@ export class Guardian {
     if (mk.status === L.STATUS.RESOLVED) return "RESOLVED";
     if (mk.status === L.STATUS.TOMBSTONED) return "TOMBSTONED";
     if (deficit) return "DEFICIT";
+    // a fixing on a market that is not open (before the opening, or one that a deficit reset interrupted) is shown
+    if (this.state.fixing) return "FIXING_CARRYING";
+    if (!this.state.opened) return "PRE_OPENING";
     const claim = this.oracle.active();
-    // after a deficit reset, a fixing that the reset interrupted is shown while it finishes on the closed market
-    if (!this.state.opened && !(this.state.afterReset && claim)) return "PRE_OPENING";
     return claim ? `FIXING_${claim.status as "UNDER_REVIEW" | "APPROVED" | "CARRYING"}` : "OPEN";
   }
 
