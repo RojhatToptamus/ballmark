@@ -15,8 +15,8 @@ test("arguments are checked before anything runs", () => {
   assert.equal(parseArgs(["--force"]).force, true);
   assert.throws(() => parseArgs(["--wait-minutes", "-1"]), Failure);
   assert.throws(() => parseArgs(["--wait-minutes", "abc"]), Failure);
-  assert.throws(() => parseArgs(["--remote", "http://ballmark.fun"]), Failure);
-  assert.throws(() => parseArgs(["--remote", "https://ballmark.fun/x"]), Failure);
+  assert.throws(() => parseArgs(["--remote", "http://example.org"]), Failure);
+  assert.throws(() => parseArgs(["--remote", "https://example.org/x"]), Failure);
   assert.throws(() => parseArgs(["--expect-sha", "abc"]), Failure);
   assert.throws(() => parseArgs(["--unknown"]), Failure);
   assert.equal(parseArgs(["--reason", "x".repeat(1000)]).reason!.length, 300);

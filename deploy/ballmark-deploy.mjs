@@ -46,8 +46,9 @@ export const DEFAULTS = {
   base: "/opt/ballmark",
   appUser: "ballmark",
   api: "http://127.0.0.1:8787",
-  site: "https://ballmark.fun",
-  domain: "ballmark.fun",
+  /** The public site (https://<domain>) and its domain: set in /etc/ballmark/deploy.json. */
+  site: null,
+  domain: null,
   guardianService: "ballmark-guardian",
   mmService: "ballmark-mm",
   /** Public key of the market maker's wallet: its orders in GET /book show that it quotes. */
@@ -71,7 +72,9 @@ export const DEFAULTS = {
 
 export function loadConfig(file = process.env.BALLMARK_DEPLOY_CONFIG ?? "/etc/ballmark/deploy.json") {
   const own = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
-  return { ...DEFAULTS, ...own };
+  const cfg = { ...DEFAULTS, ...own };
+  if (!/^https:\/\/[a-z0-9.-]+$/.test(cfg.site ?? "") || cfg.site !== `https://${cfg.domain}`) throw new Failure(`${file} must set "site" (https://<domain>) and "domain"`);
+  return cfg;
 }
 
 /** Log to stdout (the deploy workflow reads it through SSH) and to deploy/deploy.log, which stays when the SSH
