@@ -32,22 +32,23 @@ export const tradeFee = (qty: bigint, mark: bigint, tradeFeeBps: bigint) => (qty
 export const spreadAmount = (qty: bigint, exec: bigint, mark: bigint) => mulDivCeil(qty, exec > mark ? exec - mark : mark - exec, E6);
 
 /**
- * Marks at which a single-market position becomes liquidatable, derived from the core's margin rule
- * (takeover: equity < maintenance margin; ADL liquidation: equity < half of it, or bankrupt). `value` is equity
- * plus pending profit at mark `mark`. A short is liquidatable above the returned marks, a long below them; null
- * means never. Derived values: they ignore rounding, the minimum-margin floor and later fees.
+ * Marks at which a single-market position becomes liquidatable, derived from the core's margin rule: below the
+ * maintenance margin both liquidation modes are allowed (a takeover, or a close at the mark with auto-deleveraging),
+ * and `bankrupt` is where equity reaches zero. `value` is equity plus pending profit at mark `mark`. A short is
+ * liquidatable above the returned marks, a long below them; null means never. Derived values: they ignore rounding,
+ * the minimum-margin floor and later fees.
  */
-export function liquidationMarks(side: "long" | "short", qty: bigint, value: bigint, mark: bigint, mmBps: bigint): { takeover: bigint | null; adl: bigint | null; bankrupt: bigint | null } {
-  if (qty === 0n) return { takeover: null, adl: null, bankrupt: null };
+export function liquidationMarks(side: "long" | "short", qty: bigint, value: bigint, mark: bigint, mmBps: bigint): { liquidation: bigint | null; bankrupt: bigint | null } {
+  if (qty === 0n) return { liquidation: null, bankrupt: null };
   if (side === "short") {
     // value − q(m − m0) < q·m·mm  ⇔  m > (value + q·m0) / (q·(1 + mm))
     const base = value * E6 + qty * mark;
-    return { takeover: (base * BPS) / (qty * (BPS + mmBps)), adl: (base * 2n * BPS) / (qty * (2n * BPS + mmBps)), bankrupt: base / qty };
+    return { liquidation: (base * BPS) / (qty * (BPS + mmBps)), bankrupt: base / qty };
   }
   // value + q(m − m0) < q·m·mm  ⇔  m < (q·m0 − value) / (q·(1 − mm))
   const base = qty * mark - value * E6;
-  if (base <= 0n) return { takeover: null, adl: null, bankrupt: null };
-  return { takeover: (base * BPS) / (qty * (BPS - mmBps)), adl: (base * 2n * BPS) / (qty * (2n * BPS - mmBps)), bankrupt: base / qty };
+  if (base <= 0n) return { liquidation: null, bankrupt: null };
+  return { liquidation: (base * BPS) / (qty * (BPS - mmBps)), bankrupt: base / qty };
 }
 
 /** The core's close cap of a leg: the most a trade can close of it now (Program.lean legCloseCapU64). `oiSide` and

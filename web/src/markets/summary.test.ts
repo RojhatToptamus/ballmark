@@ -23,7 +23,7 @@ describe("markets index values", () => {
   it("shows no change when the history does not cover the period, and says how much it covers, rounded down", () => {
     expect(change24h(m({ indexedSince: NOW - 3 * 3_600 - 12 * 60 - 59 }), NOW)).toEqual({ ok: false, reason: "Indexed history covers 3 h 12 min, less than 24 hours." });
     expect(change24h(m({ opening: { price: "4000000", blockTime: NOW - 90_000 } }), NOW).ok).toBe(false);
-    expect(change24h(m({ phase: "PRE_OPENING", mark24hAgo: "4000000" }), NOW)).toEqual({ ok: false, reason: "The market has not opened yet." });
+    expect(change24h(m({ phase: "PRE_OPENING", mark24hAgo: "4000000" }), NOW)).toEqual({ ok: false, reason: "The market is waiting for its opening auction." });
   });
 
   it("shows volume only when the indexer covered it", () => {

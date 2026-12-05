@@ -8,7 +8,7 @@ test("numbers in event sentences are written for people", () => {
   assert.equal(price("5001374"), "€5.001374m", "never rounded");
   assert.equal(quantity("1000000"), "1 unit");
   assert.equal(quantity("2500000000"), "2,500 units");
-  assert.equal(eventMessage({ type: "oi_cap_changed", maxOi: "1" }), "New positions are disabled: the open-interest cap is 0.000001 units, the smallest value above zero.");
+  assert.equal(eventMessage({ type: "oi_cap_changed", maxOi: "1" }), "New positions are disabled: the open-interest cap is 0.000001 units, the smallest value above zero. An empty market still accepts one position of that size.");
   assert.equal(eventMessage({ type: "market_opened", price: "5000000", matchedQty: "200000000" }), "The market opened at €5.00m; the opening auction matched 200 units.");
   assert.equal(eventMessage({ type: "adl", side: "short", closedQty: "40000000", indexBefore: "1000000000", indexAfter: "950000000" }),
     "Auto-deleveraging closed 40 units of the short side; every short position kept 95% of its size.");

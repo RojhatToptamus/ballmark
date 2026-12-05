@@ -1,5 +1,5 @@
 // percolator-lean client pieces vendored from percolator-cli 290f0e0 (constants, parsers, instruction builders),
-// plus the instructions added by our core patches C2/C4/C5.
+// plus the instructions added by our core patches C2 (Reopen) and C4 (SetMaxOi).
 import { PublicKey, TransactionInstruction } from "@solana/web3.js";
 export * from "./constants.js";
 export * from "./parsers.js";
@@ -13,7 +13,7 @@ const adminKeys = (market: PublicKey, admin: PublicKey) => [{ pubkey: market, is
 export function reopenMarket(p: PublicKey, a: { market: PublicKey; admin: PublicKey }) {
   return new TransactionInstruction({ programId: p, keys: adminKeys(a.market, a.admin), data: Buffer.from([IX_UPDATE_MARKET_AUTH, 2]) });
 }
-/** Patch C4: maxOi at any time (maxOi = 1 means "no new positions"). */
+/** Patch C4: maxOi at any time. maxOi = 1 blocks new positions, except one of 1 raw unit on an empty market. */
 export function setMaxOi(p: PublicKey, a: { market: PublicKey; admin: PublicKey; maxOi: bigint }) {
   const d = Buffer.alloc(10); d.writeUInt8(IX_UPDATE_MARKET_AUTH, 0); d.writeUInt8(3, 1); d.writeBigUInt64LE(a.maxOi, 2);
   return new TransactionInstruction({ programId: p, keys: adminKeys(a.market, a.admin), data: d });

@@ -346,7 +346,7 @@ function ApproveSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigi
         )}
       </dl>
       <p className={a.warning}>
-        {up ? "Short" : "Long"} positions lose as the mark moves. Those that fall below half their maintenance margin are liquidated. {up ? "Long" : "Short"}{" "}
+        {up ? "Short" : "Long"} positions lose as the mark moves. Those that fall below their maintenance margin are liquidated. {up ? "Long" : "Short"}{" "}
         positions gain, but they can be reduced by auto-deleveraging and paid less than the full move, because profit is paid only from the
         other side's collateral.
       </p>

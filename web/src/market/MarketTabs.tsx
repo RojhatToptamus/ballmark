@@ -158,13 +158,13 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
             <td role="cell" data-label="Risk levels">
               {!current ? (
                 <NotDerived reason="The position was last settled before the latest oracle update, so the levels would be out of date. They return after the next refresh." />
-              ) : marks.adl === null ? (
+              ) : marks.liquidation === null ? (
                 <Term definition="At 1x a long's equity always equals the value of the position, so it never falls below the maintenance margin.">None at 1x</Term>
               ) : (
                 <>
-                  Takeover {beyond} <Eur value={marks.takeover!} />
+                  Liquidation {beyond} <Eur value={marks.liquidation} />
                   <span className={t.sub}>
-                    Auto-deleveraging {beyond} <Eur value={marks.adl} />
+                    Collateral used up {beyond} <Eur value={marks.bankrupt!} />
                   </span>
                 </>
               )}

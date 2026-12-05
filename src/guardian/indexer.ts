@@ -308,7 +308,7 @@ export class Indexer {
       }
       if (!program?.equals(this.cfg.percolator)) return;
       switch (data[0]) {
-        case L.IX.UpdateMarketAuth: // role 3 with a 10-byte payload: SetParams maxOi (patch C4)
+        case L.IX.UpdateMarketAuth: // role 3, exactly 10 bytes: SetMaxOi (patch C4)
           if (a[0] === this.market && data[1] === 3 && data.length === 10) this.event(at, id, { type: "oi_cap_changed", maxOi: data.readBigUInt64LE(2).toString() });
           return;
         case L.IX.UpdateOracle:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reproducible build of the two on-chain programs Ballmark deploys:
-#   percolator.so     percolator-lean core + Ballmark patches C1-C5
+#   percolator.so     percolator-lean core + Ballmark patches C1, C2, C4, C5 and the UpdateMarketAuth role rule
 #   limit_matcher.so  percolator-lean LimitMatcher + ownership patch
 #
 # Pinned inputs:
@@ -10,7 +10,7 @@
 #   patch            programs/patches/0001-ballmark-core-and-limitmatcher.patch
 #
 # Output: programs/elf/percolator.so, programs/elf/limit_matcher.so, checked against programs/SHA256SUMS.
-# Only the two program modules are compiled; the upstream proof files are NOT rebuilt (see README, "Known limitations").
+# Only the two program modules are compiled. programs/check-proofs.sh builds the upstream proof files (programs/README.md).
 #
 # Usage: bash programs/build.sh            (needs git, curl, and about 4 GB of disk for the Lean toolchain)
 #        BALLMARK_BUILD_DIR=/some/dir      to choose the working directory (default: programs/.build)

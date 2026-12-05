@@ -60,7 +60,7 @@ function sentence(e: MarketEvent): ReactNode {
         case "UNDER_REVIEW": return <>Transfer of {fee} under review. New positions are off.</>;
         case "APPROVED": return <>Transfer of {fee} approved. The mark moves to the fee in steps.</>;
         case "CARRYING": return <>The mark is moving to the transfer fee of {fee}.</>;
-        case "DONE": return <>The mark reached the transfer fee of {fee}. New positions are on again.</>;
+        case "DONE": return <>The mark reached the transfer fee of {fee}.</>;
         case "REJECTED": return <>Transfer of {fee} rejected.</>;
       }
       return null;
@@ -69,7 +69,7 @@ function sentence(e: MarketEvent): ReactNode {
       return {
         started: "The market entered deficit mode. The guardian, the operator's service, started the wind-down.",
         wind_down: "Wind-down: the remaining positions are being closed at the mark.",
-        reset_done: "The deficit reset is finished. The market is open again without positions.",
+        reset_done: "The deficit reset is finished. The market has no positions and stays closed until a new opening auction.",
       }[e.stage];
     case "guardian":
       return e.message;

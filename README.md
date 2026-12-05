@@ -53,6 +53,10 @@ pnpm test:unit           # SDK unit tests, no validator needed
 pnpm test:e2e            # full flow incl. transfer fixing      → results/e2e-localnet.md         (about 5 minutes)
 pnpm test:deficit        # deficit-mode exit                    → results/e2e-deficit-localnet.md (about 2 minutes)
 pnpm test:wallet         # two wallets through the SDK only     → results/e2e-wallet-localnet.md  (about 2 minutes)
+pnpm test:programs       # program regression (roles, liquidation modes, impact fee, LimitMatcher ownership)
+                         #                                      → results/programs-localnet.md    (about 2 minutes)
+pnpm test:recovery       # guardian-driven deficit recovery     → results/deficit-recovery-localnet.md (about 4 minutes)
+bash programs/check-proofs.sh   # optional: build the upstream proof files against the patched source (about 5 minutes)
 ```
 
 The validator is ready when `getHealth` on `http://127.0.0.1:8899` returns `ok`. Stop it when you are done: its
@@ -259,16 +263,26 @@ are in a USDC-like token (the prototype mints its own test token).
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
   stored with its hash. Nothing happens until an admin takes it under review (new positions disabled) and then
   approves it. The guardian then moves the mark toward the fee by at most 3% per oracle update while the keeper
-  liquidates positions that fall below half their maintenance margin. A claim can be reviewed only after the opening.
+  liquidates positions that fall below their maintenance margin. A claim can be reviewed only after the opening.
   The fixing does not clear the trade premium: premium left from earlier trades keeps moving the mark after the
   carry (measured on devnet: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
-- **Liquidation and ADL.** A liquidated position is closed at the mark and the opposite side is reduced pro
-  rata, keeping the profit earned so far. After ADL a close needs care: a netted fill of the core's close cap against
+- **Liquidation and ADL.** Below its maintenance margin a position can be liquidated in either of the core's two
+  modes. A takeover (mode 1) moves it to the liquidator's portfolio at the mark. A close at the mark (mode 0) reduces
+  the opposite side pro rata (ADL), and those positions keep the profit earned so far. After each mark move the
+  keeper settles the positions with a loss, liquidates, and then settles the positions with a gain. The guardian's keeper sends
+  mode 0 only. Anyone can send either mode, but nobody runs takeovers. After ADL a close needs care: a netted fill of the core's close cap against
   a maker who can close only part of it ends one raw unit (0.000001 units) beyond zero, because the core first closes
   that part with the raw reduction rounded up. The SDK plans one raw unit less in that case, which ends at exactly
   zero (measured on localnet, `pnpm test:close-exact`).
-- **Deficit reset.** If a loss outgrows the loser's collateral, the market enters deficit mode; the guardian
-  winds it down, pays winners pro rata, and reopens the same market.
+- **Deficit reset.** If a loss outgrows the loser's collateral, the market enters deficit mode. The guardian winds it
+  down, closes the remaining positions at the mark (`ForceClosePair`), pays winners from what the losers paid in and
+  reopens the same market closed: `maxOi = 1` and Reopen go in one transaction. Ordinary trading resumes only with a new opening auction
+  (`POST /admin/open`). A fixing that the deficit interrupted finishes on the closed market first, and the opening is
+  refused until it is finished. Orders from before the reset keep resting, but they cannot fill at prices outside the
+  band. `pnpm test:recovery` runs this with two guardian restarts. After the exit window, anyone can close
+  the remaining positions and send `ResolveMarket`, which ends the market for good. The guardian then stops working on
+  it. Winners' claims are paid by the permissionless `ClaimResolved`, which neither the guardian nor the web app sends
+  today. The operator or anyone else has to send it. Only a core change can prevent the resolve.
 
 A close in which both sides reduce (core trade mode 1) can execute outside the ±3% band when the taker gives a limit
 price. `pnpm test:close-band` measured on a local validator: a close at 6 times the mark executed and only moved money
@@ -318,6 +332,9 @@ reclaims SOL from abandoned loader buffers.
 - The programs are deployed (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`, LimitMatcher
   `CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`). No guardian is hosted and the web app has not been run against
   devnet.
+- Devnet still runs the previous core (`9c6722fe…`) until it is upgraded. Until then C3, C4b and C5b apply there:
+  auto-deleveraging only below half the maintenance margin, the admin can change risk parameters of an empty market,
+  and role 4 changes the impact-fee rate. The rest of this README describes the current build.
 - `pnpm test:wallet` on the public endpoint: 33 of 33 checks, with the indexer fixes described above.
 - `pnpm test:e2e` on the public endpoint: the last complete run matched 49 of 50 checks. The mismatch came from the
   batch-order problem above, which was fixed afterwards and is covered by a unit test. The full run has not been
@@ -329,7 +346,8 @@ reclaims SOL from abandoned loader buffers.
 Do not start this without the lead's go-ahead: it spends devnet SOL from the admin key.
 
 1. Use the admin key and the deployment record of the existing devnet deployment, or run `pnpm bootstrap` for a new
-   market on the deployed programs (`data/programs.devnet.json`). A new market costs about 0.03 SOL in rent and fees.
+   market on the deployed programs (`data/programs.devnet.json`). They are the previous core until the owner approves
+   the upgrade (see "Status"). A new market costs about 0.03 SOL in rent and fees.
 2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. The faucet sends 0.02 SOL per new
    wallet from the admin key; `FAUCET_SOL_LAMPORTS=0` turns that off.
 3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
@@ -346,8 +364,9 @@ Do not start this without the lead's go-ahead: it spends devnet SOL from the adm
 ## Trust assumptions
 
 - The guardian holds the market's `oracleAuth` and `marketAdmin` keys. Whoever controls them can move the mark
-  anywhere (3% per update), change the open-interest cap and the impact-fee rate, and start a wind-down. Users
-  must trust the operator completely.
+  anywhere (3% per update), change the open-interest cap, rotate the oracle key, start a wind-down at any time and
+  reopen a wound-down market. Margins, fees and the impact-fee rate are fixed at market creation.
+  `programs/README.md` lists every authority. Users must trust the operator completely.
 - A transfer fee becomes effective on the decision of a single administrator. Documents are stored, not
   verified.
 - The admin key is also the upgrade authority of both programs and the mint authority of the test token.
@@ -368,12 +387,26 @@ Open problems that block any use with real money:
    orders at the old mark before the admin acts.
 6. **Collateral withdrawal before a fixing.** The losing side can withdraw everything above its initial margin
    before the mark moves, so winners can only rely on the losers' initial margin.
-7. **Broken proofs.** The patches break three upstream Lean proofs; the patched programs are not formally
-   verified and have not been audited.
-8. **Coverage gaps.** The deficit reset is tested only for a market already emptied by ADL (the
-   `ForceClosePair` path is not exercised on a validator). There is no takeover (mode 1) liquidation bot.
+7. **Proofs.** Two upstream theorems build against the patched source only with `programs/proofs/c1-proof-repairs.patch`,
+   and one of them is weaker afterwards: a stranger can wind down a stale market only after about 30 more days. Apart
+   from the market-admin signature, which an upstream theorem still requires for every `UpdateMarketAuth` role, no
+   theorem covers the code that the patch adds. The patched programs are not formally verified and have not been
+   audited.
+8. **No takeover bot.** Takeovers (mode 1) are open to anyone, but nobody runs them. A capital-funded takeover client
+   was evaluated and not built for the hackathon. During an approved fixing a takeover is a known loss or a known gain
+   for the taker. A client funded by the operator then trades on the operator's own decisions.
 9. **Weak anchor.** Most transfers never publish an official fee; a market whose player is never transferred
    for a disclosed fee has no external anchor at all.
+10. **Haircut order in a deficit.** If deficit mode has not started and the pool covers the claims settled so far, the
+    core pays a winner in full. The keeper therefore settles in a fixed order. First it refreshes every unsettled
+    position whose loss is larger than its unpaid profit, because only such a refresh adds money to the pool. The sign
+    comes from the core's K indices, so a position that stayed unsettled over several mark moves is sorted by its net
+    result. Then the keeper liquidates every position below its maintenance margin, so that a bankruptcy starts
+    deficit mode. Only then does it refresh the positions with a gain, and it checks the margins once more. In deficit
+    mode the core holds profit back until every position is closed. Then it pays pro rata. `pnpm test:recovery` checks
+    the order, the split, and a position that stayed unsettled over two moves in opposite directions. RefreshLeg is
+    permissionless, though. A winner whose position someone else settles before the keeper liquidates a bankrupt loser
+    is still paid in full.
 
 Operational limits of this prototype:
 
