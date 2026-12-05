@@ -1,0 +1,280 @@
+# CI for every pull request, and CI plus deployment for every push to main.
+#
+# Pull request: static checks always; the chain suites and the browser tests when code that they cover changed. The
+# required check is "ci-ok" (repository ruleset on main): it fails when any job that had to run did not succeed.
+# Push to main: every job runs on the exact merged revision. Only when all of them pass does "deploy" ship that revision
+# to the server (deploy/README.md): stage next to the running release, switch on when the market is quiet, check from
+# the server and from outside (HTTP and browser smoke tests), confirm, or roll back.
+#
+# Blockchain programs and markets are never deployed or upgraded here: that stays manual.
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per pull request (a new push cancels the old run). On main the runs queue: a deployment is never cancelled
+# half-way, and when several merges wait, only the newest runs (it contains the others).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "22.23"
+  SITE: https://ballmark.fun
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chain: ${{ steps.diff.outputs.chain }}
+      web: ${{ steps.diff.outputs.web }}
+      proofs: ${{ steps.diff.outputs.proofs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # On main every suite runs: the deployed revision must have passed all of them.
+          if [ "$EVENT" != pull_request ]; then
+            echo "chain=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"
+            files="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+          else
+            files="$(git diff --name-only "$BASE...HEAD")"
+            if echo "$files" | grep -Eq '^(src|scripts|tests|programs|evm|deploy)/|^package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tsconfig'; then chain=true; else chain=false; fi
+            if [ "$chain" = true ] || echo "$files" | grep -Eq '^web/'; then web=true; else web=false; fi
+            echo "chain=$chain" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$files" | grep -Eq '^programs/(patches|oracle)/|^programs/check-proofs\.sh$'; then echo "proofs=true" >> "$GITHUB_OUTPUT"; else echo "proofs=false" >> "$GITHUB_OUTPUT"; fi
+          echo "changed files:"; echo "$files" | head -100
+
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      release: ${{ steps.pack.outputs.release }}
+      sum: ${{ steps.pack.outputs.sum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm web:typecheck
+      - run: pnpm test:unit
+      - run: pnpm web:test
+      - name: Build the web app with the deployment's program ids
+        env:
+          VITE_PROGRAM_PERCOLATOR: ${{ vars.VITE_PROGRAM_PERCOLATOR }}
+          VITE_PROGRAM_LIMIT_MATCHER: ${{ vars.VITE_PROGRAM_LIMIT_MATCHER }}
+        run: pnpm web:build
+      - name: Pack the release (push to main only)
+        id: pack
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          id="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::12}"
+          printf '{"sha":"%s","release":"%s","run":%s}\n' "$GITHUB_SHA" "$id" "$GITHUB_RUN_ID" > web/dist/release.json
+          mkdir -p stage/app
+          git archive HEAD | tar -x -C stage/app
+          cp -a web/dist stage/app/web/dist
+          tar -czf "ballmark-$id.tgz" -C stage app
+          echo "release=$id" >> "$GITHUB_OUTPUT"
+          echo "sum=$(sha256sum "ballmark-$id.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          ls -la "ballmark-$id.tgz"
+      - if: steps.pack.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: release, path: "ballmark-*.tgz", retention-days: 14, if-no-files-found: error }
+
+  programs:
+    needs: changes
+    if: needs.changes.outputs.chain == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: elf
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: programs/elf
+          key: elf-v1-${{ hashFiles('programs/build.sh', 'programs/patches/**', 'programs/oracle/**', 'programs/SHA256SUMS') }}
+      - name: Build the programs (Lean), only when their inputs changed
+        if: steps.elf.outputs.cache-hit != 'true'
+        run: bash programs/build.sh
+      - run: cd programs/elf && sha256sum -c ../SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: elf, path: programs/elf, retention-days: 3, if-no-files-found: error }
+
+  proofs:
+    needs: changes
+    if: needs.changes.outputs.proofs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash programs/check-proofs.sh
+
+  chain:
+    needs: [changes, programs]
+    if: needs.changes.outputs.chain == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SOLANA_RPC_URL: http://127.0.0.1:8899
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/localnet
+        with: { fork-url: "${{ secrets.EVM_FORK_URL }}" }
+      - run: pnpm test:e2e
+      - run: pnpm test:programs
+      - run: pnpm test:deficit
+      - run: pnpm test:recovery
+      - run: pnpm test:wallet
+      - run: pnpm test:oracle-recovery
+      - run: pnpm test:guardian-shutdown
+      - run: pnpm test:opening-dust
+      - run: pnpm test:close-band
+      - run: pnpm test:close-exact
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: chain-results, path: results/, retention-days: 14, if-no-files-found: ignore }
+
+  browser:
+    needs: [changes, programs]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOLANA_RPC_URL: http://127.0.0.1:8899
+      FAUCET_PER_IP_PER_HOUR: "200"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/localnet
+        with: { fork-url: "${{ secrets.EVM_FORK_URL }}" }
+      - name: Start the demo market with the UMA fork
+        run: |
+          set -euo pipefail
+          token="$(openssl rand -hex 32)"; echo "::add-mask::$token"
+          echo "ADMIN_TOKEN=$token" >> "$GITHUB_ENV"; export ADMIN_TOKEN="$token"
+          nohup pnpm demo:localnet "Demo Player" --uma > results/demo.log 2>&1 &
+          for i in $(seq 1 180); do grep -q "Demo market ready" results/demo.log && exit 0; sleep 2; done
+          sed -E 's#https?://[^ ]*#<url>#g' results/demo.log | tail -40; exit 1
+      - name: Browser tests (Playwright, real transactions)
+        env: { E2E_FORK_CONTROL: "http://127.0.0.1:8790", E2E_FIXING: "1" }
+        run: pnpm web:e2e
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-results
+          path: |
+            web/test-results/
+            results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  ci-ok:
+    needs: [changes, static, programs, proofs, chain, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job that had to run succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          CHAIN: ${{ needs.changes.outputs.chain }}
+          WEB: ${{ needs.changes.outputs.web }}
+          PROOFS: ${{ needs.changes.outputs.proofs }}
+        run: |
+          set -euo pipefail
+          r() { echo "$RESULTS" | jq -r --arg j "$1" '.[$j].result'; }
+          fail=0
+          need() { if [ "$(r "$1")" != success ]; then echo "::error::$1: $(r "$1")"; fail=1; else echo "$1: success"; fi; }
+          need changes; need static
+          if [ "$CHAIN" = true ] || [ "$WEB" = true ]; then need programs; fi
+          if [ "$CHAIN" = true ]; then need chain; fi
+          if [ "$WEB" = true ]; then need browser; fi
+          if [ "$PROOFS" = true ]; then need proofs; fi
+          exit $fail
+
+  deploy:
+    needs: [static, ci-ok]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-ok.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: ballmark-devnet
+      ZONE: europe-west1-b
+      VM: ballmark-1
+      RELEASE: ${{ needs.static.outputs.release }}
+      SUM: ${{ needs.static.outputs.sum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release }
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Stage the release next to the running one
+        run: |
+          set -euo pipefail
+          ssh_opts=(--zone "$ZONE" --project "$PROJECT" --tunnel-through-iap --ssh-key-expire-after=60m --quiet)
+          echo "SSH_OPTS=${ssh_opts[*]}" >> "$GITHUB_ENV"
+          for i in 1 2 3; do gcloud compute scp "ballmark-$RELEASE.tgz" "$VM":~/ "${ssh_opts[@]}" && break; [ $i = 3 ] && exit 1; sleep 10; done
+          gcloud compute ssh "$VM" "${ssh_opts[@]}" --command "sudo /usr/local/sbin/ballmark-deploy stage ballmark-$RELEASE.tgz $SUM"
+      - name: Switch it on when the market is quiet (waits up to 45 min)
+        id: activate
+        run: |
+          set -uo pipefail
+          gcloud compute ssh "$VM" $SSH_OPTS --command "sudo /usr/local/sbin/ballmark-deploy activate --wait-minutes 45"
+          code=$?
+          case $code in
+            0)  echo "result=trial" >> "$GITHUB_OUTPUT" ;;
+            76) echo "result=deferred" >> "$GITHUB_OUTPUT"
+                echo "::warning::Deployment of $RELEASE deferred: the market stayed busy or the running release unhealthy. The server applies it when the market is quiet, checks it and rolls back on failure (ballmark-deploy auto)." ;;
+            20) echo "::error::$RELEASE failed its checks on the server and was rolled back; the previous release runs."; exit 1 ;;
+            *)  echo "::error::ballmark-deploy activate exited $code"; exit 1 ;;
+          esac
+      - name: Check from outside (site, API, market data, release)
+        id: external
+        if: steps.activate.outputs.result == 'trial'
+        continue-on-error: true
+        run: node deploy/ballmark-deploy.mjs check --remote "$SITE" --expect-sha "$GITHUB_SHA" --expect-release "$RELEASE"
+      - name: Browser smoke tests against the live site
+        id: smoke
+        if: steps.activate.outputs.result == 'trial' && steps.external.outcome == 'success'
+        continue-on-error: true
+        env: { SMOKE_URL: "${{ env.SITE }}", EXPECT_SHA: "${{ github.sha }}" }
+        run: pnpm --filter @ballmark/web exec playwright test -c playwright.smoke.config.ts
+      - name: Confirm the release
+        if: steps.activate.outputs.result == 'trial' && steps.external.outcome == 'success' && steps.smoke.outcome == 'success'
+        run: gcloud compute ssh "$VM" $SSH_OPTS --command "sudo /usr/local/sbin/ballmark-deploy confirm $RELEASE"
+      - name: Roll back after a failed external check
+        if: steps.activate.outputs.result == 'trial' && (steps.external.outcome != 'success' || steps.smoke.outcome != 'success')
+        run: |
+          gcloud compute ssh "$VM" $SSH_OPTS --command "sudo /usr/local/sbin/ballmark-deploy rollback --reason external-checks-failed" || true
+          echo "::error::$RELEASE failed the external checks or the browser smoke tests and was rolled back."
+          exit 1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: smoke-results, path: web/test-results/smoke/, retention-days: 14, if-no-files-found: ignore }

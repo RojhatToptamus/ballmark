@@ -1,0 +1,3 @@
+# /etc/sudoers.d/ballmark-deploy (root:root 0440). The deploy workflow's OS Login user (service account
+# ballmark-deployer) may run the deploy tool and nothing else. SA_USER is replaced by deploy/install-host.sh.
+SA_USER ALL=(root) NOPASSWD: /usr/local/sbin/ballmark-deploy

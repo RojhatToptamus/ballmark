@@ -1,0 +1,6 @@
+{
+  "site": "https://ballmark.fun",
+  "domain": "ballmark.fun",
+  "mmOwner": "<public key of the market maker's wallet>",
+  "expectPrograms": { "percolator": "<core program id>", "limitMatcher": "<LimitMatcher program id>" }
+}

@@ -1,6 +1,7 @@
 {
   "name": "ballmark",
   "private": true,
+  "packageManager": "pnpm@9.15.9",
   "type": "module",
   "description": "Perpetual futures on football players' transfer values, anchored to official transfer fees. Hackathon prototype on Solana (Percolator).",
   "engines": {

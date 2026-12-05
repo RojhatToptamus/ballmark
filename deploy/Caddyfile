@@ -1,14 +1,34 @@
-# Caddy serves the web app and forwards /api to the guardian on the same host. It gets and renews the TLS certificate
-# by itself (Let's Encrypt) once the domain's DNS points at this server. Replace ballmark.example.org with the domain.
-ballmark.example.org {
+# Caddy serves the web app of the current release and forwards /api to the guardian on the same host. It gets and
+# renews the TLS certificate by itself (Let's Encrypt) once the domain's DNS points at this server. The domain comes
+# from BALLMARK_DOMAIN in Caddy's environment (deploy/caddy-ballmark.conf). A deployment that changes this file
+# validates it, installs it and reloads Caddy; a rollback puts the previous file back.
+{$BALLMARK_DOMAIN:ballmark.example.org} {
 	encode zstd gzip
 	# The guardian's HTTP API. Caddy sets X-Forwarded-For; the guardian trusts it (GUARDIAN_TRUST_PROXY=1).
 	handle_path /api/* {
-		reverse_proxy 127.0.0.1:8787
+		reverse_proxy 127.0.0.1:8787 {
+			# While the guardian restarts (a deployment, a crash), Caddy keeps trying to connect for up to 20 s instead of
+			# answering 502 at once. Only failed connections are retried: a request that reached the guardian is never
+			# sent twice.
+			lb_try_duration 20s
+			lb_try_interval 250ms
+		}
 	}
-	# The static web build (pnpm web:build). Unknown paths go to the app's router.
+	# The deployment's public status, for monitoring: current release, release on trial, alert (no secret in it).
+	handle /deploy-status.json {
+		root * /opt/ballmark/deploy/public
+		rewrite * /status.json
+		header Cache-Control "no-store"
+		file_server
+	}
+	# The static web build of the current release. Unknown paths go to the app's router. Hashed assets never change;
+	# everything else is revalidated, so a new release shows at once.
 	handle {
-		root * /opt/ballmark/app/web/dist
+		root * /opt/ballmark/web/current
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /assets/*
+		header @pages Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}
@@ -20,6 +40,6 @@ ballmark.example.org {
 }
 
 # The www name sends visitors to the main name.
-www.ballmark.example.org {
-	redir https://ballmark.example.org{uri} permanent
+www.{$BALLMARK_DOMAIN:ballmark.example.org} {
+	redir https://{$BALLMARK_DOMAIN:ballmark.example.org}{uri} permanent
 }
