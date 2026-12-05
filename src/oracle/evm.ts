@@ -31,13 +31,15 @@ export interface Assertion {
 }
 export interface AssertedEvent { assertionId: string; feeEur: bigint; assertedAt: number; asserter: string; player: string; evidence: string; block: number; txHash: string }
 
+const LOG_RANGE = 10_000;
 const hex32 = (k: PublicKey) => `0x${k.toBuffer().toString("hex")}`;
 
 export class EvmOracle {
   readonly provider: JsonRpcProvider; readonly wallet: Wallet; readonly address: string;
   private c: Contract; private parts: Promise<{ oo: Contract; token: Contract; wormhole: Contract; bond: bigint; liveness: number }> | null = null;
   constructor(rpc: string, address: string, privateKey: string) {
-    this.provider = new JsonRpcProvider(rpc, undefined, { staticNetwork: true });
+    // no response cache: a nonce read right after a mined transaction must be the new one
+    this.provider = new JsonRpcProvider(rpc, undefined, { staticNetwork: true, cacheTimeout: -1 });
     this.wallet = new Wallet(privateKey, this.provider);
     this.address = getAddress(address);
     this.c = new Contract(this.address, TRANSFER_FEE_ORACLE_ABI, this.wallet);
@@ -92,8 +94,12 @@ export class EvmOracle {
   }
   /** Sequence of the message somebody published for this assertion, or null. */
   async publishedSequence(assertionId: string, fromBlock: number): Promise<bigint | null> {
-    const logs = await this.c.queryFilter(this.c.filters.Published(assertionId), fromBlock);
-    return logs.length ? ((logs[0] as EventLog).args.sequence as bigint) : null;
+    const head = await this.provider.getBlockNumber();
+    for (let from = fromBlock; from <= head; from += LOG_RANGE) { // public endpoints limit the block range of a log query
+      const logs = await this.c.queryFilter(this.c.filters.Published(assertionId), from, Math.min(from + LOG_RANGE - 1, head));
+      if (logs.length) return (logs[0] as EventLog).args.sequence as bigint;
+    }
+    return null;
   }
   /** Assertions for `market` in blocks `from`..`to`, whoever made them. */
   async asserted(market: PublicKey, from: number, to: number): Promise<AssertedEvent[]> {

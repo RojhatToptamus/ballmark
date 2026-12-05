@@ -41,7 +41,8 @@ export class TestGuardian implements VaaSource {
   async fetch(emitterChain: number, emitterAddress: Buffer, sequence: bigint): Promise<Buffer | null> {
     if (!this.evm) throw new Error("this test guardian observes no EVM chain");
     const core = new Contract(this.evm.wormhole, WORMHOLE_ABI, this.evm.provider);
-    const logs = (await core.queryFilter(core.filters.LogMessagePublished(`0x${emitterAddress.subarray(12).toString("hex")}`))) as EventLog[];
+    const head = await this.evm.provider.getBlockNumber(); // the local chain is a fork: only its newest blocks matter
+    const logs = (await core.queryFilter(core.filters.LogMessagePublished(`0x${emitterAddress.subarray(12).toString("hex")}`), Math.max(0, head - 5_000), head)) as EventLog[];
     const log = logs.find((l) => l.args.sequence === sequence);
     if (!log) return null;
     const block = await log.getBlock();

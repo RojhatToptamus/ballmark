@@ -88,8 +88,8 @@ export async function deployPrograms(chain: Chain, say: (s: string) => void = co
 /** Deploy the programs if needed, then create a fresh Dex, a test-USDC mint and one closed market (maxOi = 1) whose
  *  oracle authority is the EwmaOracle program address, fed by a new fixing feed. The feed accepts verified transfer
  *  fees from one EVM contract (TRANSFER_FEE_ORACLE; on localnet the test emitter if unset) and opening prices from
- *  the admin. `keyOracle`: program tests only, a market whose oracle authority is a key the test holds. */
-export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeholderPrice: bigint; say?: (s: string) => void; keyOracle?: boolean }): Promise<Deployment> {
+ *  the admin. `transferFeeOracle`: the contract's address, instead of the configured one. `keyOracle`: program tests only, a market whose oracle authority is a key the test holds. */
+export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeholderPrice: bigint; say?: (s: string) => void; keyOracle?: boolean; transferFeeOracle?: string }): Promise<Deployment> {
   const say = opts.say ?? console.log, admin = chain.payer;
   if (!opts.player.name.trim()) throw new Error("the player name is required");
   if (IS_LOCAL && (await chain.conn.getBalance(admin.publicKey)) < 20 * LAMPORTS_PER_SOL)
@@ -119,7 +119,7 @@ export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeh
     testOracleKey = Keypair.generate();
     signatures.createMarket = await create(testOracleKey.publicKey);
   } else {
-    const emitter = ORACLE.transferFeeOracle ?? (IS_LOCAL ? LOCAL_TEST_EMITTER : null);
+    const emitter = opts.transferFeeOracle ?? ORACLE.transferFeeOracle ?? (IS_LOCAL ? LOCAL_TEST_EMITTER : null);
     if (!emitter) throw new Error("set TRANSFER_FEE_ORACLE to the address of the TransferFeeOracle contract (docs/ORACLE.md): the market's feed accepts verified fees from this contract only, and it cannot be changed later");
     const emitterAddress = emitter.slice(2).toLowerCase().padStart(64, "0");
     const config = Keypair.generate(), feed = Keypair.generate(), [oracleAuthority, bump] = O.deriveOracleAuthority(programs.ewmaOracle, config.publicKey);

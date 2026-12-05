@@ -6,9 +6,17 @@
 //   pnpm test:e2e        (terminal 2)   → results/e2e-<cluster>.md
 //
 // Covers: market creation, the public API and the test faucet, opening auction, deposits, long/short through the
-// order book, internal oracle, withdrawal with an open position, official transfer fixing (5 → 10) with liquidation
-// and ADL, the market continuing at the new price, closing, withdrawal, conservation of money, and the indexed
-// history (mark, trades, events, account activity) against what the run did on-chain.
+// order book, the on-chain oracle following trades, withdrawal with an open position, an official transfer fee from
+// its assertion on UMA to the fixing on Solana (5 → 10) with liquidation and ADL, a false assertion that is disputed,
+// the market continuing at the new price, closing, withdrawal, conservation of money, and the indexed history (mark,
+// trades, events, account activity) against what the run did on-chain.
+//
+// The EVM side. On a local validator: anvil as a fork of Sepolia (tests/evm.ts), so UMA's Optimistic Oracle and the
+// Wormhole core contract are the deployed ones; the challenge period is skipped by moving the fork's clock, UMA's
+// vote is a mock, and the Wormhole message is signed by the local test guardian. Needs Foundry (anvil, and
+// `cd evm && forge build`) and a Sepolia endpoint to fork from (EVM_FORK_URL; a public one by default).
+// On devnet: Sepolia itself (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE), the real challenge period and the
+// real Wormhole guardians; the dispute part is left out, because nobody can decide UMA's vote there.
 //
 // The API listens on GUARDIAN_HOST:GUARDIAN_PORT and the fixture document server on GUARDIAN_PORT + 1.
 import crypto from "crypto";
@@ -21,9 +29,16 @@ import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { TxFailure } from "../src/sdk/errors.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client, User } from "../src/client.ts";
-import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, FAUCET, GUARDIAN, ROOT, RPC, IS_LOCAL } from "../src/config.ts";
+import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, FAUCET, GUARDIAN, ORACLE, ROOT, RPC, IS_LOCAL } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
+import { EvmOracle } from "../src/oracle/evm.ts";
+import { deployTransferFeeOracle, SEPOLIA } from "../src/oracle/evm-deploy.ts";
+import { deliverFee } from "../src/oracle/deliver.ts";
+import { TestGuardian } from "../src/oracle/test-guardian.ts";
+import { WormholescanSource, type VaaSource } from "../src/oracle/wormhole.ts";
+import { parseFeed } from "../src/oracle/programs.ts";
+import { Fork } from "./evm.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
 import type { Activity, BookSnapshot, FaucetCooldown, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page, PublicConfig, Trade, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
@@ -45,7 +60,26 @@ out("Every step is a real transaction; balances are read from on-chain accounts.
 
 // ------------------------------------------------------------------ 1. deployment and market creation
 out("## 1. Deployment and market creation");
-const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
+// The EVM side first: the market's feed is bound to the address of the TransferFeeOracle contract for good.
+const BOND = 1_000_000_000n; // 1,000 test tokens (6 decimals)
+let fork: Fork | null = null, evm: EvmOracle, vaas: VaaSource, fromBlock: number | null = ORACLE.evmFromBlock;
+if (IS_LOCAL) {
+  fork = await Fork.start();
+  const contract = await deployTransferFeeOracle(fork.wallet(0), { ...SEPOLIA, bond: BOND, livenessSeconds: 7_200, consistencyLevel: 200 });
+  evm = new EvmOracle(fork.rpc, contract.address, fork.wallet(1).privateKey);
+  await fork.mint(evm.wallet.address, 10n * BOND);
+  vaas = new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore });
+  fromBlock = contract.block;
+  await new TestGuardian().init(chain, ORACLE.wormholeProgram);
+} else {
+  if (!ORACLE.evmRpc || !ORACLE.evmPrivateKey || !ORACLE.transferFeeOracle) throw new Error("off localnet this run needs EVM_RPC_URL, EVM_PRIVATE_KEY and TRANSFER_FEE_ORACLE (docs/ORACLE.md)");
+  evm = new EvmOracle(ORACLE.evmRpc, ORACLE.transferFeeOracle, ORACLE.evmPrivateKey);
+  vaas = new WormholescanSource(ORACLE.wormholescan);
+}
+const liveness = (await evm.info()).liveness;
+out(`- TransferFeeOracle \`${evm.address}\` on ${fork ? "a local fork of Sepolia" : "Sepolia"}: bond ${(await evm.info()).bond / 1_000_000n} test tokens, challenge period ${liveness} s`);
+const d = await bootstrap(chain, { player: { name: "Demo Player", club: "Test FC (fictional)", position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {}, transferFeeOracle: evm.address });
+const feedState = async () => parseFeed(await chain.data(d.oracle!.feed));
 const c = new Client(chain, d);
 out(`- core \`${d.percolator.toBase58()}\`, LimitMatcher \`${d.limitMatcher.toBase58()}\``);
 out(`- market \`${d.market.toBase58()}\` (CreateMarket \`${d.signatures.createMarket}\`)`);
@@ -53,7 +87,7 @@ let mk = await c.market();
 check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, `market created 1x (imBps ${mk.imBps}) and closed (maxOi ${mk.maxOi}); placeholder price ${usd(mk.markPrice)}`);
 
 const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
-const oracle = new AdminApprovalOracle(DATA, d.market);
+const oracle = new UmaTransferOracle(DATA, d.market, { evm, vaas, emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock });
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });
@@ -77,22 +111,12 @@ const early = await call("POST", "/fixings", { player: "Demo Player", feeEur: "7
 const earlyReview = await call("POST", `/fixings/${early.body.id}/review`, {}, true);
 await call("POST", `/fixings/${early.body.id}/reject`, { note: "the market has not opened" }, true);
 check(early.status === 201 && earlyReview.status === 409, `before the opening a transfer claim cannot be taken under review (HTTP ${earlyReview.status}: ${earlyReview.body.error})`);
-// a guardian that holds an approved claim for a market that has not opened must leave the market alone
-// (its own claims, but the market's store, so that an oracle update it might send is recorded with its kind)
-const scratch = fs.mkdtempSync(path.join(DATA, "pre-opening-")), oracle2 = new AdminApprovalOracle(scratch, d.market);
-const g2 = new Guardian(chain, d, admin, oracle2, DATA, () => {});
-const approved = await oracle2.propose({ player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", documentBase64: Buffer.from("fictional").toString("base64"), documentContentType: "text/plain" });
-oracle2.decide(approved.id, "REVIEW", "test"); oracle2.decide(approved.id, "APPROVE", "test");
-await g2.tick();
-const untouched = await c.market();
-g2.store.close(); fs.rmSync(scratch, { recursive: true, force: true });
-check(untouched.markPrice === 1_000_000n && untouched.maxOi === 1n, `a guardian with an approved claim ignores it until the market has opened: mark ${usd(untouched.markPrice)}, maxOi ${untouched.maxOi}`);
 const cfgRes = await call("GET", "/config"), pub = cfgRes.body as PublicConfig;
-const cfgText = JSON.stringify(pub), secret = d.oracle.secretKey;
 check(pub.market.address === d.market.toBase58() && pub.programs.percolator === d.percolator.toBase58() && pub.mint === d.mint.toBase58() && pub.vault === d.vault.toBase58()
-  && pub.market.oracleAuthority === d.oracle.publicKey.toBase58() && pub.market.player.name === "Demo Player" && pub.market.params.imBps === 10_000 && pub.market.params.impactFeeBps === 10_000
-  && !cfgText.includes(Buffer.from(secret).toString("base64")) && !cfgText.includes([...secret].join(",")),
-  `GET /config publishes the deployment's public keys and risk parameters (1x, impact fee ${pub.market.params.impactFeeBps} bps) and not the oracle secret key`);
+  && pub.market.oracleAuthority === d.oracle!.oracleAuthority.toBase58() && pub.market.player.name === "Demo Player" && pub.market.params.imBps === 10_000 && pub.market.params.impactFeeBps === 10_000,
+  `GET /config publishes the deployment's public keys and risk parameters (1x, impact fee ${pub.market.params.impactFeeBps} bps); the oracle authority is the oracle program's address ${pub.market.oracleAuthority}`);
+const keyTry = await chain.simulate([L.updateOracle(d.percolator, { market: d.market, oracleAuth: admin.publicKey, price: 2_000_000n })]);
+check(keyTry === 102, `UpdateOracle signed by the admin key is refused by the core (${keyTry} ${L.leanErrorName(keyTry ?? 0)}): no key can set the mark`);
 let st = (await call("GET", "/state")).body as MarketState;
 check(st.phase === "PRE_OPENING" && st.maxOi === "1", `GET /state: phase ${st.phase}, maxOi ${st.maxOi}`);
 const visitor = Keypair.generate().publicKey;
@@ -177,7 +201,7 @@ await until("keeper refreshes alice", async () => (await c.view(alice.portfolio)
 const s1 = await snapshot();
 const mark1 = s1.mark;
 mk = await c.market();
-check(mark1 > Q(5) && mk.premiumE6 < prem0, `the guardian's follower rule moved the mark to ${usd(mark1)}; remaining premium ${Number(mk.premiumE6) / 1e4}%`);
+check(mark1 > Q(5) && mk.premiumE6 < prem0, `the on-chain oracle followed the trade premium: a crank moved the mark to ${usd(mark1)}; remaining premium ${Number(mk.premiumE6) / 1e4}%`);
 check(near(s1.totals.get("alice")! - aliceBefore, (Q(300) * (mark1 - Q(5))) / E6, 5n), `alice's on-chain profit = 300 × (${usd(mark1)} − 5) = ${usd((Q(300) * (mark1 - Q(5))) / E6)} · actual: ${usd(s1.totals.get("alice")! - aliceBefore)}`);
 await table("After trading");
 
@@ -199,26 +223,58 @@ check(proposal.status === 201 && claimRes.status === "PROPOSED" && claimRes.docu
 await sleep(6_000);
 mk = await c.market();
 check(mk.maxOi !== 1n && mk.markPrice < Q(5.01) && oracle.get(id)!.status === "PROPOSED", "a proposal alone changes nothing: after 6 s the mark and the cap are unchanged, status PROPOSED");
-check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 409, "approval that skips the review step is rejected (HTTP 409)");
-check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a non-admin cannot start the review (HTTP 401)");
-await call("POST", `/fixings/${id}/review`, { note: "checking the document" }, true);
-await until("guardian disables new positions", async () => (await c.market()).maxOi === 1n);
-out("\nDuring the review (the mark is still the old one), attempted on-chain:\n");
-check((await chain.simulate(await c.takeIxs(dave, maker, { side: "buy", qty: Q(10), limitPrice: Q(5.2) }))) === 114, "opening a new position: rejected by the core (114)");
-check((await codeOf(c.bilateral(dave, maker, 1, Q(10)))) === null, "mutual close at the old mark (dave and maker, 10 units): accepted — cannot be prevented");
+check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 409, "nobody can approve a fee: POST /fixings/:id/approve is refused (HTTP 409); UMA decides");
+check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a non-admin cannot have the guardian submit the proposal (HTTP 401)");
+const reviewed = (await call("POST", `/fixings/${id}/review`, { note: "document checked; submitting to UMA" }, true)).body as TransferClaimView;
+const onUma = await evm.assertion(reviewed.uma?.assertionId ?? "0x");
+check(reviewed.status === "UNDER_REVIEW" && onUma !== null && onUma.feeEur === F && onUma.market.equals(d.market.toBuffer()) && !onUma.resolved && reviewed.uma!.challengeEndsAt === onUma.expiresAt,
+  `the administrator takes the proposal under review: the guardian asserts it on UMA with its bond (assertion ${reviewed.uma?.assertionId.slice(0, 18)}…); the challenge period ends ${new Date((reviewed.uma?.challengeEndsAt ?? 0) * 1000).toISOString()}`);
+out("\nDuring the challenge period nothing has reached Solana. The market is open and prices itself:\n");
+await sleep(6_000);
+mk = await c.market();
+let feed = await feedState();
+check(mk.maxOi !== 1n && feed.fixings === 0n && !feed.active && (await call("GET", "/state")).body.phase === "FIXING_UNDER_REVIEW", `the open-interest cap is unchanged (${usd(mk.maxOi)} units), the feed holds no verified fee, phase FIXING_UNDER_REVIEW`);
+const openDuring = await chain.simulate(await c.takeIxs(dave, maker, { side: "buy", qty: Q(10), limitPrice: Q(5.2) }));
+check(openDuring === null, `opening a new position: ${openDuring === null ? "accepted" : `rejected (${openDuring})`}`);
+check((await codeOf(c.bilateral(dave, maker, 1, Q(10)))) === null, "mutual close at the mark (dave and maker, 10 units): accepted");
 await c.placeOrder(dave, { index: 0, side: "ask", price: (await c.market()).markPrice, qty: Q(10) });
 const handoff = await codeOf(c.take(erin, dave, { side: "buy", qty: Q(10) }));
-check(handoff === null, `hand-off (dave sells 10 units of his long to erin at the old mark): ${handoff === null ? "accepted — cannot be prevented" : `rejected (${handoff} ${L.leanErrorName(handoff)})`}`);
+check(handoff === null, `hand-off (dave sells 10 units of his long to erin at the mark): ${handoff === null ? "accepted" : `rejected (${handoff} ${L.leanErrorName(handoff)})`}`);
 vb = await c.view(bob.portfolio);
 const bobFree = vb.withdrawable;
 const wd = await codeOf(c.withdraw(bob, Q(1500)));
 check(wd === null, `the side about to lose (bob, short) withdraws 1,500 USDC of free collateral (withdrawable ${usd(bobFree)}): ${wd === null ? "accepted — cannot be prevented" : `rejected (${wd})`}`);
-await table("Just before approval");
+
+if (fork) {
+  out("\nA false assertion, made on the contract directly by somebody else, and disputed:\n");
+  const liar = new EvmOracle(fork.rpc, evm.address, fork.wallet(2).privateKey), disputer = new EvmOracle(fork.rpc, evm.address, fork.wallet(3).privateKey);
+  await fork.mint(liar.wallet.address, BOND); await fork.mint(disputer.wallet.address, BOND);
+  const vote = await fork.mockVote();
+  const bal = async (o: EvmOracle) => (await (await o.info()).token.balanceOf(o.wallet.address)) as bigint;
+  const lie = await liar.assert(d.market, 50_000_000n, "Demo Player", "https://example.org/not-a-disclosure");
+  await until("the guardian finds the assertion", async () => oracle.byAssertion(lie.assertionId) !== undefined);
+  await disputer.dispute(lie.assertionId);
+  await until("the guardian sees the dispute", async () => oracle.byAssertion(lie.assertionId)!.uma!.disputed);
+  check(oracle.byAssertion(lie.assertionId)!.status === "UNDER_REVIEW" && !(await evm.settle(lie.assertionId)), `an assertion of EUR 50,000,000 by ${liar.wallet.address.slice(0, 10)}… appears as a claim; ${disputer.wallet.address.slice(0, 10)}… disputes it with an equal bond; it cannot be settled before UMA's vote`);
+  await (await vote.decideLast(false)).wait();
+  await until("the false claim is rejected", async () => oracle.byAssertion(lie.assertionId)!.status === "REJECTED");
+  feed = await feedState();
+  check((await bal(liar)) === 0n && (await bal(disputer)) === BOND + BOND / 2n && feed.fixings === 0n, `UMA's vote (a mock on the fork) says false: the claim is REJECTED, the liar lost its bond, the disputer holds ${(await bal(disputer)) / 1_000_000n} (its bond back and half of the liar's; UMA keeps the other half); nothing reached Solana`);
+}
+await table("Before the challenge period ends");
 const s2 = await snapshot();
 const pre = s2.totals, markPre = s2.mark;
 const qtyPre = { alice: (await c.view(alice.portfolio)).qty };
 
-await call("POST", `/fixings/${id}/approve`, { note: "disclosure verified" }, true);
+out("\nThe challenge period ends without a dispute of the true assertion:\n");
+if (fork) await fork.advance(liveness + 1);
+await until("the guardian closes the market for the walk", async () => (await c.market()).maxOi === 1n, (liveness + 1_800) * 1000);
+const closedTry = await chain.simulate(await c.takeIxs(dave, maker, { side: "buy", qty: Q(10), limitPrice: (await c.market()).markPrice * 103n / 100n }));
+feed = await feedState();
+const carrying = oracle.get(id)!;
+check(feed.price === F && feed.assertionId === reviewed.uma!.assertionId && carrying.uma!.wormholeSequence !== null && carrying.uma!.delivered,
+  `the guardian settled the assertion on UMA, published the fee to Wormhole (sequence ${carrying.uma!.wormholeSequence}) and brought the signed message to Solana: the feed holds ${usd(feed.price)} for assertion ${feed.assertionId?.slice(0, 18)}…`);
+check(closedTry === 114, `during the walk the market is closed to new positions: opening one is rejected by the core (${closedTry})`);
 await until("carry to F", async () => oracle.get(id)!.status === "DONE", 900_000);
 mk = await c.market();
 const claim = oracle.get(id)!;
@@ -287,7 +343,7 @@ await until("the indexer catches up", async () => (g.indexer.health.lastSlot ?? 
 const points = ((await call("GET", "/history/mark?limit=5000")).body as MarkHistory).points, kind = (k: string) => points.filter((p) => p.kind === k);
 check(kind("opening").length === 1 && kind("opening")[0].price === "5000000" && kind("carry").length === claim.execution?.steps && kind("carry").at(-1)?.price === F.toString()
   && kind("follow").length > 0 && kind("unknown").length === 0 && points.every((p, i) => i === 0 || p.slot > points[i - 1].slot),
-  `mark history: the opening at 5, ${kind("follow").length} follower and ${kind("heartbeat").length} heartbeat updates, ${kind("carry").length} carry steps ending at ${usd(F)}; every point is a confirmed oracle update the guardian sent`);
+  `mark history: the opening at 5, ${kind("follow").length} follower and ${kind("heartbeat").length} heartbeat updates, ${kind("carry").length} carry steps ending at ${usd(F)}; every point is a confirmed update by the on-chain oracle`);
 const trades = ((await call("GET", "/history/trades?limit=100")).body as Page<Trade>).items;
 // the first fill between two users (the list is newest first; the bilateral closes later repeat the same pairs)
 const tradeOf = (taker: User, maker: User) => trades.filter((t) => t.taker.owner === taker.kp.publicKey.toBase58() && t.maker.owner === maker.kp.publicKey.toBase58()).at(-1);
@@ -317,7 +373,7 @@ check(summary?.address === d.market.toBase58() && summary.trades24h === allTrade
   && summary.mark24h !== null && summary.mark24h[0]?.p === "5000000" && summary.mark24h.length >= 2 && summary.mark24h.length <= 48 && summary.mark24h.every((q, i, a) => i === 0 || q.t >= a[i - 1].t),
   `GET /markets: ${summary?.trades24h} trades and ${usd(BigInt(summary?.volume24hUsdc ?? "0"))} test USDC volume in 24 h, the sum of the indexed trades; opening at 5; no mark 24 h ago (the market is younger); history indexed from its creation; mark series of ${summary?.mark24h?.length} points from the opening at 5 to ${usd(BigInt(summary?.mark24h?.at(-1)?.p ?? "0"))}`);
 
-g.stop(); api.close(); docServer.close();
+g.stop(); api.close(); docServer.close(); fork?.stop();
 out(`\n## Transfer claim record\n\n\`\`\`json\n${JSON.stringify({ ...claim, document: { ...claim.document, file: path.relative(ROOT, claim.document.file) } }, null, 1)}\n\`\`\``);
 out(`\n## Transaction signatures (${chain.log.length})\n\n| # | transaction | signature |\n|---|---|---|`);
 chain.log.forEach((l, i) => out(`| ${i + 1} | ${l.label} | \`${l.sig}\` |`));
