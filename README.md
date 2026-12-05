@@ -152,6 +152,9 @@ address (behind Caddy, the forwarded address, `GUARDIAN_TRUST_PROXY=1`), sign-in
 the site's own origin (HTTP 403). The guardian writes every sign-in and every operator action, with the username, the
 client address and the time, to its log and to the `audit` table of its store. No API route serves the audit.
 
+`GUARDIAN_CHECK_CONFIG=1 pnpm guardian` loads and checks the configuration, including the operator account, and exits
+with 0 or 1 without starting anything. It prints the name of each check and its outcome, never a value.
+
 This authenticates the operator to the guardian only. The guardian still holds the hot keys.
 
 ### HTTP API
