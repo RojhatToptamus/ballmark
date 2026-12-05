@@ -22,7 +22,7 @@ const OBSERVE = `${CLASSIC_SCROLLBARS}
 window.__shifts = [];
 new PerformanceObserver((list) => {
   for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ t: e.startTime, v: e.value, what: (e.sources || []).map((s) =>
-    (s.node && s.node.nodeType === 1 ? s.node.tagName.toLowerCase() + "." + String(s.node.className).split(" ")[0] + " \"" + (s.node.textContent || "").trim().slice(0, 30) + "\"" : "text")
+    (s.node && s.node.nodeType === 1 ? s.node.tagName.toLowerCase() + "." + String(s.node.className).split(" ")[0] + " [" + (s.node.textContent || "").trim().slice(0, 30) + "]" : "text")
     + " y " + Math.round(s.previousRect.y) + "→" + Math.round(s.currentRect.y) + " x " + Math.round(s.previousRect.x) + "→" + Math.round(s.currentRect.x)).join("; ") });
 }).observe({ type: "layout-shift", buffered: true });`;
 
