@@ -24,5 +24,8 @@ if [ ! -f "$WORMHOLE_SO" ]; then echo "Wormhole core program not found. Run: bas
 PORT="${LOCALNET_RPC_PORT:-8899}"
 EXTRA=()
 if [ "$PORT" != "8899" ]; then EXTRA=(--faucet-port "$((PORT + 2))" --gossip-port "$((PORT + 3))" --dynamic-port-range "$((PORT + 10))-$((PORT + 40))"); fi
+# LOCALNET_TICKS_PER_SLOT shortens the slot for test runs (CI uses 16: about 130 ms per slot instead of about 400 ms).
+# Programs and the guardian count slots, so only wall time changes. Unset, the validator's default applies.
+if [ -n "${LOCALNET_TICKS_PER_SLOT:-}" ]; then EXTRA+=(--ticks-per-slot "$LOCALNET_TICKS_PER_SLOT"); fi
 exec "$VALIDATOR" --reset --quiet --ledger "$DATA/ledger" --rpc-port "$PORT" --limit-ledger-size 1000000 \
   --bpf-program 3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5 "$WORMHOLE_SO" ${EXTRA[@]+"${EXTRA[@]}"}

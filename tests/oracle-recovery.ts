@@ -53,7 +53,7 @@ const contract = await deployTransferFeeOracle(fork.wallet(0), { ...SEPOLIA, bon
 const relayKey = fork.wallet(1).privateKey; // an anvil test key: it holds value on the local fork only
 const evm = new EvmOracle(fork.rpc, contract.address, relayKey);
 await fork.mint(evm.wallet.address, 10n * BOND);
-const signer = new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore });
+const signer = new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore, fromBlock: contract.block });
 await new TestGuardian().init(chain, ORACLE.wormholeProgram);
 const d = await bootstrap(chain, { player: { name: "Restart Player", club: "Test FC (fictional)", position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {}, transferFeeOracle: evm.address });
 const c = new Client(chain, d), o = d.oracle!;

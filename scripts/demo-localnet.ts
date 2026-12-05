@@ -82,7 +82,7 @@ const d = await bootstrap(chain, { player: { name, club: values.club ?? "Saltmar
 console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (closed)`);
 
 // 2. guardian and API, as `pnpm guardian` runs them
-const link: UmaLink | null = evm && fork ? { evm, vaas: new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore }), emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations } : null;
+const link: UmaLink | null = evm && fork ? { evm, vaas: new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore, fromBlock: fromBlock! }), emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations } : null;
 const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });

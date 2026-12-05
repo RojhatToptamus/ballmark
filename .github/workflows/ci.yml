@@ -32,30 +32,65 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       chain: ${{ steps.diff.outputs.chain }}
       web: ${{ steps.diff.outputs.web }}
       proofs: ${{ steps.diff.outputs.proofs }}
+      reused: ${{ steps.tested.outputs.run }}
     steps:
+      # Pull requests test their head commit (not GitHub's merge ref), so that a push to main can find the run that
+      # tested its exact tree.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha || github.sha }}" }
+      # Push to main: if a pull_request run of this workflow in this repository tested a commit with exactly this tree
+      # and its ci-ok job succeeded, the suites do not run again. Every fact comes from the GitHub API, nothing from
+      # an artifact. An API error, no such run or any difference runs everything.
+      - id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          heads="$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .head.sha')" || heads=""
+          for h in $heads; do
+            [ "$(gh api "repos/$REPO/git/commits/$h" --jq .tree.sha)" = "$tree" ] || continue
+            runs="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$h&status=success&per_page=20" \
+              --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and .head_repository.full_name == \"$REPO\" and .head_sha == \"$h\") | .id")" || continue
+            for id in $runs; do
+              ok="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "ci-ok" and .conclusion == "success")] | length')" || continue
+              if [ "$ok" = 1 ]; then
+                echo "run=$id" >> "$GITHUB_OUTPUT"
+                echo "Tree $tree passed in pull request run $GITHUB_SERVER_URL/$REPO/actions/runs/$id (head $h); the suites are not run again." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
+          done
+          echo "No successful pull request run tested tree $tree: every suite runs." >> "$GITHUB_STEP_SUMMARY"
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          REUSED: ${{ steps.tested.outputs.run }}
         run: |
           set -euo pipefail
-          # On main every suite runs: the deployed revision must have passed all of them.
+          # On main every suite runs, unless its exact tree already passed them: the deployed revision must have passed all of them.
           if [ "$EVENT" != pull_request ]; then
-            echo "chain=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"
+            if [ -n "$REUSED" ]; then run=false; else run=true; fi
+            echo "chain=$run" >> "$GITHUB_OUTPUT"; echo "web=$run" >> "$GITHUB_OUTPUT"
             files="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
           else
             files="$(git diff --name-only "$BASE...HEAD")"
-            if echo "$files" | grep -Eq '^(src|scripts|tests|programs|evm|deploy)/|^package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tsconfig'; then chain=true; else chain=false; fi
+            if echo "$files" | grep -Eq '^(src|scripts|tests|programs|evm|deploy)/|^package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tsconfig|^\.github/'; then chain=true; else chain=false; fi
             if [ "$chain" = true ] || echo "$files" | grep -Eq '^web/'; then web=true; else web=false; fi
             echo "chain=$chain" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Eq '^programs/(patches|oracle)/|^programs/check-proofs\.sh$'; then echo "proofs=true" >> "$GITHUB_OUTPUT"; else echo "proofs=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -z "$REUSED" ] && echo "$files" | grep -Eq '^programs/(patches|oracle)/|^programs/check-proofs\.sh$'; then echo "proofs=true" >> "$GITHUB_OUTPUT"; else echo "proofs=false" >> "$GITHUB_OUTPUT"; fi
           echo "changed files:"; echo "$files" | head -100
 
   static:
@@ -66,6 +101,7 @@ jobs:
       sum: ${{ steps.pack.outputs.sum }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}" }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
@@ -106,6 +142,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}" }
       - id: elf
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -125,33 +162,48 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}" }
+      - run: bash programs/build.sh
       - run: bash programs/check-proofs.sh
 
   chain:
     needs: [changes, programs]
     if: needs.changes.outputs.chain == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: golden-path, suites: "e2e" }
+          - { shard: oracle-restarts, suites: "oracle-recovery opening-dust programs close-band" }
+          - { shard: deficit, suites: "deficit recovery" }
+          - { shard: wallet-and-service, suites: "wallet guardian-shutdown close-exact" }
+    name: chain (${{ matrix.shard }})
     env:
       SOLANA_RPC_URL: http://127.0.0.1:8899
+      # Test speed only (production defaults are unchanged): about 130 ms slots, a 50 ms confirmation poll.
+      LOCALNET_TICKS_PER_SLOT: "16"
+      TX_POLL_MS: "50"
+      E2E_POLL_MS: "100"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The anvil fork uses the public Sepolia endpoint (tests/evm.ts). A free-tier endpoint (10-block eth_getLogs)
-      # fails the relay's event scan on the fork, so the EVM_FORK_URL secret is not used here.
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}" }
       - uses: ./.github/actions/localnet
-      - run: pnpm test:e2e
-      - run: pnpm test:programs
-      - run: pnpm test:deficit
-      - run: pnpm test:recovery
-      - run: pnpm test:wallet
-      - run: pnpm test:oracle-recovery
-      - run: pnpm test:guardian-shutdown
-      - run: pnpm test:opening-dust
-      - run: pnpm test:close-band
-      - run: pnpm test:close-exact
+      - name: Suites ${{ matrix.suites }}
+        env: { SUITES: "${{ matrix.suites }}" }
+        run: |
+          set -uo pipefail
+          fail=0
+          for s in $SUITES; do
+            t0=$(date +%s)
+            if pnpm "test:$s"; then r=passed; else r=FAILED; fail=1; fi
+            echo "| $s | $r | $(( $(date +%s) - t0 )) s |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $fail
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: chain-results, path: results/, retention-days: 14, if-no-files-found: ignore }
+        with: { name: "chain-results-${{ matrix.shard }}", path: results/, retention-days: 14, if-no-files-found: ignore }
 
   browser:
     needs: [changes, programs]
@@ -161,8 +213,11 @@ jobs:
     env:
       SOLANA_RPC_URL: http://127.0.0.1:8899
       FAUCET_PER_IP_PER_HOUR: "200"
+      LOCALNET_TICKS_PER_SLOT: "16"
+      TX_POLL_MS: "50"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}" }
       # The anvil fork uses the public Sepolia endpoint (tests/evm.ts). A free-tier endpoint (10-block eth_getLogs)
       # fails the relay's event scan on the fork, so the EVM_FORK_URL secret is not used here.
       - uses: ./.github/actions/localnet

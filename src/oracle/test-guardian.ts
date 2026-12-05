@@ -15,8 +15,10 @@ type Body = Pick<Vaa, "timestamp" | "nonce" | "emitterChain" | "emitterAddress" 
 
 export class TestGuardian implements VaaSource {
   private key = new SigningKey(id("ballmark local test guardian"));
-  /** `evm`: a local EVM chain whose Wormhole core contract this guardian observes (the end-to-end run on anvil). */
-  constructor(private evm?: { provider: Provider; wormhole: string }) {}
+  /** `evm`: a local EVM chain whose Wormhole core contract this guardian observes (the end-to-end run on anvil), and
+   *  the first block to search: on a fork, a block before the fork is answered by the upstream endpoint, and endpoints
+   *  limit the block range of eth_getLogs (some to 10 blocks). Pass the block where the emitter was deployed. */
+  constructor(private evm?: { provider: Provider; wormhole: string; fromBlock: number }) {}
   get address(): Buffer { return Buffer.from(computeAddress(this.key).slice(2), "hex"); }
   /** The signed message in Wormhole's wire format (guardian set 0, one signature). */
   sign(b: Body): Buffer {
@@ -43,8 +45,8 @@ export class TestGuardian implements VaaSource {
   async fetch(emitterChain: number, emitterAddress: Buffer, sequence: bigint): Promise<Buffer | null> {
     if (!this.evm) throw new Error("this test guardian observes no EVM chain");
     const core = new Contract(this.evm.wormhole, WORMHOLE_ABI, this.evm.provider);
-    const head = await this.evm.provider.getBlockNumber(); // the local chain is a fork: only its newest blocks matter
-    const logs = (await core.queryFilter(core.filters.LogMessagePublished(`0x${emitterAddress.subarray(12).toString("hex")}`), Math.max(0, head - 5_000), head)) as EventLog[];
+    const head = await this.evm.provider.getBlockNumber();
+    const logs = (await core.queryFilter(core.filters.LogMessagePublished(`0x${emitterAddress.subarray(12).toString("hex")}`), this.evm.fromBlock, head)) as EventLog[];
     const log = logs.find((l) => l.args.sequence === sequence);
     if (!log) return null;
     const block = await log.getBlock();
