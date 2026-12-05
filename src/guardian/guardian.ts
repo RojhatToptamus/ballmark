@@ -103,6 +103,7 @@ export class Guardian {
     const market = d.market.toBase58();
     this.lockFile = path.join(dataDir, `guardian-${market}.lock`);
     this.store = new Store(path.join(dataDir, `store.${CLUSTER}.${market}.sqlite`));
+    this.store.claimStateVersion();
     this.dataDir = dataDir;
     this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();

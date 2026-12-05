@@ -34,6 +34,10 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS liquidations (signature TEXT PRIMARY KEY, json TEXT NOT NULL);
 `;
 export const MAX_PAGE = 500;
+/** Format of the guardian's stored state (the store and the files next to it). Raise it when a release writes state
+ *  that an older release would read wrongly; an older release then refuses to start on it, and a rollback restores
+ *  the copy of the data directory taken before the switch (deploy/README.md). */
+export const STATE_VERSION = 1;
 const pageSize = (limit?: number) => Math.min(Math.max(1, Math.floor(limit ?? 50)), MAX_PAGE);
 /** Lists are ordered by slot, then by insertion: a row the indexer adds late still lands at its slot. The cursor
  *  `slot:ord` names the last row of a page. */
@@ -66,6 +70,12 @@ export class Store {
   meta<T>(key: string): T | null {
     const r = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
     return r ? JSON.parse(r.value) as T : null;
+  }
+  /** Refuse state written by a newer release; record this release's format otherwise. */
+  claimStateVersion(own = STATE_VERSION) {
+    const stored = this.meta<number>("stateVersion") ?? 0;
+    if (stored > own) throw new Error(`the data directory holds state of format ${stored}, written by a newer release; this release reads format ${own} and up to it only. Restore the backup taken before that release (deploy/README.md)`);
+    if (stored < own) this.setMeta("stateVersion", own);
   }
   setMeta(key: string, value: unknown) { this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value)); }
 
