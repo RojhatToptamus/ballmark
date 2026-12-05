@@ -68,6 +68,8 @@ export const DEFAULTS = {
   unitFiles: ["ballmark-guardian.service", "ballmark-mm.service"],
   systemdDir: "/etc/systemd/system",
   caddyfile: "/etc/caddy/Caddyfile",
+  /** The guardian's environment file (as in its systemd unit), for the configuration check of a staged release. */
+  guardianEnv: "/opt/ballmark/guardian.env",
 };
 
 export function loadConfig(file = process.env.BALLMARK_DEPLOY_CONFIG ?? "/etc/ballmark/deploy.json") {
@@ -297,6 +299,7 @@ async function stage(cfg, args) {
       must("chown", ["-R", `${cfg.appUser}:${cfg.appUser}`, tmp]);
       log(`installing dependencies of ${id}`);
       must("runuser", ["-u", cfg.appUser, "--", "env", `HOME=${cfg.base}`, "pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], { cwd: tmp });
+      checkGuardianConfig(cfg, tmp, id);
       fs.renameSync(tmp, dir);
     }
     fs.rmSync(src, { force: true });
@@ -307,6 +310,24 @@ async function stage(cfg, args) {
     prune(cfg, s);
     return EXIT.OK;
   });
+}
+/**
+ * Runs the release's configuration check (GUARDIAN_CHECK_CONFIG=1) with the server's guardian environment, as the
+ * service user, parsed by systemd exactly as for the service. A release whose guardian would not start on this
+ * server (a missing or invalid setting) is refused before any switch. Releases without the check mode are staged as
+ * before; the readiness check after the switch still catches them.
+ */
+export function checkGuardianConfig(cfg, dir, id) {
+  const entry = path.join(dir, "scripts", "guardian.ts");
+  if (!fs.existsSync(entry) || !fs.readFileSync(entry, "utf8").includes("GUARDIAN_CHECK_CONFIG")) {
+    log(`release ${id} has no configuration check mode; skipped`);
+    return;
+  }
+  const r = run("systemd-run", ["--wait", "--pipe", "--quiet", "--collect", `--uid=${cfg.appUser}`, "-p", `EnvironmentFile=${cfg.guardianEnv}`,
+    "-p", `WorkingDirectory=${dir}`, "-p", "RuntimeMaxSec=90", "-E", "GUARDIAN_CHECK_CONFIG=1", "/usr/bin/node", "--import", "tsx", "scripts/guardian.ts"], { stdio: ["ignore", "pipe", "pipe"] });
+  const lines = r.out.trim();
+  if (lines) log(`configuration check of ${id}:\n${lines}`);
+  if (r.code !== 0) throw new Failure(`release ${id} refused: its guardian's configuration check failed on this server (exit ${r.code}); see the lines above`);
 }
 function callerHome() {
   const user = process.env.CALLER || process.env.SUDO_USER;
