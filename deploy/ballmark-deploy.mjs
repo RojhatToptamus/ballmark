@@ -175,11 +175,18 @@ export async function withLock(cfg, fn) {
 
 // ---------------------------------------------------------------------------------------------------------- checks
 /** Waits until the guardian process runs in `dir`, answers /health with ok, and has ticked since `since` (ms). */
+/** A service that systemd restarted at least `limit` times since `startRestarts` keeps exiting: waiting longer for
+ *  it only keeps the API down. */
+export const crashLooping = (startRestarts, nowRestarts, limit = 2) => nowRestarts - startRestarts >= limit;
+
 export async function guardianReady(cfg, dir, since, seconds = cfg.healthWaitSeconds) {
   const want = linkTarget(dir), until = Date.now() + seconds * 1000;
+  const restarts = () => Number(serviceProp(cfg.guardianService, "NRestarts")) || 0, startRestarts = restarts();
   let last = "no answer yet";
   while (Date.now() < until) {
     await sleep(2_000);
+    if (crashLooping(startRestarts, restarts()))
+      return { ok: false, detail: `the guardian keeps exiting (status ${serviceProp(cfg.guardianService, "ExecMainStatus")}, ${restarts() - startRestarts} restarts by systemd)` };
     const pid = Number(serviceProp(cfg.guardianService, "MainPID"));
     if (!pid) { last = "the guardian service has no main process"; continue; }
     if (linkTarget(`/proc/${pid}/cwd`) !== want) { last = `the guardian runs in ${linkTarget(`/proc/${pid}/cwd`)}, not in ${want}`; continue; }
@@ -293,7 +300,7 @@ async function stage(cfg, args) {
       fs.renameSync(tmp, dir);
     }
     fs.rmSync(src, { force: true });
-    s.pending = id;
+    s.pending = id; s.stagedAt = new Date().toISOString(); delete s.deferredAt;
     s.failed = (s.failed ?? []).filter((f) => f !== id);
     record(s, "staged", { id });
     writeState(cfg, s);
@@ -455,6 +462,7 @@ async function activate(cfg, args) {
     const why = blocker(cfg, { force: args.force });
     if (!why) break;
     if (Date.now() - t0 >= waitMs) {
+      s.deferredAt = new Date().toISOString();
       record(s, "deferred", { id: s.pending, reason: why });
       writeState(cfg, s);
       return EXIT.DEFERRED;
@@ -462,7 +470,11 @@ async function activate(cfg, args) {
     log(`waiting: ${why}`);
     await sleep(15_000);
   }
-  return withLock(cfg, () => activateLocked(cfg, args));
+  // The timer's own step may hold the lock for a moment: wait for it (up to 3 minutes) instead of failing.
+  for (const until = Date.now() + 180_000; ;) {
+    try { return await withLock(cfg, () => activateLocked(cfg, args)); }
+    catch (e) { if (!(e instanceof Failure && e.code === EXIT.BUSY) || Date.now() > until) throw e; log(`waiting for the lock: ${e.message}`); await sleep(5_000); }
+  }
 }
 
 async function activateLocked(cfg, args) {
@@ -470,7 +482,7 @@ async function activateLocked(cfg, args) {
   const to = s.pending, from = currentId(cfg);
   if (!to || to === from) return EXIT.OK;
   const why = blocker(cfg, { force: args.force });
-  if (why) { record(s, "deferred", { id: to, reason: why }); writeState(cfg, s); return EXIT.DEFERRED; }
+  if (why) { s.deferredAt = new Date().toISOString(); record(s, "deferred", { id: to, reason: why }); writeState(cfg, s); return EXIT.DEFERRED; }
   if (!fs.existsSync(releaseDir(cfg, to))) throw new Failure(`release ${to} is not installed`);
   const before = json(http(`${cfg.api}/book`)), stateBefore = json(http(`${cfg.api}/state`));
   const mmBaseline = cfg.mmOwner && mmShouldQuote(stateBefore, cfg) ? mmOrders(before, cfg.mmOwner).bids + mmOrders(before, cfg.mmOwner).asks > 0 : null;
@@ -488,7 +500,7 @@ async function activateLocked(cfg, args) {
   }
   s.trial.phase = "trial";
   s.trial.deadline = new Date(Date.now() + cfg.trialMinutes * 60_000).toISOString();
-  s.pending = null;
+  s.pending = null; delete s.stagedAt; delete s.deferredAt;
   record(s, "on trial", { id: to, deadline: s.trial.deadline });
   writeState(cfg, s);
   return EXIT.OK;
@@ -549,14 +561,21 @@ async function rollback(cfg, args) {
     if (!to || !ID_RE.test(to) || !fs.existsSync(releaseDir(cfg, to))) throw new Failure(`no release to roll back to (${to ?? "none"})`);
     const from = currentId(cfg);
     if (to === from) throw new Failure(`${to} is already current`);
-    s.trial = { id: to, from, phase: "manual-rollback", startedAt: new Date().toISOString(), deadline: null };
+    // The copy of data/ taken when `from` was switched on: restored if `to` cannot read what `from` wrote.
+    const p = paths(cfg), copies = fs.existsSync(p.backups) ? fs.readdirSync(p.backups).filter((d) => d.endsWith(`-before-${from}`)).sort() : [];
+    s.trial = { id: to, from, phase: "manual-rollback", startedAt: new Date().toISOString(), deadline: null, backup: copies.length ? path.join(p.backups, copies.at(-1)) : null };
     writeState(cfg, s);
     try {
-      await switchTo(cfg, s, to, { mmBaseline: null });
+      await switchBack(cfg, s, to, args.reason ?? "rolled back by request");
     } catch (e) {
-      // the manual target failed: go back to what ran
-      s.trial = { ...s.trial, from };
-      return await rollbackFrom(cfg, s, `manual rollback to ${to} failed: ${e.message}`);
+      // the target does not run: go back to what ran
+      s.trial = { id: to, from, phase: "manual-rollback-failed", startedAt: s.trial.startedAt, deadline: null, backup: null };
+      try { await switchBack(cfg, s, from, `manual rollback to ${to} failed: ${e.message}`); }
+      catch (e2) { s.alert = { at: new Date().toISOString(), message: e2.message }; s.trial = null; writeState(cfg, s); throw new Failure(e2.message, EXIT.ROLLBACK_FAILED); }
+      s.trial = null; s.alert = { at: new Date().toISOString(), message: `manual rollback to ${to} failed; ${from} runs again: ${e.message}` };
+      record(s, "manual rollback failed", { to, from, error: e.message });
+      writeState(cfg, s);
+      return EXIT.ROLLED_BACK;
     }
     s.previous = from; s.confirmed = to; s.trial = null; s.alert = null;
     record(s, "rolled back by request", { to, from, reason: args.reason ?? null });
@@ -604,7 +623,10 @@ async function autoStep(cfg) {
       return EXIT.OK;
     });
   }
-  if (s.pending && s.pending !== currentId(cfg) && !(s.failed ?? []).includes(s.pending)) {
+  // Only a release whose activation was deferred, or one left staged for 30 minutes (its workflow did not get to
+  // activate it): a freshly staged release belongs to the workflow, which activates it and runs the external checks.
+  const orphaned = s.stagedAt && Date.now() - Date.parse(s.stagedAt) > 30 * 60_000;
+  if (s.pending && s.pending !== currentId(cfg) && !(s.failed ?? []).includes(s.pending) && (s.deferredAt || orphaned)) {
     const why = blocker(cfg);
     if (why) { log(`pending ${s.pending} waits: ${why}`); return EXIT.OK; }
     const code = await activate(cfg, { waitMinutes: 0 });

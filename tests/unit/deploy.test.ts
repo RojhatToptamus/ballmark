@@ -2,7 +2,7 @@
 // The switching itself runs on the server and is tested there (deploy/README.md, "Tests").
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXIT, Failure, failedCritical, mmOrders, mmShouldQuote, parseArgs, pruneList, releaseIdOf } from "../../deploy/ballmark-deploy.mjs";
+import { EXIT, Failure, crashLooping, failedCritical, mmOrders, mmShouldQuote, parseArgs, pruneList, releaseIdOf } from "../../deploy/ballmark-deploy.mjs";
 
 test("a release file name carries its id: UTC time and 12 hex digits of the commit", () => {
   assert.equal(releaseIdOf("ballmark-20261205150000-0123456789ab.tgz"), "20261205150000-0123456789ab");
@@ -45,4 +45,11 @@ test("only failed critical checks count; the exit codes are distinct", () => {
   const checks = [{ name: "a", ok: true, critical: true, detail: "" }, { name: "b", ok: false, critical: false, detail: "" }, { name: "c", ok: false, critical: true, detail: "" }];
   assert.deepEqual(failedCritical(checks).map((c) => c.name), ["c"]);
   assert.equal(new Set(Object.values(EXIT)).size, Object.keys(EXIT).length);
+});
+
+test("a guardian that systemd restarted twice during the wait counts as failed at once", () => {
+  assert.equal(crashLooping(3, 3), false);
+  assert.equal(crashLooping(3, 4), false);
+  assert.equal(crashLooping(3, 5), true);
+  assert.equal(crashLooping(0, 1, 1), true);
 });

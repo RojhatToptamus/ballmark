@@ -94,14 +94,14 @@ Blockchain programs and markets are never deployed or upgraded by this: that sta
 | 2 | `deploy` job | Signs in to Google Cloud with Workload Identity Federation (no stored key), copies the release over SSH through IAP with OS Login, and runs `ballmark-deploy stage`: checksum, unpack into `releases/<id>`, `pnpm install`. The running release is not touched. |
 | 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, market maker restart, the checks below. Any failure switches back at once. |
 | 4 | `deploy` job | Checks from outside (`ballmark-deploy check --remote`) and browser smoke tests (`web/smoke`) against the public site. Pass: `confirm`. Fail: `rollback`. |
-| 5 | `ballmark-deploy-auto.timer` (every minute) | A release on trial that is not confirmed within 20 minutes (workflow cancelled, runner lost) is checked again and confirmed or rolled back. A switch that a VM restart interrupted is rolled back. A deployment deferred in step 3 is applied as soon as the market is quiet, with the same checks and rollback. |
+| 5 | `ballmark-deploy-auto.timer` (every minute) | A release on trial that is not confirmed within 20 minutes (workflow cancelled, runner lost) is checked again and confirmed or rolled back. A switch that was interrupted (killed process, VM restart) is rolled back. A deployment deferred in step 3 is applied as soon as the market is quiet, with the same checks and rollback. A freshly staged release is left to its workflow; one left staged for 30 minutes is applied. |
 
 The checks (`ballmark-deploy check` prints them): guardian health and readiness, indexer lag, market state, oracle
 freshness (below 600 slots), configuration and program ids, order book, markets list, mark history, market maker
 service and quotes (critical when it quoted before the switch), the web app, every asset it references, an app route,
 the served `release.json`, and the API through Caddy.
 
-During a switch the guardian is stopped for about 10 to 20 seconds. Caddy holds API requests for up to 20 seconds
+During a switch the guardian is stopped for about 10 seconds. A new guardian that keeps exiting fails the switch after two restarts by systemd, so a failed release is rolled back within about half a minute. Caddy holds API requests for up to 20 seconds
 while it cannot connect (`lb_try_duration`), so most requests wait instead of failing. The web app is switched only
 after the new guardian is ready, and the previous release's hashed assets stay available.
 
@@ -123,7 +123,7 @@ rollback puts the previous ones back. A change to `ballmark-deploy.mjs` itself t
 
 ### State written by a newer release
 
-A rollback starts the previous release on the data as it is. If its guardian does not get ready on that data (for
+A rollback (automatic, or `ballmark-deploy rollback`) starts the previous release on the data as it is. If its guardian does not get ready on that data (for
 example because the newer release wrote state it cannot read), the tool moves `data/` aside to `data.failed-<time>`,
 restores the copy taken just before the switch, and starts the previous release again. The data written in between
 stays in `data.failed-<time>` for inspection; the indexed history is read again from the chain. A change that makes
