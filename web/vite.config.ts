@@ -38,7 +38,10 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               { name: "react", test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/, priority: 2 },
-              { name: "solana", test: /[\\/]node_modules[\\/](@solana|@solana-mobile|@wallet-standard|@noble|bn\.js|borsh|bs58|base-x|superstruct|rpc-websockets|jayson|buffer|eventemitter3)[\\/]/, priority: 1 },
+              // src/polyfills.ts sets globalThis.Buffer. It goes into the solana chunk, which every chunk that uses Buffer
+              // imports, so it runs before them: modules such as src/percolator/constants.ts call Buffer.from when they
+              // load, and in a chunk of their own they run before the entry chunk's code.
+              { name: "solana", test: /[\\/]node_modules[\\/](@solana|@solana-mobile|@wallet-standard|@noble|bn\.js|borsh|bs58|base-x|superstruct|rpc-websockets|jayson|buffer|eventemitter3)[\\/]|[\\/]web[\\/]src[\\/]polyfills\.ts$/, priority: 1 },
             ],
           },
         },
