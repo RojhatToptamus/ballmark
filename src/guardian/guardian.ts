@@ -109,7 +109,7 @@ export class Guardian {
     // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
     const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
     this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs, { oracleProgram: d.oracle.oracleProgram });
-    oracle.onChange((c) => void this.claimChanged(c).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
+    oracle.onChange((c, what) => void this.claimChanged(c, what).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
   private save() { this.store.setMeta("guardian", this.state); }
 
@@ -119,7 +119,9 @@ export class Guardian {
     this.store.addEvent({ ...body, id: `g:${Date.now().toString(36)}:${(this.seq++).toString(36)}`, at: new Date().toISOString(), slot, signature, message } as MarketEvent);
     this.say(`[guardian] ${message}`);
   }
-  private claimChanged = (c: TransferClaim) => this.record({ type: "fixing", claimId: c.id, status: c.status, feeEur: c.feeEur });
+  private claimChanged = (c: TransferClaim, what?: "disputed") => what === "disputed"
+    ? this.record({ type: "guardian", level: "info" }, null, `Transfer claim ${c.id} was disputed on UMA. It waits for UMA's vote; the market trades as usual.`)
+    : this.record({ type: "fixing", claimId: c.id, status: c.status, feeEur: c.feeEur });
   private failed(e: unknown) {
     const msg = (e as Error).message;
     this.health.lastError = `${new Date().toISOString()} ${msg}`;
@@ -328,8 +330,9 @@ export class Guardian {
     if (!feed.active || mk.markPrice === F) {
       await this.keeper(true);
       if (feed.active) await this.chain.send("fixing: FixingFeed Touch (the mark is at the fee)", [O.touchFeed(this.acc)]);
-      if (f.closed) await this.setMaxOi("fixing: SetMaxOi restored", this.capFor(mk.markPrice));
-      else if (this.state.afterReset) await this.record({ type: "guardian", level: "info" }, null, `The transfer fixing finished at ${price(mk.markPrice)} on the closed market. The market stays closed until a new opening auction.`);
+      // a deficit reset in between closed the market for good: only a market that is still open gets its cap back
+      if (f.closed && this.state.opened) await this.setMaxOi("fixing: SetMaxOi restored", this.capFor(mk.markPrice));
+      else if (!this.state.opened && this.state.afterReset) await this.record({ type: "guardian", level: "info" }, null, `The transfer fixing finished at ${price(mk.markPrice)} on the closed market. The market stays closed until a new opening auction.`);
       if (claim && claim.status !== "DONE" && claim.status !== "REJECTED") this.oracle.executed(claim.id, "DONE", { finishedSlot: slot.toString() });
       delete this.state.fixing; this.save();
       return;

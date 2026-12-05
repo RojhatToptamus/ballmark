@@ -151,6 +151,7 @@ const claim = object<Claim>({
   status: claimStatus,
   history: array(object<Claim["history"][number]>({ at: isoDate, status: claimStatus, by: str, note: optional(str) })),
   execution: nullable(object<NonNullable<Claim["execution"]>>({ fromMark: nullable(u64), startedSlot: nullable(int), finishedSlot: nullable(int), steps: nullable(int) })),
+  uma: nullable(object<NonNullable<Claim["uma"]>>({ assertionId: str, asserter: str, assertedAt: int, challengeEndsAt: int, txHash: str, block: int, disputed: bool, wormholeSequence: nullable(str), delivered: bool })),
 });
 
 const markPoint = object<MarkPoint>({

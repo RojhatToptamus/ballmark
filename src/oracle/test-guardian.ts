@@ -50,7 +50,7 @@ export class TestGuardian implements VaaSource {
   }
 }
 
-let sequence = BigInt(Date.now());
+let sequence = BigInt(Date.now()), lastAssertedAt = 0n;
 /** Local validator: put a verified transfer fee into the market's feed, as the relay would after UMA and Wormhole.
  *  The message is signed by the test guardian and verified by the Wormhole core program. Returns the assertion id
  *  in the message (random: no assertion exists anywhere). */
@@ -58,7 +58,9 @@ export async function deliverTestFee(chain: Chain, d: Deployment, feeEur: bigint
   if (!d.oracle) throw new Error("this market has no on-chain oracle");
   const guardian = new TestGuardian(), assertionId = `0x${crypto.randomBytes(32).toString("hex")}`;
   await guardian.init(chain, d.oracle.wormhole);
-  const assertedAt = o.assertedAt ?? BigInt(Math.floor(Date.now() / 1000));
+  // the feed applies fees in the order of their assertion times: a later call must carry a later time
+  const clock = BigInt(Math.floor(Date.now() / 1000)), assertedAt = o.assertedAt ?? (clock > lastAssertedAt ? clock : lastAssertedAt + 1n);
+  lastAssertedAt = assertedAt;
   const vaa = guardian.sign({ timestamp: Number(assertedAt), nonce: 0, emitterChain: d.oracle.emitterChain, emitterAddress: Buffer.from(d.oracle.emitterAddress, "hex"), sequence: sequence++, consistencyLevel: 200,
     payload: encodeFeePayload({ market: d.market, feeEur, assertedAt, assertionId }) });
   const r = await deliverFee(chain, d.oracle, vaa);

@@ -1,5 +1,5 @@
 // Proposing a transfer fixing (POST /fixings). Anyone can propose; the guardian stores the official document with
-// its SHA-256. A proposal changes nothing on-chain until an administrator reviews and approves it.
+// its SHA-256. A proposal changes nothing on-chain: the operator can submit it to UMA, where it can be disputed.
 import type { ProposalInput, TransferClaimView } from "@ballmark/sdk/api-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
@@ -97,7 +97,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       open={open}
       onOpenChange={onOpenChange}
       title="Propose a transfer"
-      description="Nothing changes until an administrator approves it. The official document is stored with its SHA-256, so anyone can check it."
+      description="A proposal changes nothing. The operator can submit it to UMA's optimistic oracle, where anyone can dispute it. The official document is stored with its SHA-256, so anyone can check it."
       initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>

@@ -7,7 +7,7 @@ import path from "path";
 import { Keypair } from "@solana/web3.js";
 import { requirePrivateFile } from "../../src/files.ts";
 import { adoptLegacyState } from "../../src/guardian/guardian.ts";
-import { AdminApprovalOracle, feeProblem, type TransferClaim } from "../../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle, feeProblem } from "../../src/guardian/transfer-oracle.ts";
 import { PROPOSALS } from "../../src/config.ts";
 import { Store } from "../../src/guardian/store.ts";
 
@@ -33,28 +33,26 @@ test("an old per-cluster state file is taken over only if written after the mark
   assert.ok(fs.existsSync(`${file}.migrated`));
 });
 
-test("an active claim of an old per-cluster file is not taken over by a market that is not in a fixing", () => {
-  const dir = tmp(), market = Keypair.generate().publicKey, legacy = path.join(dir, "transfer-claims.localnet.json");
-  const claim = (id: string, status: TransferClaim["status"]) => ({ id, status, player: "p", feeEur: "10000000", source: "s", proposer: "x", proposedAt: "t", document: {}, history: [] });
-  fs.writeFileSync(legacy, JSON.stringify([claim("a", "APPROVED"), claim("b", "DONE")]));
-  const early = new AdminApprovalOracle(dir, market);
-  early.adoptLegacy({ writtenAfter: Date.now() + 60_000, allowActive: true });
-  assert.equal(early.list().length, 0, "written before the market: not taken over");
-  const o = new AdminApprovalOracle(dir, market);
-  o.adoptLegacy({ writtenAfter: 0, allowActive: false });
-  assert.deepEqual(o.list().map((c) => [c.id, c.status]), [["a", "REJECTED"], ["b", "DONE"]]);
-  assert.equal(o.active(), undefined);
+test("claims: nobody approves a fee, only a proposal can be dropped, and without an EVM connection nothing is submitted", async () => {
+  const o = new UmaTransferOracle(tmp(), Keypair.generate().publicKey);
+  const c = await o.propose({ player: "Player", feeEur: "10000000", source: "club statement", proposer: "tester", documentBase64: Buffer.from("doc").toString("base64") });
+  await assert.rejects(o.decide(c.id, "APPROVE", "admin"), /UMA decides/);
+  await assert.rejects(o.decide(c.id, "REVIEW", "admin"), /no EVM connection/);
+  assert.equal(o.active(), undefined, "a proposal is not an active claim");
+  await o.advance(); // no EVM connection: nothing to do
+  assert.equal((await o.decide(c.id, "REJECT", "admin", "not official")).status, "REJECTED");
+  await assert.rejects(o.decide(c.id, "REJECT", "admin"), /only a proposal that was not submitted/);
 });
 
 test("proposals: the fee must be a price the core accepts with a usable cap; text and open proposals are bounded", async () => {
   assert.equal(feeProblem(10_000_000n), null);
   assert.match(feeProblem(1_000_000_000_001n) ?? "", /highest price the core accepts/);
   assert.match(feeProblem(26_000_000_000n) ?? "", /cap would be below one unit/);
-  const o = new AdminApprovalOracle(tmp(), Keypair.generate().publicKey);
+  const o = new UmaTransferOracle(tmp(), Keypair.generate().publicKey);
   const proposal = (n: number, player = "Player") => ({ player, feeEur: String(10_000_000 + n), source: "club statement", proposer: "tester", documentBase64: Buffer.from(`doc ${n}`).toString("base64") });
   await assert.rejects(o.propose(proposal(0, "x".repeat(101))), /player must be at most 100 characters/);
   await assert.rejects(o.propose({ ...proposal(0), feeEur: "26000000000" }), /below one unit/);
   await assert.rejects(o.propose({ ...proposal(0), documentUrl: "https://www.kap.org.tr/en/Bildirim/1" }), /not both/, "an upload never carries an address it did not come from");
   for (let n = 0; n < PROPOSALS.maxOpen; n++) await o.propose(proposal(n));
-  await assert.rejects(o.propose(proposal(99)), /already wait for a decision/);
+  await assert.rejects(o.propose(proposal(99)), /already wait/);
 });

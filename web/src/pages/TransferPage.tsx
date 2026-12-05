@@ -35,9 +35,11 @@ export function TransferPage() {
             title={`${c.player}, ${eurMillions(BigInt(c.feeEur))}`}
             meta={
               c.status === "PROPOSED"
-                ? "No effect on the market until an administrator approves it."
+                ? "No effect on the market. Only a fee that UMA settles as true moves the mark."
                 : c.status === "UNDER_REVIEW"
-                  ? "Under review: new positions are off until a decision. The mark moves only after approval."
+                  ? c.uma?.disputed
+                    ? "Disputed on UMA: the fee waits for UMA's vote. The market trades as usual."
+                    : `Asserted on UMA. Anyone can dispute it until ${c.uma ? new Date(c.uma.challengeEndsAt * 1000).toLocaleString() : "the challenge period ends"}. The market trades as usual.`
                   : undefined
             }
             actions={<ClaimStatusText status={c.status} />}

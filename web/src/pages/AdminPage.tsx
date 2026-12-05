@@ -87,7 +87,7 @@ export function AdminPage() {
     </div>
   );
 
-  const pending = fixings.data?.filter((c) => c.status === "PROPOSED" || c.status === "UNDER_REVIEW") ?? null;
+  const pending = fixings.data?.filter((c) => c.status === "PROPOSED" || c.status === "UNDER_REVIEW") ?? null; // on UMA: shown, nothing to decide
 
   return (
     <div className={s.page}>
@@ -227,52 +227,44 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
       </label>
       <textarea id={`${id}-note`} className={a.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
 
-      {c.status === "PROPOSED" && others && (
-        <p className={a.hint}>Another claim is {others.status === "UNDER_REVIEW" ? "under review" : "in progress"}. One claim at a time can be under review.</p>
+      {c.status === "UNDER_REVIEW" && (
+        <p className={a.hint}>
+          {c.uma?.disputed
+            ? "Disputed on UMA. UMA's vote decides; nothing to do here."
+            : `Asserted on UMA. If nobody disputes it before ${c.uma ? new Date(c.uma.challengeEndsAt * 1000).toLocaleString() : "the challenge period ends"}, the fee is verified and moves the mark. Nothing to decide here.`}
+        </p>
       )}
-      <div className={a.decisions}>
-        {c.status === "PROPOSED" && (
-          <Button variant="primary" disabled={!token || busy || !!others} onClick={() => open("review")}>
-            Start review
+      {c.status === "PROPOSED" && others && <p className={a.hint}>Another transfer fee is {others.status === "UNDER_REVIEW" ? "on UMA" : "in progress"}. The newest verified fee is the one the market keeps.</p>}
+      {c.status === "PROPOSED" && (
+        <div className={a.decisions}>
+          <Button variant="primary" disabled={!token || busy} onClick={() => open("review")}>
+            Submit to UMA
           </Button>
-        )}
-        {c.status === "UNDER_REVIEW" && (
-          <Button variant="primary" disabled={!token || busy} onClick={() => open("approve")}>
-            Approve
+          <Button variant="short" disabled={!token || busy} onClick={() => open("reject")}>
+            Drop
           </Button>
-        )}
-        <Button variant="short" disabled={!token || busy} onClick={() => open("reject")}>
-          Reject
-        </Button>
-      </div>
-      {!token && <p className={a.hint}>Enter the admin token to decide.</p>}
+        </div>
+      )}
+      {c.status === "PROPOSED" && !token && <p className={a.hint}>Enter the admin token to decide.</p>}
 
-      <Dialog
-        open={confirming === "review"}
-        onOpenChange={close}
-        title="Start the review?"
-        description="Starting the review turns new positions off on-chain until this claim is approved or rejected. Closing and withdrawing free collateral still work."
-      >
-        <Confirm busy={busy} error={error} onCancel={() => close(false)} onConfirm={() => decide.mutate("review")} label="Start review" />
-      </Dialog>
       <Dialog
         open={confirming === "reject"}
         onOpenChange={close}
-        title="Reject this proposal?"
-        description="A rejected proposal is final: it cannot be reviewed or approved again. If it was under review, new positions turn on again."
+        title="Drop this proposal?"
+        description="A dropped proposal is final. It was never submitted to UMA and has no effect."
       >
-        <Confirm busy={busy} error={error} onCancel={() => close(false)} onConfirm={() => decide.mutate("reject")} label="Reject" variant="short" />
+        <Confirm busy={busy} error={error} onCancel={() => close(false)} onConfirm={() => decide.mutate("reject")} label="Drop" variant="short" />
       </Dialog>
       <Dialog
-        open={confirming === "approve"}
+        open={confirming === "review"}
         onOpenChange={close}
-        title="Approve this transfer?"
-        description="Approval cannot be undone. The guardian, the operator's service that runs the oracle, then moves the mark to the fee in steps, and every open position is re-priced in place."
+        title="Submit this transfer fee to UMA?"
+        description="The guardian asserts the fee on UMA's optimistic oracle and posts the bond. Anyone can dispute it during the challenge period; a lost dispute costs the bond. If nobody disputes, the fee is verified, and the on-chain oracle moves the mark to it in steps. Every open position is re-priced in place. This cannot be undone."
       >
         {mark !== null && bps !== undefined && (
           <ApproveSummary fee={fee} mark={mark} maxMoveBps={bps} oi={state ? { long: BigInt(state.oiLong), short: BigInt(state.oiShort) } : null} />
         )}
-        <ApproveConfirm busy={busy} error={error} onCancel={() => close(false)} onApprove={() => decide.mutate("approve")} fee={fee} />
+        <ApproveConfirm busy={busy} error={error} onCancel={() => close(false)} onApprove={() => decide.mutate("review")} fee={fee} />
       </Dialog>
     </article>
   );
@@ -373,7 +365,7 @@ function ApproveConfirm({ busy, error, onCancel, onApprove, fee }: { busy: boole
           Cancel
         </Button>
         <Button variant="primary" disabled={!checked} loading={busy} onClick={onApprove}>
-          Approve and move the mark to {eurMillions(fee)}
+          Assert {eurMillions(fee)} on UMA
         </Button>
       </div>
     </>

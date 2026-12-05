@@ -35,7 +35,7 @@ async function sent(label: string, ixs: TransactionInstruction[], signers: Keypa
   catch (e) { if (!(e instanceof TxFailure)) throw e; return e.code ?? e.runtimeError ?? e.kind; }
 }
 async function market(name: string): Promise<{ d: Deployment; c: Client }> {
-  const d = await bootstrap(chain, { player: { name, club: null, position: null, fictional: true }, placeholderPrice: Q(5), say: () => {} });
+  const d = await bootstrap(chain, { player: { name, club: null, position: null, fictional: true }, placeholderPrice: Q(5), say: () => {}, keyOracle: true }); // the oracle authority is a key this test holds
   return { d, c: new Client(chain, d) };
 }
 /** UpdateMarketAuth (op 3) signed by `signer`, with role byte `role` and optional payload and third account. */
@@ -45,7 +45,7 @@ function auth(d: Deployment, role: number, payload: Buffer = Buffer.alloc(0), th
   return new TransactionInstruction({ programId: d.percolator, keys, data: Buffer.concat([Buffer.from([3, role]), payload]) });
 }
 const u64 = (...xs: bigint[]) => { const b = Buffer.alloc(8 * xs.length); xs.forEach((x, i) => b.writeBigUInt64LE(x, 8 * i)); return b; };
-const oracleStep = async (d: Deployment, c: Client, price: bigint, key = d.oracle) => {
+const oracleStep = async (d: Deployment, c: Client, price: bigint, key = d.testOracleKey!) => {
   const mk = await c.market();
   while ((await chain.slot()) < mk.lastOracleSlot + 2n) await chain.waitSlots(1);
   return sent("UpdateOracle", [L.updateOracle(d.percolator, { market: d.market, oracleAuth: key.publicKey, price })], [key]);
@@ -90,14 +90,14 @@ check((await sent("rotate oracleAuth (role 1)", [auth(A.d, 1, Buffer.alloc(0), n
   "role 1 rotates the oracle authority to a new key");
 mk = await A.c.market();
 while ((await chain.slot()) <= mk.lastOracleSlot) await chain.waitSlots(1);
-const oldKey = await outcome([L.updateOracle(A.d.percolator, { market: A.d.market, oracleAuth: A.d.oracle.publicKey, price: Q(5) })]);
+const oldKey = await outcome([L.updateOracle(A.d.percolator, { market: A.d.market, oracleAuth: A.d.testOracleKey!.publicKey, price: Q(5) })]);
 check(oldKey === 102, `UpdateOracle signed by the previous oracle key: ${named(oldKey)}`);
 check((await oracleStep(A.d, A.c, Q(5.01), newOracle)) === null && (await A.c.market()).markPrice === Q(5.01), "UpdateOracle signed by the new key moves the mark to 5.01");
-check((await sent("rotate oracleAuth back (role 1)", [auth(A.d, 1, Buffer.alloc(0), A.d.oracle.publicKey)])) === null, "role 1 rotates it back");
+check((await sent("rotate oracleAuth back (role 1)", [auth(A.d, 1, Buffer.alloc(0), A.d.testOracleKey!.publicKey)])) === null, "role 1 rotates it back");
 
 out("\n### Wind-down by a stranger (C1)\n");
 const quick = await chain.newAccount(A.d.percolator, L.MARKET_SIZE, "create a second market account");
-await chain.send("CreateMarket with maxStaleness = 1", [L.createMarket(A.d.percolator, { dex: A.d.dex, market: quick, mint: A.d.mint, oracleAuth: A.d.oracle.publicKey,
+await chain.send("CreateMarket with maxStaleness = 1", [L.createMarket(A.d.percolator, { dex: A.d.dex, market: quick, mint: A.d.mint, oracleAuth: A.d.testOracleKey!.publicKey,
   creator: admin.publicKey, creatorToken: A.d.feeVault, feeVault: A.d.feeVault, params: { ...marketParams(Q(5)), maxStaleness: 1n } })]);
 const quickMk = L.parseMarket(await chain.data(quick));
 await chain.waitUntilSlot(quickMk.lastOracleSlot + 4n);

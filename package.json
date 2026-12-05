@@ -9,6 +9,10 @@
   "scripts": {
     "typecheck": "tsc -p . && tsc -p tsconfig.sdk.json",
     "build:programs": "bash programs/build.sh",
+    "build:evm": "cd evm && forge build",
+    "deploy:evm": "tsx --env-file-if-exists=.env scripts/deploy-evm.ts",
+    "uma": "tsx --env-file-if-exists=.env scripts/uma.ts",
+    "install:wormhole": "bash scripts/install-wormhole.sh",
     "install:agave": "bash scripts/install-agave.sh",
     "localnet": "bash scripts/localnet.sh",
     "bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap.ts",

@@ -66,8 +66,8 @@ export interface TransferOracle {
   /** Move every open assertion one step forward: find assertions anybody made, settle on UMA when it allows, publish
    *  a verified fee to Wormhole, bring the signed message to Solana. Does nothing without an EVM connection. */
   advance(): Promise<void>;
-  /** Called after every status change, including the proposal. */
-  onChange(listener: (claim: TransferClaim) => void): void;
+  /** Called after every status change, including the proposal, and when an assertion is disputed (`what`). */
+  onChange(listener: (claim: TransferClaim, what?: "disputed") => void): void;
 }
 
 /** The published form of a claim: the stored file path stays on the server. */
@@ -111,7 +111,7 @@ const BLOCKS_PER_QUERY = 2_000, QUERIES_PER_POLL = 10;
 export class UmaTransferOracle implements TransferOracle {
   private claims: TransferClaim[] = [];
   private file: string; private docs: string; private cursorFile: string;
-  private listeners: ((c: TransferClaim) => void)[] = [];
+  private listeners: ((c: TransferClaim, what?: "disputed") => void)[] = [];
   private polledAt = 0; private advancing = false;
   /** Claims are kept per market, in transfer-claims.<cluster>.<market>.json. Without `link` (no EVM connection)
    *  proposals are stored and nothing is submitted or relayed. */
@@ -121,8 +121,8 @@ export class UmaTransferOracle implements TransferOracle {
     fs.mkdirSync(this.docs, { recursive: true });
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
   }
-  onChange(listener: (c: TransferClaim) => void) { this.listeners.push(listener); }
-  private changed(c: TransferClaim) { for (const l of this.listeners) l(c); }
+  onChange(listener: (c: TransferClaim, what?: "disputed") => void) { this.listeners.push(listener); }
+  private changed(c: TransferClaim, what?: "disputed") { for (const l of this.listeners) l(c, what); }
   private save() { writeFileAtomic(this.file, JSON.stringify(this.claims, null, 1)); }
   private must(id: string) { const c = this.get(id); if (!c) throw new RequestError(`unknown claim ${id}`, 404); return c; }
   private store(id: string, body: Buffer, url: string | null, contentType: string): StoredDocument {
@@ -253,7 +253,8 @@ export class UmaTransferOracle implements TransferOracle {
     if (!a) return;
     if (a.disputed && !u.disputed) {
       u.disputed = true;
-      this.move(c, c.status, "UMA", "disputed on UMA; the fee waits for UMA's vote");
+      c.history.push({ at: new Date().toISOString(), status: c.status, by: "UMA", note: "disputed on UMA; the fee waits for UMA's vote" }); this.save();
+      this.changed(c, "disputed");
     }
     if (!a.resolved) {
       if (!(await l.evm.settle(u.assertionId))) return; // the challenge period runs, or the vote is not in

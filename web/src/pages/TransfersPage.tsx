@@ -24,7 +24,7 @@ export function TransfersPage() {
     <div className={s.page}>
       <PageHeader
         title="Transfers"
-        meta="An approved transfer moves the mark to the disclosed fee. A proposal changes nothing until it is approved."
+        meta="A transfer fee that UMA's optimistic oracle settles as true moves the mark to the disclosed fee. A proposal changes nothing."
         actions={
           <Button variant="primary" onClick={() => setProposing(true)}>
             Propose a transfer
