@@ -48,6 +48,8 @@ export interface UmaAssertion {
 }
 
 export interface TransferOracle {
+  /** Resolves when no relay round and no submission to UMA is running (for a graceful stop). */
+  idle?(): Promise<void>;
   propose(input: ProposalInput): Promise<TransferClaim>;
   get(id: string): TransferClaim | undefined;
   list(): TransferClaim[];
@@ -136,6 +138,7 @@ export class UmaTransferOracle implements TransferOracle {
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
   }
   onChange(listener: (c: TransferClaim, what?: "disputed") => void) { this.listeners.push(listener); }
+  async idle() { while (this.advancing || this.submitting.size) await new Promise((r) => setTimeout(r, 50)); }
   private changed(c: TransferClaim, what?: "disputed") { for (const l of this.listeners) l(c, what); }
   private save() { writeFileAtomic(this.file, JSON.stringify(this.claims, null, 1)); }
   private must(id: string) { const c = this.get(id); if (!c) throw new RequestError(`unknown claim ${id}`, 404); return c; }

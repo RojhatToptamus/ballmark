@@ -34,16 +34,30 @@ function parseLock(text: string): { pid: number; startedAt: number | null } {
 }
 
 function releaseAll() { for (const release of [...held.values()]) release(); }
+/** What SIGINT and SIGTERM do: without a stop handler, release the locks and exit at once. With one (the guardian
+ *  service sets it), run it, then release the locks and exit with the code it returns. A second signal during the
+ *  stop exits at once, so a stuck stop can always be ended. */
+let stopHandler: ((signal: NodeJS.Signals) => Promise<number>) | null = null, stopping = false;
 let signalsHooked = false;
 function hookSignals() {
   if (signalsHooked) return;
   signalsHooked = true;
   process.on("exit", releaseAll);
-  for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.once(sig, () => { releaseAll(); process.exit(code); });
+  for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.on(sig, () => {
+    if (!stopHandler || stopping) { releaseAll(); process.exit(code); }
+    stopping = true;
+    stopHandler(sig).then((exitCode) => { releaseAll(); process.exit(exitCode); }, (e) => {
+      console.error(`[lock] the stop handler failed: ${(e as Error).message}`);
+      releaseAll(); process.exit(1);
+    });
+  });
 }
+/** Run `handler` on the first SIGINT or SIGTERM instead of exiting at once; the locks are released after it. */
+export function setStopHandler(handler: (signal: NodeJS.Signals) => Promise<number>) { stopHandler = handler; hookSignals(); }
 
 /** Take the lock or throw when a running process holds it. A lock left by a process that no longer runs is taken
- *  over. Returns the release function; the lock is also released when the process exits or gets SIGINT or SIGTERM. */
+ *  over. Returns the release function; the lock is also released when the process exits or gets SIGINT or SIGTERM
+ *  (after the stop handler, when one is set). */
 export function acquireLock(file: string): () => void {
   const mine = JSON.stringify({ pid: process.pid, startedAt: STARTED_AT });
   for (;;) {

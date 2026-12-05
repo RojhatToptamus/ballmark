@@ -135,6 +135,9 @@ export const GUARDIAN = {
   trustProxy: process.env.GUARDIAN_TRUST_PROXY === "1",
   /** Indexer poll interval. A local validator keeps only minutes of history, so keep it short there. */
   indexerPollMs: Number(envInt("INDEXER_POLL_MS", 2_000)),
+  /** Graceful stop (SIGTERM): how long the running tick and API requests may take before the process exits anyway.
+   *  Keep it below the service's TimeoutStopSec. */
+  stopTimeoutMs: Number(envInt("GUARDIAN_STOP_TIMEOUT_MS", 20_000)),
 };
 
 /** Test-token faucet (POST /faucet). A test facility: it mints worthless test USDC from the admin key. */

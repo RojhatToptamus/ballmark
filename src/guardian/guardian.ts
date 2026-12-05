@@ -251,6 +251,18 @@ export class Guardian {
   /** Wait until a tick that is running ends. */
   async idle() { while (this.busy) await new Promise((r) => setTimeout(r, 50)); }
 
+  /** For a graceful stop: no new tick starts; then wait until the running tick, an opening or a fee delivery
+   *  (`exclusive`) and the relay's running round have ended, and stop the indexer. Resolves true, or false at
+   *  `deadline` (ms since the epoch) with work still running. The lock is released by `stop()`. */
+  async drain(deadline: number): Promise<boolean> {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    const quiet = async () => { await this.idle(); await this.oracle.idle?.(); await this.idle(); return true; };
+    const done = await Promise.race([quiet(), new Promise<boolean>((r) => setTimeout(() => r(false), Math.max(0, deadline - Date.now())))]);
+    this.indexer.stop();
+    return done;
+  }
+
   /** Run `fn` while no tick runs, and keep ticks out until it ends (the tick skips while `busy`). */
   private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
     while (this.busy) await new Promise((r) => setTimeout(r, 50));

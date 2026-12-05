@@ -29,6 +29,7 @@
     "test:programs": "tsx --env-file-if-exists=.env tests/programs.ts",
     "test:recovery": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/deficit-recovery.ts",
     "test:oracle-recovery": "tsx --env-file-if-exists=.env tests/oracle-recovery.ts",
+    "test:guardian-shutdown": "tsx --env-file-if-exists=.env tests/guardian-shutdown.ts",
     "test": "pnpm typecheck && pnpm test:unit && pnpm test:e2e && pnpm test:deficit && pnpm test:wallet && pnpm test:programs && pnpm test:recovery",
     "web:dev": "pnpm --filter @ballmark/web dev",
     "web:build": "pnpm --filter @ballmark/web build",
