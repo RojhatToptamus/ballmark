@@ -287,9 +287,10 @@ jobs:
       contents: read
       id-token: write
     env:
-      PROJECT: ${{ vars.GCP_PROJECT }}
-      ZONE: ${{ vars.GCP_ZONE }}
-      VM: ${{ vars.DEPLOY_VM }}
+      # Secrets, not variables: Actions masks their values wherever they appear in the log.
+      PROJECT: ${{ secrets.GCP_PROJECT }}
+      ZONE: ${{ secrets.GCP_ZONE }}
+      VM: ${{ secrets.DEPLOY_VM }}
       RELEASE: ${{ needs.static.outputs.release }}
       SUM: ${{ needs.static.outputs.sum }}
     steps:
@@ -302,9 +303,14 @@ jobs:
         with: { name: release }
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Mask the deploy account's login name
+        run: |
+          set -euo pipefail
+          user="$(gcloud compute os-login describe-profile --format='value(posixAccounts[0].username)' 2>/dev/null || true)"
+          if [ -n "$user" ]; then echo "::add-mask::$user"; fi
       - name: Stage the release next to the running one
         run: |
           set -euo pipefail
