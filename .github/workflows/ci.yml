@@ -279,7 +279,7 @@ jobs:
 
   deploy:
     needs: [static, ci-ok]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-ok.result == 'success'
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-ok.result == 'success' && needs.static.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: production
