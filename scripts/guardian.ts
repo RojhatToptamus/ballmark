@@ -32,12 +32,14 @@ chain.keepLog = false; // a long-running service keeps no in-memory transaction 
 if (!d.oracle) throw new Error("this deployment's market has a key as oracle authority; the guardian runs markets with the on-chain oracle only");
 // The relay needs an EVM endpoint, an EVM account for gas and bonds, and the contract the market's feed listens to.
 let link: UmaLink | null = null;
+// eslint-disable-next-line prefer-const -- the relay's deliver refers to the guardian, created below
+let g: Guardian;
 if (ORACLE.evmRpc && ORACLE.evmPrivateKey && ORACLE.transferFeeOracle) {
   const evm = new EvmOracle(ORACLE.evmRpc, ORACLE.transferFeeOracle, ORACLE.evmPrivateKey), oracle = d.oracle;
   if (evm.emitter.toString("hex") !== oracle.emitterAddress) throw new Error(`TRANSFER_FEE_ORACLE is ${ORACLE.transferFeeOracle}, but the market's feed accepts messages from 0x${oracle.emitterAddress.slice(24)} only`);
-  link = { evm, vaas: new WormholescanSource(ORACLE.wormholescan), emitterChain: oracle.emitterChain, deliver: (vaa) => deliverFee(chain, oracle, vaa), pollMs: ORACLE.evmPollMs, fromBlock: ORACLE.evmFromBlock };
+  link = { evm, vaas: new WormholescanSource(ORACLE.wormholescan), emitterChain: oracle.emitterChain, deliver: (vaa) => g.serialized(() => deliverFee(chain, oracle, vaa)), pollMs: ORACLE.evmPollMs, fromBlock: ORACLE.evmFromBlock, confirmations: ORACLE.evmConfirmations };
 } else console.log("no EVM connection (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE): the guardian submits and relays no transfer fees; a fee that somebody else relays is still carried out");
-const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
+g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const { apiHost: host, apiPort: port } = GUARDIAN;
 startApi(g, { host, port, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();

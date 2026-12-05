@@ -1,7 +1,7 @@
 // The EVM side: TransferFeeOracle (evm/src/TransferFeeOracle.sol) on top of UMA's Optimistic Oracle V3.
 // Everything here can be done by anybody with an EVM account. The guardian uses it to submit assertions for
 // proposals an administrator took under review, and to relay: settle on UMA, publish to Wormhole.
-import { Contract, JsonRpcProvider, Wallet, getAddress, zeroPadValue, type ContractTransactionReceipt, type EventLog } from "ethers";
+import { Contract, JsonRpcProvider, Wallet, getAddress, zeroPadValue, type ContractEventName, type ContractTransactionReceipt, type EventLog } from "ethers";
 import type { PublicKey } from "@solana/web3.js";
 
 export const TRANSFER_FEE_ORACLE_ABI = [
@@ -31,11 +31,16 @@ export interface Assertion {
 }
 export interface AssertedEvent { assertionId: string; feeEur: bigint; assertedAt: number; asserter: string; player: string; evidence: string; block: number; txHash: string }
 
-const LOG_RANGE = 10_000;
+/** Blocks per log query (EVM_LOG_RANGE). Endpoints limit it: free plans allow as few as 10 blocks. A query that an
+ *  endpoint refuses for its range is repeated in pieces of 10 blocks, and later queries keep that size. */
+const LOG_RANGE = Number(process.env.EVM_LOG_RANGE ?? 2_000), SMALLEST_RANGE = 10;
+const rangeRefused = (e: unknown) => /block range|range.*(too large|exceed|limit)|limited to .*blocks|query returned more than/i.test(`${(e as Error).message} ${JSON.stringify((e as { info?: unknown }).info ?? "")}`);
 const hex32 = (k: PublicKey) => `0x${k.toBuffer().toString("hex")}`;
 
 export class EvmOracle {
   readonly provider: JsonRpcProvider; readonly wallet: Wallet; readonly address: string;
+  /** Blocks per log query; shrinks to 10 once the endpoint refuses a larger range. */
+  logRange = LOG_RANGE;
   private c: Contract; private parts: Promise<{ oo: Contract; token: Contract; wormhole: Contract; bond: bigint; liveness: number }> | null = null;
   constructor(rpc: string, address: string, privateKey: string) {
     // no response cache: a nonce read right after a mined transaction must be the new one
@@ -95,16 +100,27 @@ export class EvmOracle {
   /** Sequence of the message somebody published for this assertion, or null. */
   async publishedSequence(assertionId: string, fromBlock: number): Promise<bigint | null> {
     const head = await this.provider.getBlockNumber();
-    for (let from = fromBlock; from <= head; from += LOG_RANGE) { // public endpoints limit the block range of a log query
-      const logs = await this.c.queryFilter(this.c.filters.Published(assertionId), from, Math.min(from + LOG_RANGE - 1, head));
-      if (logs.length) return (logs[0] as EventLog).args.sequence as bigint;
-    }
-    return null;
+    const logs = await this.logs(this.c.filters.Published(assertionId), fromBlock, head, true);
+    return logs.length ? (logs[0].args.sequence as bigint) : null;
   }
   /** Assertions for `market` in blocks `from`..`to`, whoever made them. */
   async asserted(market: PublicKey, from: number, to: number): Promise<AssertedEvent[]> {
-    const logs = await this.c.queryFilter(this.c.filters.Asserted(null, hex32(market)), from, to);
-    return (logs as EventLog[]).map((l) => ({ assertionId: l.args.assertionId, feeEur: l.args.feeEur, assertedAt: Number(l.args.assertedAt), asserter: l.args.asserter, player: l.args.player, evidence: l.args.evidence, block: l.blockNumber, txHash: l.transactionHash }));
+    const logs = await this.logs(this.c.filters.Asserted(null, hex32(market)), from, to);
+    return logs.map((l) => ({ assertionId: l.args.assertionId, feeEur: l.args.feeEur, assertedAt: Number(l.args.assertedAt), asserter: l.args.asserter, player: l.args.player, evidence: l.args.evidence, block: l.blockNumber, txHash: l.transactionHash }));
+  }
+  /** Event logs from `from` to `to`, in pieces the endpoint accepts. `first`: stop at the first piece with a log. */
+  private async logs(filter: ContractEventName, from: number, to: number, first = false): Promise<EventLog[]> {
+    const out: EventLog[] = [];
+    for (let at = from; at <= to;) {
+      const end = Math.min(at + this.logRange - 1, to);
+      let got: EventLog[];
+      try { got = (await this.c.queryFilter(filter, at, end)) as EventLog[]; }
+      catch (e) { if (this.logRange > SMALLEST_RANGE && rangeRefused(e)) { this.logRange = SMALLEST_RANGE; continue; } throw e; }
+      out.push(...got);
+      if (first && out.length) break;
+      at = end + 1;
+    }
+    return out;
   }
   /** Anybody with the bond: dispute an assertion on UMA. Used by tests and the test script. */
   async dispute(assertionId: string): Promise<string> {

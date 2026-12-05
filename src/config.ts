@@ -106,6 +106,8 @@ export const ORACLE = {
   /** EVM polling interval, and the block where the search for assertions starts when no progress is stored. */
   evmPollMs: Number(envInt("EVM_POLL_MS", 10_000)),
   evmFromBlock: process.env.EVM_FROM_BLOCK ? Number(envInt("EVM_FROM_BLOCK", 0)) : null,
+  /** EVM_CONFIRMATIONS: blocks the relay's event scan stays behind the head (default 5). */
+  evmConfirmations: Number(envInt("EVM_CONFIRMATIONS", 5)),
   /** The feed counts as fresh for this many slots after a price or a touch: the length of the tail of a fixing. */
   maxFeedAgeSlots: 150n,
 };

@@ -16,6 +16,7 @@
 // With the admin key it can close the market, set the opening price of an empty market and, through the core's
 // UpdateMarketAuth, replace the oracle authority (see README, "Trust assumptions").
 import fs from "fs";
+import { errorText, redactUrls } from "../redact.ts";
 import path from "path";
 import { Connection, Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
@@ -123,7 +124,7 @@ export class Guardian {
     ? this.record({ type: "guardian", level: "info" }, null, `Transfer claim ${c.id} was disputed on UMA. It waits for UMA's vote; the market trades as usual.`)
     : this.record({ type: "fixing", claimId: c.id, status: c.status, feeEur: c.feeEur });
   private failed(e: unknown) {
-    const msg = (e as Error).message;
+    const msg = errorText(e); // no endpoint address with its key reaches the log, GET /health or GET /events
     this.health.lastError = `${new Date().toISOString()} ${msg}`;
     this.say(`[guardian] tick failed: ${msg}`);
     if (msg === this.lastWarning) return;
@@ -141,7 +142,7 @@ export class Guardian {
       if (msg === this.lastIndexerError && Date.now() - printedAt < 60_000) { repeats++; return; }
       const again = msg === this.lastIndexerError ? ` (${repeats + 1} times in the last minute)` : "";
       this.lastIndexerError = msg; repeats = 0; printedAt = Date.now();
-      this.say(`[guardian] indexer poll failed (retried next poll)${again}: ${msg}`);
+      this.say(`[guardian] indexer poll failed (retried next poll)${again}: ${redactUrls(msg)}`);
     });
   }
   stop() {
@@ -289,6 +290,7 @@ export class Guardian {
     const feed = await this.feed();
     if (this.state.opening) return await this.continueOpening(mk, slot, feed);
     if (feed.active || this.state.fixing) return await this.fixingStep(mk, slot, feed);
+    this.concludeClaims(feed, slot);
     // crank: follow the trade premium, or a heartbeat
     const dt = slot - mk.lastOracleSlot;
     if (mk.premiumE6 !== 0n && dt >= GUARDIAN.crankSlots) {
@@ -301,6 +303,26 @@ export class Guardian {
       if (diff * 100n > target) await this.setMaxOi("SetMaxOi (nominal cap)", target);
     }
   }
+
+  /** Delivered fees whose walk this guardian never saw stay APPROVED otherwise: a walk that others cranked to its end
+   *  while no guardian ran, a newer fee published before the next tick, or an opening price set over it. Only a feed
+   *  that has moved to the claim's assertion time or later counts, so a reading older than a delivery decides nothing. */
+  private concludeClaims(feed: O.Feed, slot: bigint) {
+    for (const c of this.oracle.list()) {
+      const u = c.uma;
+      if (c.status !== "APPROVED" || !u?.delivered || feed.assertedAt < BigInt(u.assertedAt)) continue;
+      if (feed.assertionId?.toLowerCase() === u.assertionId.toLowerCase())
+        this.oracle.concluded(c.id, "DONE", "the fixing ended while no guardian carried it out (anybody can crank and touch the feed)", slot.toString());
+      else if (feed.assertionId === null && feed.assertedAt === BigInt(u.assertedAt))
+        this.oracle.concluded(c.id, "REJECTED", "an opening price replaced this fee in the feed before its walk", slot.toString());
+      else if (feed.assertedAt > BigInt(u.assertedAt))
+        this.oracle.concluded(c.id, "REJECTED", "a newer verified fee reached the market before this one was carried out", slot.toString());
+    }
+  }
+
+  /** Run `fn` while no tick runs and no opening is decided: the relay hands fees to the feed through this, so that no fee
+   *  lands between the opening's check of the feed and its Open (which would overwrite the fee). */
+  serialized<T>(fn: () => Promise<T>): Promise<T> { return this.exclusive(fn); }
 
   /** A fixing: the feed holds a price that the mark has not reached (a verified transfer fee that anybody relayed).
    *  The oracle walks the mark there by itself, one band step per crank. The guardian closes an open market to new

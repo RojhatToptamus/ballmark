@@ -111,6 +111,8 @@ contract TransferFeeOracle {
     /// Step 4. Anybody: send the verified fee to Solana. `msg.value` must be Wormhole's message fee (0 today).
     function publish(bytes32 assertionId) external payable returns (uint64 sequence) {
         Claim storage c = claims[assertionId];
+        // UMA calls back for any assertion that names this contract, also one made on UMA directly: only our own count
+        require(c.asserter != address(0), "unknown assertion");
         require(c.resolved && c.truthful, "not verified");
         require(!c.published, "already published");
         c.published = true;

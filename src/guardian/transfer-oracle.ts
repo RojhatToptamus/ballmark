@@ -61,6 +61,9 @@ export interface TransferOracle {
   active(): TransferClaim | undefined;
   /** Execution progress reported back by the guardian, which reads it from the market's feed. */
   executed(id: string, status: "CARRYING" | "DONE", patch: NonNullable<TransferClaim["execution"]>): TransferClaim;
+  /** A delivered fee whose walk this guardian did not carry out: it ended while no guardian ran (DONE), or another
+   *  price replaced it in the feed before its walk (REJECTED). */
+  concluded(id: string, status: "DONE" | "REJECTED", note: string, finishedSlot: string): TransferClaim;
   /** Count one confirmed step of the executing claim. Kept on disk, so a restart continues the count. */
   carryStepped(id: string): void;
   /** Move every open assertion one step forward: find assertions anybody made, settle on UMA when it allows, publish
@@ -96,8 +99,11 @@ const text = (v: unknown, name: string, max = 100): string => {
 /** Why a transfer fee (whole euros, equal to the price in E6 units) cannot be carried out, or null. The mark is set to
  *  the fee, so it must be a price the core accepts, and the open-interest cap at that price (oiCapUsd / price) must be
  *  at least one unit, or the market could not reopen in a usable state. */
+/** The lowest fee TransferFeeOracle accepts (MIN_FEE_EUR in evm/src/TransferFeeOracle.sol). */
+export const MIN_FEE_EUR = 10_000n;
 export function feeProblem(fee: bigint): string | null {
   if (fee <= 0n) return "feeEur must be a positive whole number of euros";
+  if (fee < MIN_FEE_EUR) return `feeEur must be at least EUR ${MIN_FEE_EUR.toLocaleString("en-US")}`;
   if (fee > L.MAX_PRICE) return `feeEur is above the highest price the core accepts (EUR ${L.MAX_PRICE.toLocaleString("en-US")})`;
   if ((GUARDIAN.oiCapUsd * E6) / fee < E6) return "at this fee the open-interest cap would be below one unit";
   return null;
@@ -105,7 +111,13 @@ export function feeProblem(fee: bigint): string | null {
 
 /** The EVM connection of the relay. `deliver` hands a signed Wormhole message to Solana and tells whether the feed
  *  took its fee ("superseded": a newer verified fee was applied before). */
-export interface UmaLink { evm: EvmOracle; vaas: VaaSource; emitterChain: number; deliver(vaa: Buffer): Promise<"applied" | "superseded">; pollMs: number; fromBlock: number | null }
+export interface UmaLink {
+  evm: EvmOracle; vaas: VaaSource; emitterChain: number; deliver(vaa: Buffer): Promise<"applied" | "superseded">; pollMs: number; fromBlock: number | null;
+  /** Blocks the event scan stays behind the head, so that a short reorganization cannot move an assertion it took up
+   *  (an assertion id includes its block time). Default 5, about one minute on Sepolia. A local fork mines a block only
+   *  per transaction and uses 0. */
+  confirmations?: number;
+}
 const BLOCKS_PER_QUERY = 2_000, QUERIES_PER_POLL = 10;
 
 export class UmaTransferOracle implements TransferOracle {
@@ -113,6 +125,8 @@ export class UmaTransferOracle implements TransferOracle {
   private file: string; private docs: string; private cursorFile: string;
   private listeners: ((c: TransferClaim, what?: "disputed") => void)[] = [];
   private polledAt = 0; private advancing = false;
+  /** Claims whose assertion transaction is being sent (decide REVIEW). */
+  private submitting = new Set<string>();
   /** Claims are kept per market, in transfer-claims.<cluster>.<market>.json. Without `link` (no EVM connection)
    *  proposals are stored and nothing is submitted or relayed. */
   constructor(dir: string, private market: PublicKey, private link: UmaLink | null = null) {
@@ -200,9 +214,12 @@ export class UmaTransferOracle implements TransferOracle {
     const problem = feeProblem(BigInt(c.feeEur));
     if (problem) throw new RequestError(`${problem}; drop this proposal instead`, 409);
     const { evm } = this.link, { liveness } = await evm.info();
-    // The evidence the disputers see: the document's address, or for an upload its SHA-256 (the guardian serves the file).
-    const evidence = c.document.url ?? `document with SHA-256 ${c.document.sha256}, published by the Ballmark guardian as claim ${c.id}`;
-    const e = await evm.assert(this.market, BigInt(c.feeEur), c.player, `${evidence} (source: ${c.source})`);
+    this.submitting.add(c.id);
+    let e: AssertedEvent;
+    try { e = await evm.assert(this.market, BigInt(c.feeEur), c.player, evidenceOf(c)); }
+    finally { this.submitting.delete(c.id); }
+    // The event scan may have taken the assertion up while the transaction confirmed: it then belongs to this claim.
+    if (c.uma?.assertionId.toLowerCase() === e.assertionId.toLowerCase()) return c;
     c.uma = this.uma(e, liveness);
     return this.move(c, "UNDER_REVIEW", by, note ?? `asserted on UMA by ${e.asserter}; the challenge period ends ${new Date(c.uma.challengeEndsAt * 1000).toISOString()}`);
   }
@@ -210,6 +227,11 @@ export class UmaTransferOracle implements TransferOracle {
     const c = this.must(id);
     c.execution = { ...c.execution, ...patch };
     return this.move(c, status, "guardian");
+  }
+  concluded(id: string, status: "DONE" | "REJECTED", note: string, finishedSlot: string) {
+    const c = this.must(id);
+    if (status === "DONE") c.execution = { ...c.execution, finishedSlot };
+    return this.move(c, status, "guardian", note);
   }
   carryStepped(id: string) {
     const c = this.must(id);
@@ -223,18 +245,34 @@ export class UmaTransferOracle implements TransferOracle {
     this.advancing = true; this.polledAt = Date.now();
     try {
       await this.discover(l);
-      for (const c of [...this.claims]) if (c.uma && (c.status === "UNDER_REVIEW" || (c.status === "APPROVED" && !c.uma.delivered))) await this.step(l, c);
+      // one claim that keeps failing (an endpoint error, a lost race) must not hold up the others
+      const errors: string[] = [];
+      for (const c of [...this.claims]) if (c.uma && (c.status === "UNDER_REVIEW" || (c.status === "APPROVED" && !c.uma.delivered)))
+        await this.step(l, c).catch((e) => errors.push(`claim ${c.id}: ${(e as Error).message}`));
+      if (errors.length) throw new Error(`relay: ${errors.join("; ")}`);
     } finally { this.advancing = false; }
   }
   /** Assertions for this market that somebody made on the contract directly become claims. Their document is the
    *  text of the assertion, which names the evidence. */
   private async discover(l: UmaLink) {
-    const head = await l.evm.provider.getBlockNumber(), { liveness } = await l.evm.info();
+    const head = (await l.evm.provider.getBlockNumber()) - (l.confirmations ?? 5), { liveness } = await l.evm.info();
     let from: number = fs.existsSync(this.cursorFile) ? JSON.parse(fs.readFileSync(this.cursorFile, "utf8")).next : l.fromBlock ?? head;
+    // at most about QUERIES_PER_POLL × 10 log requests per poll, also on an endpoint that allows only 10 blocks each
+    const span = Math.min(BLOCKS_PER_QUERY, (l.evm.logRange ?? BLOCKS_PER_QUERY) * 10);
     for (let n = 0; n < QUERIES_PER_POLL && from <= head; n++) {
-      const to = Math.min(from + BLOCKS_PER_QUERY - 1, head);
+      const to = Math.min(from + span - 1, head);
       for (const e of await l.evm.asserted(this.market, from, to)) {
         if (this.byAssertion(e.assertionId)) continue;
+        // The guardian's own assertion for a proposal: the guardian crashed after sending it, or its transaction is
+        // still confirming. It belongs to that proposal, so the proposal cannot be submitted (and bonded) twice.
+        const own = e.asserter.toLowerCase() === l.evm.wallet.address.toLowerCase()
+          ? this.claims.find((c) => !c.uma && (c.status === "PROPOSED" || this.submitting.has(c.id)) && c.feeEur === e.feeEur.toString() && evidenceOf(c) === e.evidence)
+          : undefined;
+        if (own) {
+          own.uma = this.uma(e, liveness);
+          this.move(own, "UNDER_REVIEW", "guardian", `asserted on UMA by ${e.asserter}; the challenge period ends ${new Date(own.uma.challengeEndsAt * 1000).toISOString()}`);
+          continue;
+        }
         const id = `uma-${e.assertionId.slice(2, 14)}`, at = new Date(e.assertedAt * 1000).toISOString();
         const text = `Assertion ${e.assertionId} on UMA, made by ${e.asserter} at ${at}.\nPlayer: ${e.player}\nFee: EUR ${e.feeEur}\nEvidence: ${e.evidence}\n`;
         const c: TransferClaim = { id, player: e.player.slice(0, 100), feeEur: e.feeEur.toString(), source: "UMA assertion", proposer: e.asserter, proposedAt: at,
@@ -273,4 +311,9 @@ export class UmaTransferOracle implements TransferOracle {
     u.delivered = true; this.save();
     if (result === "superseded" && c.status === "APPROVED") this.move(c, "REJECTED", "guardian", "a newer verified fee reached the market before this one");
   }
+}
+
+/** The evidence the disputers see: the document's address, or for an upload its SHA-256 (the guardian serves the file). */
+function evidenceOf(c: TransferClaim): string {
+  return `${c.document.url ?? `document with SHA-256 ${c.document.sha256}, published by the Ballmark guardian as claim ${c.id}`} (source: ${c.source})`;
 }

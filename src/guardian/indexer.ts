@@ -6,6 +6,7 @@
 // that node and is reported as a guardian warning. Progress is kept as a slot per followed account, not as a
 // signature: a pruned signature cannot serve as a getSignaturesForAddress cursor. The LimitMatcher program is shared by
 // every deployment on a cluster, so a fresh store starts at the deployment's first transaction, not at slot 0.
+import { errorText } from "../redact.ts";
 import { Connection, PublicKey, type ConfirmedSignatureInfo, type VersionedTransactionResponse } from "@solana/web3.js";
 import * as L from "../percolator/index.ts";
 import { LM } from "../percolator/index.ts";
@@ -73,8 +74,9 @@ export class Indexer {
   /** `onError` hears about a failed poll; the next poll starts again from the same slots. */
   start(onError: (message: string) => void = () => {}) {
     this.timer ??= setInterval(() => void this.poll().catch((e) => {
-      this.health.lastError = `${new Date().toISOString()} ${(e as Error).message}`;
-      onError((e as Error).message);
+      const msg = errorText(e); // published in GET /health: no endpoint address with its key
+      this.health.lastError = `${new Date().toISOString()} ${msg}`;
+      onError(msg);
     }), this.pollMs);
   }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }

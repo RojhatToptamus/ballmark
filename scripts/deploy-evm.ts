@@ -13,7 +13,7 @@ import { ERC20_ABI } from "../src/oracle/evm.ts";
 const env = (name: string, fallback?: string) => { const v = process.env[name] ?? fallback; if (v === undefined || v === "") throw new Error(`set ${name}`); return v; };
 const provider = new JsonRpcProvider(env("EVM_RPC_URL"), undefined, { staticNetwork: true, cacheTimeout: -1 }), wallet = new Wallet(env("EVM_PRIVATE_KEY"), provider);
 const chainId = Number((await provider.getNetwork()).chainId);
-if (chainId !== SEPOLIA.chainId) throw new Error(`${process.env.EVM_RPC_URL} serves chain ${chainId}; this prototype deploys on Sepolia (${SEPOLIA.chainId}) and its local forks only`);
+if (chainId !== SEPOLIA.chainId) throw new Error(`the EVM endpoint (${new URL(env("EVM_RPC_URL")).host}) serves chain ${chainId}; this prototype deploys on Sepolia (${SEPOLIA.chainId}) and its local forks only`);
 const bond = BigInt(env("ORACLE_BOND", "1000")) * 1_000_000n, livenessSeconds = Number(env("ORACLE_LIVENESS_SECONDS", "7200")), consistencyLevel = Number(env("ORACLE_CONSISTENCY_LEVEL", "200"));
 console.log(`deployer ${wallet.address}, balance ${Number(await provider.getBalance(wallet.address)) / 1e18} ETH`);
 const token = new Contract(SEPOLIA.bondToken, ERC20_ABI, wallet);

@@ -59,6 +59,23 @@ export interface PublicConfig {
   /** Nominal open-interest cap in test USDC. The guardian sets maxOi (units) = cap / mark. */
   oiCapUsdc: U64;
   faucet: FaucetInfo;
+  /** Where verified transfer fees come from (docs/ORACLE.md). Absent from guardians before the on-chain oracle. */
+  oracle?: OracleInfo;
+}
+
+/** The on-chain oracle of the market and the EVM contract its feed accepts fees from. Addresses only. */
+export interface OracleInfo {
+  /** EwmaOracle program. The market's oracle authority is an address of this program: no key sets the mark. */
+  oracleProgram: Base58;
+  feedProgram: Base58;
+  /** The feed account that holds the last verified fee. */
+  feed: Base58;
+  /** Wormhole core program on Solana that verifies the signed messages. */
+  wormholeProgram: Base58;
+  /** Wormhole chain id of the EVM chain the fees come from (10002: Sepolia). */
+  emitterChain: number;
+  /** TransferFeeOracle contract on that chain, 0x and 40 hex digits. Its fees are asserted on UMA's Optimistic Oracle V3. */
+  transferFeeOracle: string;
 }
 
 /** Facts about the player that the deployment was configured with. Never an estimated valuation. */
