@@ -316,6 +316,7 @@ use higher limits.
 export SOLANA_RPC_URL=https://api.devnet.solana.com RPC_MAX_RPS=3 DEPLOY_PARALLEL=1
 export GUARDIAN_TICK_MS=4000 INDEXER_POLL_MS=5000 E2E_POLL_MS=3000 E2E_TIMEOUT_MS=1800000
 export ADMIN_KEYPAIR=/path/to/funded-keypair.json     # about 2 SOL for a first program deployment
+export TRANSFER_FEE_ORACLE=0x... EVM_FROM_BLOCK=...     # from `pnpm deploy:evm` (docs/ORACLE.md)
 pnpm bootstrap "Player name" 5000000
 ```
 
@@ -339,38 +340,34 @@ reclaims SOL from abandoned loader buffers.
 - The public devnet endpoint can answer a JSON-RPC batch in a different order than the requests (seen on 2026-12-03;
   JSON-RPC allows it). The indexer matches each transaction in a batch answer by its own signature.
 
-### Status on 3 December 2026
+### Status on 5 December 2026
 
-- The programs are deployed (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`, LimitMatcher
-  `CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`). No guardian is hosted and the web app has not been run against
-  devnet.
-- Devnet still runs the previous core (`9c6722fe…`) until it is upgraded. Until then C3, C4b and C5b apply there:
-  auto-deleveraging only below half the maintenance margin, the admin can change risk parameters of an empty market,
-  and role 4 changes the impact-fee rate. The rest of this README describes the current build.
-- `pnpm test:wallet` on the public endpoint: 33 of 33 checks, with the indexer fixes described above.
-- `pnpm test:e2e` on the public endpoint: the last complete run matched 49 of 50 checks. The mismatch came from the
-  batch-order problem above, which was fixed afterwards and is covered by a unit test. The full run has not been
-  repeated on devnet since.
-- Not run on devnet: the deficit, close-band, opening-dust and close-exact tests.
+- A deployment with the on-chain oracle runs on devnet and Sepolia: core `4wgFUSYLAbGezLQGxkyrrh6gY1EjSxDFSBUsitsLZQfG`,
+  LimitMatcher `BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw`, EwmaOracle `8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2`,
+  FixingFeed `5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`. The market of the public app is
+  `8sNgwZzPqYr4EN4iLgpwUJudB7j2ah3XTnMTHCws9FQh` (a fictional player), bound to TransferFeeOracle
+  `0x4F3e1545B15f4E48ecCe53435D42F546eF159c6A` on Sepolia (challenge period 7,200 s). It waits for its opening auction.
+- `pnpm test:e2e` on devnet and Sepolia, 5 December 2026: 55 of 55 checks, with a private devnet endpoint and a test
+  contract with a 120-second challenge period. The fee went from its assertion on UMA through the real Wormhole
+  guardian's signature to the market's feed and walked the mark from 5 to 10 in 24 steps, with a liquidation and ADL.
+  The two dispute checks run only on the local fork, because nobody can decide UMA's test vote on Sepolia.
+- The deployment of `main` before the on-chain oracle (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`,
+  LimitMatcher `CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`) is unchanged and runs the previous core. This version
+  of the code does not run its market.
+- Not run on devnet: the deficit, recovery, close-band, opening-dust and close-exact tests (they run on a local
+  validator).
+- Free plans of EVM endpoints can allow log queries over 10 blocks only; the relay then uses 10 (`EVM_LOG_RANGE`).
 
 ### Run plan
 
-Do not start this without the lead's go-ahead: it spends devnet SOL from the admin key.
-
-1. Use the admin key and the deployment record of the existing devnet deployment, or run `pnpm bootstrap` for a new
-   market on the deployed programs (`data/programs.devnet.json`). They are the previous core until the owner approves
-   the upgrade (see "Status"). A new market costs about 0.03 SOL in rent and fees.
-2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. The faucet sends 0.02 SOL per new
-   wallet from the admin key; `FAUCET_SOL_LAMPORTS=0` turns that off.
-3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
-   the market's transaction history from the first transaction of its Dex, in pages of 1,000 signatures. The
-   LimitMatcher program is shared by all markets on the cluster, so its older transactions are not read.
-4. Make sure that `GET /health` answers `ok: true` and that `indexer.lagSlots` stays below a few hundred.
-5. Run `pnpm test:wallet` first, then `pnpm test:e2e`. Each test creates its own market and starts its own guardian
-   and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test's two wallets
-   receive 0.02 SOL each from the faucet and pay their own rent (about 0.015 SOL each) and fees; the run costs about
-   0.1 SOL. The full run costs about 0.4 SOL: its six users get 0.05 SOL each for rent.
-6. Keep the reports in `results/`. Record the cluster, the endpoint, the duration and every check that did not
+1. Deploy the contract (`pnpm deploy:evm`, docs/ORACLE.md) and create a market (`pnpm bootstrap`) with a separate
+   `BALLMARK_DATA` for each deployment. Programs are reused from `programs.devnet.json` in that folder.
+2. Set `SOLANA_RPC_URL` to a private devnet endpoint, `PUBLIC_RPC_URL` to the endpoint browsers use, and the relay's
+   variables (`EVM_RPC_URL`, `EVM_PRIVATE_KEY`, `TRANSFER_FEE_ORACLE`, `EVM_FROM_BLOCK`).
+3. For a lasting service, follow `deploy/README.md` (one server, systemd, Caddy).
+4. Each test creates its own market and starts its own guardian; give it a `GUARDIAN_PORT` that a running guardian
+   does not use. The full e2e run costs about 0.4 SOL; its six users get 0.05 SOL each for rent.
+5. Keep the reports in `results/`. Record the cluster, the endpoint, the duration and every check that did not
    match.
 
 ## Trust assumptions

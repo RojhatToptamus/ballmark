@@ -1,5 +1,9 @@
 # Handoff: on-chain oracle and verified transfer fees
 
+> Historical document, written before the public network run. The public run, its addresses and the results are in
+> `README.md` ("Devnet"), restarts and the limitations found in review in `docs/ORACLE.md`, and the hosting in
+> `deploy/README.md`. Sections 7 and 9 below are done, except item 7 of section 9 (the admin key's future).
+
 Branch `feat/onchain-oracle`, based on `main` at `468e8d5`. Written 5 December 2026 for the lead implementation
 agent. Read this file first, then `docs/ORACLE.md` (architecture, lifecycle, trust assumptions).
 
