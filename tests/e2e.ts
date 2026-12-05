@@ -87,7 +87,7 @@ let mk = await c.market();
 check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, `market created 1x (imBps ${mk.imBps}) and closed (maxOi ${mk.maxOi}); placeholder price ${usd(mk.markPrice)}`);
 
 const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
-const oracle = new UmaTransferOracle(DATA, d.market, { evm, vaas, emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock });
+const oracle = new UmaTransferOracle(DATA, d.market, { evm, vaas, emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations });
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });

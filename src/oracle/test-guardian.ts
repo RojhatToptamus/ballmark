@@ -2,7 +2,7 @@
 // messages themselves, and the real Wormhole core program (loaded by scripts/localnet.sh) verifies them. Public
 // clusters have the real guardian set; a message signed here is refused there.
 import crypto from "crypto";
-import { PublicKey, SystemProgram, SYSVAR_CLOCK_PUBKEY, SYSVAR_RENT_PUBKEY, TransactionInstruction } from "@solana/web3.js";
+import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, SYSVAR_CLOCK_PUBKEY, SYSVAR_RENT_PUBKEY, TransactionInstruction } from "@solana/web3.js";
 import { Contract, SigningKey, computeAddress, id, keccak256, zeroPadValue, type EventLog, type Provider } from "ethers";
 import type { Chain } from "../chain.ts";
 import type { Deployment } from "../deployment.ts";
@@ -30,6 +30,8 @@ export class TestGuardian implements VaaSource {
     if (await chain.conn.getAccountInfo(bridge, "confirmed")) return;
     if (!(await chain.conn.getAccountInfo(wormhole, "confirmed"))?.executable)
       throw new Error(`the Wormhole core program ${wormhole.toBase58()} is not loaded; run "bash scripts/install-wormhole.sh" and start the validator with "pnpm localnet"`);
+    // on a fresh local validator the payer has no SOL yet (bootstrap, which funds it, runs after this)
+    if ((await chain.conn.getBalance(chain.payer.publicKey, "confirmed")) < LAMPORTS_PER_SOL) await chain.airdrop(chain.payer.publicKey, BigInt(100 * LAMPORTS_PER_SOL));
     const d = Buffer.alloc(37); // Initialize: guardian set expiry (u32), message fee (u64), guardian addresses
     d.writeUInt32LE(86_400, 1); d.writeUInt32LE(1, 13); this.address.copy(d, 17);
     const acc = (pubkey: PublicKey, isWritable: boolean, isSigner = false) => ({ pubkey, isWritable, isSigner });
