@@ -345,8 +345,10 @@ reclaims SOL from abandoned loader buffers.
 - A deployment with the on-chain oracle runs on devnet and Sepolia: core `4wgFUSYLAbGezLQGxkyrrh6gY1EjSxDFSBUsitsLZQfG`,
   LimitMatcher `BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw`, EwmaOracle `8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2`,
   FixingFeed `5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`. The market of the public app is
-  `8sNgwZzPqYr4EN4iLgpwUJudB7j2ah3XTnMTHCws9FQh` (a fictional player), bound to TransferFeeOracle
-  `0x4F3e1545B15f4E48ecCe53435D42F546eF159c6A` on Sepolia (challenge period 7,200 s). It waits for its opening auction.
+  `2hEE1wYHcPwUBmuQuhVkfyUtfj8xGmu7cddqfHVKEz5A` (a fictional player), bound to TransferFeeOracle
+  `0xBF73a0EDd7495ad1dF3D16909417a17039623233` on Sepolia (challenge period 300 s, chosen for the demo). It waits for
+  its opening auction. A first market with a 7,200-second contract (`8sNgwZzPqYr4EN4iLgpwUJudB7j2ah3XTnMTHCws9FQh`,
+  `0x4F3e1545B15f4E48ecCe53435D42F546eF159c6A`) is superseded; it never opened.
 - `pnpm test:e2e` on devnet and Sepolia, 5 December 2026: 55 of 55 checks, with a private devnet endpoint and a test
   contract with a 120-second challenge period. The fee went from its assertion on UMA through the real Wormhole
   guardian's signature to the market's feed and walked the mark from 5 to 10 in 24 steps, with a liquidation and ADL.
