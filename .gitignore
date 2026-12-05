@@ -21,3 +21,6 @@ programs/.build/
 
 .DS_Store
 *.log
+
+# Local handoff documents: never committed
+HANDOFF*.md
