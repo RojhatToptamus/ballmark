@@ -2,10 +2,10 @@
 // answer is decoded against it before use.
 import type {
   Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
-  FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleUpdateKind,
+  FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleInfo, OracleUpdateKind,
   Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
-import { array, base58, bool, DecodeError, type Decoder, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
+import { array, base58, bool, DecodeError, type Decoder, evmAddress, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
 /** Base URL of the guardian API. The dev server forwards /api to the guardian (see vite.config.ts). */
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
@@ -120,6 +120,10 @@ const config = object<PublicConfig>({
   }),
   oiCapUsdc: u64,
   faucet: object<FaucetInfo>({ enabled: bool, usdc: u64, solLamports: u64, cooldownSeconds: int }),
+  oracle: optional(object<OracleInfo>({
+    oracleProgram: base58, feedProgram: base58, feed: base58, wormholeProgram: base58, emitterChain: int,
+    transferFeeOracle: evmAddress,
+  })),
 });
 
 const marketSummary = object<MarketSummary>({
@@ -207,7 +211,8 @@ const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullab
 
 const pageQuery = (limit: number, before: string | undefined) => `limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
 
-export type Decision = "review" | "approve" | "reject";
+// "approve" does not exist any more: UMA decides (the API answers 409).
+export type Decision = "review" | "reject";
 
 export const api = {
   health: (signal?: AbortSignal) => request("/health", health, { signal }),

@@ -7,7 +7,7 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { api, type Decision } from "../lib/api";
 import { describeFailure, describeRefusal } from "../lib/failure";
-import { changePercentE6, eurMillions, integer, MINUS, percentBps, units } from "../lib/format";
+import { changePercentE6, eurMillions, fullTime, integer, MINUS, percentBps, units } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useFixings, useMarketState } from "../network/queries";
@@ -231,7 +231,7 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
         <p className={a.hint}>
           {c.uma?.disputed
             ? "Disputed on UMA. UMA's vote decides; nothing to do here."
-            : `Asserted on UMA. If nobody disputes it before ${c.uma ? new Date(c.uma.challengeEndsAt * 1000).toLocaleString() : "the challenge period ends"}, the fee is verified and moves the mark. Nothing to decide here.`}
+            : `Asserted on UMA. If nobody disputes it before ${c.uma ? fullTime(c.uma.challengeEndsAt * 1000) : "the challenge period ends"}, the fee is verified and moves the mark. Nothing to decide here.`}
         </p>
       )}
       {c.status === "PROPOSED" && others && <p className={a.hint}>Another transfer fee is {others.status === "UNDER_REVIEW" ? "on UMA" : "in progress"}. The newest verified fee is the one the market keeps.</p>}
@@ -262,9 +262,9 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
         description="The guardian asserts the fee on UMA's optimistic oracle and posts the bond. Anyone can dispute it during the challenge period; a lost dispute costs the bond. If nobody disputes, the fee is verified, and the on-chain oracle moves the mark to it in steps. Every open position is re-priced in place. This cannot be undone."
       >
         {mark !== null && bps !== undefined && (
-          <ApproveSummary fee={fee} mark={mark} maxMoveBps={bps} oi={state ? { long: BigInt(state.oiLong), short: BigInt(state.oiShort) } : null} />
+          <SubmitSummary fee={fee} mark={mark} maxMoveBps={bps} oi={state ? { long: BigInt(state.oiLong), short: BigInt(state.oiShort) } : null} />
         )}
-        <ApproveConfirm busy={busy} error={error} onCancel={() => close(false)} onApprove={() => decide.mutate("review")} fee={fee} />
+        <SubmitConfirm busy={busy} error={error} onCancel={() => close(false)} onSubmit={() => decide.mutate("review")} fee={fee} />
       </Dialog>
     </article>
   );
@@ -299,7 +299,7 @@ function Confirm(props: { busy: boolean; error: string | null; onCancel: () => v
   );
 }
 
-function ApproveSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigint; maxMoveBps: number; oi: { long: bigint; short: bigint } | null }) {
+function SubmitSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigint; maxMoveBps: number; oi: { long: bigint; short: bigint } | null }) {
   const steps = carrySteps(mark, fee, maxMoveBps);
   const up = fee > mark;
   return (
@@ -324,7 +324,7 @@ function ApproveSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigi
             "Too many to count"
           ) : (
             <>
-              <Num>{integer(steps)}</Num> {steps === 1 ? "step" : "steps"} of up to <Num>{percentBps(maxMoveBps)}</Num>
+              About <Num>{integer(steps)}</Num> {steps === 1 ? "step" : "steps"} of up to <Num>{percentBps(maxMoveBps)}</Num>, after the challenge period
             </>
           )}
         </dd>
@@ -346,7 +346,7 @@ function ApproveSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigi
   );
 }
 
-function ApproveConfirm({ busy, error, onCancel, onApprove, fee }: { busy: boolean; error: string | null; onCancel: () => void; onApprove: () => void; fee: bigint }) {
+function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean; error: string | null; onCancel: () => void; onSubmit: () => void; fee: bigint }) {
   const [checked, setChecked] = useState(false);
   const id = useId();
   return (
@@ -364,7 +364,7 @@ function ApproveConfirm({ busy, error, onCancel, onApprove, fee }: { busy: boole
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="primary" disabled={!checked} loading={busy} onClick={onApprove}>
+        <Button variant="primary" disabled={!checked} loading={busy} onClick={onSubmit}>
           Assert {eurMillions(fee)} on UMA
         </Button>
       </div>

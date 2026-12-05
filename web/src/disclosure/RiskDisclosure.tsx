@@ -109,8 +109,10 @@ function RiskText() {
         <h3>Where the price comes from</h3>
         <p>
           Between transfers the mark comes only from this market&rsquo;s own trades. It can be wrong for a long time
-          and it can get stuck. No estimated valuation is ever used. When an administrator approves an officially
-          disclosed transfer fee, the mark moves to that fee and every open position gains or loses the difference.
+          and it can get stuck. No estimated valuation is ever used. When an officially disclosed transfer fee is asserted on
+          UMA&rsquo;s optimistic oracle, nobody disputes it within the challenge period (or UMA&rsquo;s vote confirms it),
+          and Wormhole carries it to Solana, the on-chain oracle moves the mark to that fee and every open position gains
+          or loses the difference.
           The market keeps trading after a transfer. Most transfers never disclose a fee; without one the market has
           no outside reference at all.
         </p>
@@ -136,11 +138,13 @@ function RiskText() {
       <section>
         <h3>Who controls the market</h3>
         <p>
-          A centralized service run by the operator, the guardian, sets the mark and the open-interest cap, starts
-          wind-downs and reopens a market after a deficit reset. Nothing on-chain limits what it sends. One administrator approves
-          transfer fees by hand, with a shared token, no verification of the document and no way to challenge it. A
-          wrong approval cannot be undone, and liquidated positions do not come back. The admin key can also
-          upgrade both programs and mint the test token.
+          No key sets the mark: an on-chain oracle program computes it. A centralized service run by the operator, the
+          guardian, sends the oracle&rsquo;s updates (anybody can), sets the open-interest cap, starts wind-downs and
+          reopens a market after a deficit reset. A transfer fee is true when nobody disputes it on UMA within the
+          challenge period: a false fee that nobody disputes in time is applied as if it were true. UMA&rsquo;s voters
+          decide a dispute, and the Wormhole guardians (one key on this test network) could sign any fee. A wrong fee
+          cannot be undone, and liquidated positions do not come back. The operator&rsquo;s admin key can replace the
+          oracle, upgrade all four programs and mint the test token.
         </p>
       </section>
       <section>
@@ -149,7 +153,8 @@ function RiskText() {
           The mark moves at most {band ?? "the trade band"} per {decay}, and only while someone
           keeps trading at the edge of the trade band. The trader who pushes it pays a price-impact fee, so the mark
           will not follow news in time. Wash trading is made expensive, not prevented. Whoever reads a transfer filing
-          first can trade against resting orders at the old mark until the administrator starts the review.
+          first can trade against resting orders at the old mark. An asserted fee is public for the whole challenge period,
+          and the market stays open until the fee reaches Solana.
         </p>
       </section>
       <section>
@@ -167,7 +172,8 @@ function RiskText() {
         <ul>
           <li>The operator&rsquo;s service liquidates by auto-deleveraging only; nobody runs takeover liquidations.</li>
           <li>The deficit reset is only partly tested.</li>
-          <li>The operator&rsquo;s service keeps its state in files and its oracle key in plain text, and its API has no TLS.</li>
+          <li>The operator&rsquo;s service keeps its state in files and its admin key in plain text on its server.</li>
+          <li>One service relays transfer fees from UMA to Solana. If it stops, anybody can relay, but nobody does so automatically.</li>
           <li>One deployment holds one market.</li>
           <li>Two browser tabs of one wallet can overwrite each other&rsquo;s limit order: the order program reuses an occupied slot.</li>
           <li>The legal classification of this product has not been examined.</li>

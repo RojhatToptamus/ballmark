@@ -1,9 +1,13 @@
-// The persistent notice during a transfer fixing: the claimed fee, the mark, what still works, and the carry
-// progressing live. Every number comes from GET /state, the claim (GET /fixings/:id) and the market's parameters.
+// The persistent notice about a transfer fee. While the fee is on its way (on UMA, or carried to Solana by Wormhole) the
+// market trades as usual and the notice names the stage and when the challenge period ends. During the walk it shows
+// the mark moving to the fee. Every number comes from GET /state, the claim (GET /fixings/:id) and the market's
+// parameters.
 import type { MarketState } from "@ballmark/sdk/api-types";
 import { Link } from "react-router";
 import { eurMillions, integer, percentBps, percentE6 } from "../lib/format";
 import { carrySteps } from "../lib/market";
+import { pendingStage, stageSummary, transferStage } from "../lib/transfer";
+import { useNow } from "../hooks/useNow";
 import { useFixing } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
 import { Skeleton } from "../ui/states";
@@ -12,8 +16,12 @@ import s from "./FixingBanner.module.css";
 export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMoveBps: number }) {
   const claimId = state.activeClaimId;
   const claim = useFixing(claimId ?? "", claimId !== null).data;
+  const now = useNow(1_000);
   const mark = BigInt(state.markPrice);
-  const review = state.phase === "FIXING_UNDER_REVIEW";
+  // A fee on its way: the market is open and the claim is on UMA or carried by Wormhole. The walk is phase FIXING_*.
+  const review = !state.phase.startsWith("FIXING_");
+  const stage = claim ? transferStage(claim, now) : null;
+  const summary = claim && review && stage !== null && pendingStage(stage) ? stageSummary(claim, now) : null;
   const fee = claim ? BigInt(claim.feeEur) : null;
   const from = claim?.execution?.fromMark ? BigInt(claim.execution.fromMark) : null;
   // Share of the move done so far, E6. Only once the carry has started from a known mark.
@@ -25,7 +33,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
     <div className={s.banner} role="region" aria-label="Transfer fixing">
       <p className={s.title}>
         <span>
-          {review ? "Transfer under review" : "Transfer fixing in progress"}
+          {review ? (summary?.title ?? "Transfer fee on its way") : "Transfer fixing in progress"}
           {claim && fee !== null && (
             <>
               {": "}
@@ -37,11 +45,19 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
         </span>
       </p>
       <p className={s.text}>
-        {review
-          ? "An administrator is checking an official transfer. If it is approved, the mark moves to the fee. If it is rejected, the mark does not move."
-          : `The mark moves to the fee in steps of at most ${percentBps(maxMoveBps)} per oracle update, and every open position is re-priced as it moves.`}{" "}
-        New positions are off on-chain. Closing through the book and withdrawing free collateral still work.
-        {!review && " Positions that fall below their maintenance margin are liquidated as the mark moves."}
+        {review ? (
+          <>
+            {summary?.text ?? "A transfer fee is on its way through UMA and Wormhole. The market trades as usual."} When the fee reaches Solana, new
+            positions turn off and the mark moves to the fee in steps of at most {percentBps(maxMoveBps)}; every open position is re-priced. The
+            claimed fee is public now, so resting orders near the current mark can be taken by traders who expect the fixing.
+          </>
+        ) : (
+          <>
+            The mark moves to the fee in steps of at most {percentBps(maxMoveBps)} per oracle update, and every open position is re-priced as it
+            moves. New positions are off on-chain. Closing through the book and withdrawing free collateral still work. Positions that fall below
+            their maintenance margin are liquidated as the mark moves.
+          </>
+        )}
       </p>
       {/* While the proposal loads, its progress block is held by a placeholder of about its height. */}
       {!review && claimId !== null && fee === null && <Skeleton width="min(40ch, 100%)" lines={2} />}
@@ -60,7 +76,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
           )}
           {done !== null && total !== null && (
             <p className={s.steps}>
-              <Num>{integer(done)}</Num> of <Num>{integer(total)}</Num> oracle updates
+              <Num>{integer(done)}</Num> of about <Num>{integer(total)}</Num> oracle updates
             </p>
           )}
         </div>

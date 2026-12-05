@@ -50,14 +50,14 @@ export function MarketHeader() {
 
       {st && c ? <Stats state={st} config={c} /> : state.isError ? null : <StatsSkeleton />}
 
-      {st && c && st.phase.startsWith("FIXING_") ? (
+      {/* A fee on its way (market open) or the walk. A paused oracle keeps its own note beside a fee on its way. */}
+      {st && c && (st.phase.startsWith("FIXING_") || (st.phase === "OPEN" && st.activeClaimId !== null)) && (
         <FixingBanner state={st} maxMoveBps={c.market.params.maxMoveBps} />
-      ) : (
-        status?.note && (
-          <p className={s.note} data-tone={status.tone}>
-            {status.note}
-          </p>
-        )
+      )}
+      {status?.note && !st?.phase.startsWith("FIXING_") && (
+        <p className={s.note} data-tone={status.tone}>
+          {status.note}
+        </p>
       )}
       {st?.phase === "PRE_OPENING" && <AuctionLine />}
       {st?.phase === "OPEN" && <OpeningNote mark={st.markPrice} />}

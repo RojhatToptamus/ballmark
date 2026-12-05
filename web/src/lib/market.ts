@@ -39,17 +39,14 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
             openBlocked: "Paused: oracle stale",
           }
         : { ...base, label: "Open", tone: "positive", note: null, openBlocked: null };
+    // The guardian emits FIXING_CARRYING only, for the walk: a fee on UMA or on its way to Solana leaves the market OPEN.
+    // The other two phases come from guardians before the on-chain oracle and read as the walk.
     case "FIXING_UNDER_REVIEW":
-      return {
-        ...base, label: "Transfer under review", tone: "caution",
-        note: "An official transfer is under review. New positions are off; closing and withdrawing free collateral still work.",
-        openBlocked: "New positions are off during a transfer fixing",
-      };
     case "FIXING_APPROVED":
     case "FIXING_CARRYING":
       return {
         ...base, label: "Transfer fixing", tone: "caution",
-        note: `An approved transfer is moving the mark to the official fee, at most ${percentBps(p.maxMoveBps)} per update. New positions are off.`,
+        note: `A verified transfer fee is moving the mark to the official fee, at most ${percentBps(p.maxMoveBps)} per update. New positions are off.`,
         openBlocked: "New positions are off during a transfer fixing",
       };
     case "DEFICIT":
@@ -71,8 +68,9 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
 }
 
 /**
- * Oracle updates the guardian needs to carry the mark from `mark` to `target`: each step moves it by at most
- * maxMoveBps of the current mark, in the integer arithmetic of the guardian's carryStep. Null above `limit` steps.
+ * About how many oracle updates the walk from `mark` to `target` takes: each step moves the mark by at most maxMoveBps
+ * of the current mark. An estimate: the on-chain oracle rounds on its own, and premium left from earlier trades can
+ * add a step. Null above `limit` steps.
  */
 export function carrySteps(mark: bigint, target: bigint, maxMoveBps: number, limit = 10_000): number | null {
   let m = mark, n = 0;
