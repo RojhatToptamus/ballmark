@@ -48,9 +48,10 @@ test("the markets index lists the market and opens its page with price, book and
   else await expect(page.getByRole("button", { name: "About the mark" })).toBeVisible();
   // The data is live, not delayed, and the configuration matches the chain (otherwise nothing renders).
   await expect(page.getByRole("button", { name: /, test network\. Live\. Connection details$/ })).toBeVisible();
+  // An empty book (for example before the opening auction) shows its empty state instead of the table.
   const table = page.getByRole("table", { name: "Order book" });
-  await expect(table).toBeVisible();
   if (book.orders.length > 0) await expect(table.getByRole("row").nth(1)).toBeVisible();
+  else await expect(table.or(page.getByText("No resting orders"))).toBeVisible();
   await expect(page.locator("canvas").first()).toBeVisible();
   await expect(page.getByText("does not match the chain")).toHaveCount(0);
   expect(errors).toEqual([]);
