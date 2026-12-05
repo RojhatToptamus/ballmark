@@ -227,12 +227,13 @@ jobs:
           token="$(openssl rand -hex 32)"; echo "::add-mask::$token"
           echo "ADMIN_TOKEN=$token" >> "$GITHUB_ENV"; export ADMIN_TOKEN="$token"
           nohup pnpm demo:localnet "Demo Player" --uma --no-open > results/demo.log 2>&1 &
+          # the production build for the preview below, while the demo market starts
+          pnpm web:build && pnpm web:check-build
           for i in $(seq 1 180); do grep -q "Demo market ready" results/demo.log && exit 0; sleep 2; done
           sed -E 's#https?://[^ ]*#<url>#g' results/demo.log | tail -40; exit 1
       - name: Smoke tests on the production build (vite preview), before the browser tests change the market
         run: |
           set -euo pipefail
-          pnpm web:build && pnpm web:check-build
           printf '{"sha":"%s","release":"00000000000000-%s","run":0}\n' "$GITHUB_SHA" "${GITHUB_SHA::12}" > web/dist/release.json
           (cd web && WEB_PORT=4173 nohup npx vite preview > ../results/preview.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
