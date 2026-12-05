@@ -72,6 +72,10 @@ Run these steps as root on the server. Each step depends on the one before it.
 
 7. Make sure that the site answers: `curl https://<domain>/api/health` must return `"ok":true`.
 
+   Then switch to the release layout and install the deploy tool, the timers and the Caddy drop-in once:
+   `sudo DOMAIN=<domain> MIGRATE_ID=<14 digits>-000000000000 SA_USER=<OS Login user of the deploy account> bash deploy/install-host.sh`.
+   From then on, merges into `main` deploy (see "Automatic deployment").
+
 8. Market maker, optional. Fund it once, then start it:
 
    ```bash
@@ -79,21 +83,84 @@ Run these steps as root on the server. Each step depends on the one before it.
    systemctl enable --now ballmark-mm
    ```
 
-## Operate
+## Automatic deployment
 
-- Logs: `journalctl -u ballmark-guardian -f`, `journalctl -u ballmark-mm -f`.
-- Restart: `systemctl restart ballmark-guardian`. A restart needs no other step: the guardian continues an assertion,
-  a delivery, a walk and a deficit reset from its data directory and the chain (`pnpm test:oracle-recovery`,
-  `pnpm test:recovery`).
-- Update: `git pull`, `pnpm install --frozen-lockfile`, `pnpm web:build`, then restart both services. Stop the market
-  maker first if the update changes its rules.
-- Back up `/opt/ballmark/data` regularly. If it is lost, the guardian does not know that the market was opened.
+A merge into `main` deploys the web app and the backend to the server. Nobody needs to log in or restart anything.
+Blockchain programs and markets are never deployed or upgraded by this: that stays manual (`programs/README.md`).
+
+| Step | Where | What happens |
+|---|---|---|
+| 1 | GitHub Actions (`.github/workflows/ci.yml`) | On the merged revision: typecheck, unit and web tests, the chain suites on a local validator with a Sepolia fork, the browser tests. The job `ci-ok` passes only if every job passed. The web app is built here and packed with the commit into `ballmark-<time>-<sha>.tgz`. |
+| 2 | `deploy` job | Signs in to Google Cloud with Workload Identity Federation (no stored key), copies the release over SSH through IAP with OS Login, and runs `ballmark-deploy stage`: checksum, unpack into `releases/<id>`, `pnpm install`. The running release is not touched. |
+| 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, market maker restart, the checks below. Any failure switches back at once. |
+| 4 | `deploy` job | Checks from outside (`ballmark-deploy check --remote`) and browser smoke tests (`web/smoke`) against the public site. Pass: `confirm`. Fail: `rollback`. |
+| 5 | `ballmark-deploy-auto.timer` (every minute) | A release on trial that is not confirmed within 20 minutes (workflow cancelled, runner lost) is checked again and confirmed or rolled back. A switch that a VM restart interrupted is rolled back. A deployment deferred in step 3 is applied as soon as the market is quiet, with the same checks and rollback. |
+
+The checks (`ballmark-deploy check` prints them): guardian health and readiness, indexer lag, market state, oracle
+freshness (below 600 slots), configuration and program ids, order book, markets list, mark history, market maker
+service and quotes (critical when it quoted before the switch), the web app, every asset it references, an app route,
+the served `release.json`, and the API through Caddy.
+
+During a switch the guardian is stopped for about 10 to 20 seconds. Caddy holds API requests for up to 20 seconds
+while it cannot connect (`lb_try_duration`), so most requests wait instead of failing. The web app is switched only
+after the new guardian is ready, and the previous release's hashed assets stay available.
+
+### Layout on the server
+
+| Path | Content | Changed by a deployment |
+|---|---|---|
+| `/opt/ballmark/releases/<id>/` | one release: code, `node_modules`, `web/dist`. The last five are kept, and every release still referenced. | added, pruned |
+| `/opt/ballmark/current`, `/opt/ballmark/web/current` | links to the running release and its web build | switched atomically |
+| `/opt/ballmark/data/` | guardian store, deployment records, claims, cursors, documents | never, except a restore during a rollback (below) |
+| `/opt/ballmark/keys/`, `/opt/ballmark/*.env` | admin key, environment | never |
+| `/opt/ballmark/backups/` | copy of `data/` before each switch (10 kept), `daily/` copies (7 kept) | added, pruned |
+| `/opt/ballmark/deploy/` | `state.json`, `deploy.log`, `public/status.json` (served as `/deploy-status.json`) | written |
+| `/usr/local/lib/ballmark/ballmark-deploy.mjs`, `/usr/local/sbin/ballmark-deploy` | the deploy tool | never: installed by hand with `install-host.sh` |
+
+A release may bring new systemd unit files or a new Caddyfile in `deploy/`: the switch validates and installs them and a
+rollback puts the previous ones back. A change to `ballmark-deploy.mjs` itself takes effect only after
+`sudo bash deploy/install-host.sh` on the server.
+
+### State written by a newer release
+
+A rollback starts the previous release on the data as it is. If its guardian does not get ready on that data (for
+example because the newer release wrote state it cannot read), the tool moves `data/` aside to `data.failed-<time>`,
+restores the copy taken just before the switch, and starts the previous release again. The data written in between
+stays in `data.failed-<time>` for inspection; the indexed history is read again from the chain. A change that makes
+stored state unreadable for the previous release must therefore keep the old format readable, or say so in its pull
+request.
+
+### Operate
+
+- Status: `sudo ballmark-deploy status`, `curl https://<domain>/deploy-status.json`, the Actions run of the merge.
+- Logs: `journalctl -u ballmark-guardian -f`, `journalctl -u ballmark-mm -f`, `/opt/ballmark/deploy/deploy.log`.
+- SSH: `gcloud compute ssh <vm> --zone <zone> --project <project> --tunnel-through-iap`. Port 22 is
+  open only to Identity-Aware Proxy, and OS Login decides who may sign in.
+- Roll back to the previous release: Actions, workflow "ci", the deploy job of an older merge "Re-run", or on the
+  server `sudo ballmark-deploy rollback` (or `rollback <id>` for an older release in `releases/`).
+- A deferred deployment needs nothing: the timer applies it when the market is quiet.
+- After a failed deployment, `/deploy-status.json` carries an alert until the next confirmed release, so the uptime
+  check keeps reporting it. Once you have read it: `sudo ballmark-deploy ack`.
+- `ROLLBACK FAILED` in the log or an alert: the guardian of the previous release did not get ready either. The cause
+  is usually outside the code (the RPC endpoint, the disk). Fix it, then `sudo ballmark-deploy rollback <known good id>`.
+- Restart by hand only if needed: `systemctl restart ballmark-guardian`. SIGTERM is a graceful stop (running work
+  finishes within 20 s); the guardian continues an assertion, a delivery, a walk and a deficit reset from its data
+  directory and the chain (`pnpm test:guardian-shutdown`, `pnpm test:oracle-recovery`, `pnpm test:recovery`).
 - A crank at least every 9,000 slots (about an hour) keeps trading possible. If the server is down longer, the first
   crank after it comes back restores trading.
+
+### Recovery and monitoring
+
+- systemd restarts the guardian, the market maker and Caddy after any crash, without a limit, and starts them at boot.
+- Google Cloud Monitoring checks `/`, `/api/health` and `/deploy-status.json` every 5 minutes from several regions and
+  sends an email when one fails from more than one region.
+- The boot disk has a daily snapshot schedule (7 kept).
 
 ## What this deployment does not give
 
 - One server and one guardian. Nothing takes over automatically if the server fails, although anybody can crank and
   relay.
 - The admin key and the EVM key are files on the server. Whoever controls the server controls the market's admin rights.
-- No monitoring or alerting beyond systemd's restarts. Watch `GET /api/health` from outside if the demo matters.
+- No staging server: a release is tested in CI and on the server it replaces, with automatic rollback.
+- The uptime checks see HTTP answers, not whether the page's JavaScript runs. The browser smoke tests run once per
+  deployment.

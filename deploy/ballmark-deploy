@@ -1,0 +1,15 @@
+#!/bin/bash
+# /usr/local/sbin/ballmark-deploy (root:root 0755): runs /usr/local/lib/ballmark/ballmark-deploy.mjs. The commands
+# that change the server run as a transient systemd unit, so that a lost SSH connection or a cancelled workflow does
+# not stop them half-way; their output still streams to the caller, and to /opt/ballmark/deploy/deploy.log.
+# Installed by hand (deploy/install-host.sh). The CI deploy user may run only this file through sudo.
+set -u
+TOOL=/usr/local/lib/ballmark/ballmark-deploy.mjs
+case "${1:-}" in
+  stage|activate|confirm|rollback|auto|backup|ack)
+    if [ -z "${BALLMARK_DEPLOY_UNIT:-}" ]; then
+      exec systemd-run --quiet --collect --wait --pipe --unit="ballmark-deploy-${1}-$(date +%s)-$$" \
+        --setenv=BALLMARK_DEPLOY_UNIT=1 --setenv=CALLER="${SUDO_USER:-root}" /usr/bin/node "$TOOL" "$@"
+    fi ;;
+esac
+exec /usr/bin/node "$TOOL" "$@"

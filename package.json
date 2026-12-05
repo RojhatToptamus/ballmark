@@ -1,6 +1,7 @@
 {
   "name": "ballmark",
   "private": true,
+  "packageManager": "pnpm@9.15.9",
   "type": "module",
   "description": "Perpetual futures on football players' transfer values, anchored to official transfer fees. Hackathon prototype on Solana (Percolator).",
   "engines": {
@@ -29,9 +30,11 @@
     "test:programs": "tsx --env-file-if-exists=.env tests/programs.ts",
     "test:recovery": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/deficit-recovery.ts",
     "test:oracle-recovery": "tsx --env-file-if-exists=.env tests/oracle-recovery.ts",
+    "test:guardian-shutdown": "tsx --env-file-if-exists=.env tests/guardian-shutdown.ts",
     "test": "pnpm typecheck && pnpm test:unit && pnpm test:e2e && pnpm test:deficit && pnpm test:wallet && pnpm test:programs && pnpm test:recovery",
     "web:dev": "pnpm --filter @ballmark/web dev",
     "web:build": "pnpm --filter @ballmark/web build",
+    "web:check-build": "pnpm --filter @ballmark/web check-build",
     "web:typecheck": "pnpm --filter @ballmark/web typecheck",
     "web:test": "pnpm --filter @ballmark/web test",
     "web:e2e": "pnpm --filter @ballmark/web e2e"

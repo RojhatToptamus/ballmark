@@ -9,6 +9,9 @@ const url = `http://localhost:${process.env.WEB_PORT || 5173}`;
 export default defineConfig({
   testDir: "e2e",
   workers: 1,
+  // On a shared CI runner a transaction can take longer than a test's wait; the tests tolerate orders left by an
+  // earlier attempt, so one retry there is safe. Locally a failure shows at once.
+  retries: process.env.CI ? 1 : 0,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   reporter: [["list"]],

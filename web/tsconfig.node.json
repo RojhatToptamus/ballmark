@@ -1,5 +1,5 @@
 {
-  // Code that runs in Node: the Vite and Vitest configuration, the Playwright browser tests and the token test.
+  // Code that runs in Node: the Vite and Vitest configuration, the Playwright browser and smoke tests and the token test.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2023"],
@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "paths": { "@ballmark/sdk": ["../src/sdk/index.ts"], "@ballmark/sdk/*": ["../src/sdk/*"] }
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e", "src/styles/tokens.test.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "playwright.smoke.config.ts", "e2e", "smoke", "src/styles/tokens.test.ts"]
 }

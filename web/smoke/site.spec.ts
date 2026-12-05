@@ -1,0 +1,78 @@
+import type { BookSnapshot, MarketState, PublicConfig } from "@ballmark/sdk/api-types";
+import { expect, type Page, test } from "@playwright/test";
+
+// What a visitor sees on the deployed site, read only: the release, the markets index, the market page with its
+// headline price, order book and chart, the transfers page, a test wallet that connects without funds, and no
+// script error on the way. The market's phase decides what the headline shows.
+
+const expectSha = process.env.EXPECT_SHA;
+
+/** Page errors and console errors, except the guardian's own "delayed" warnings, which have their own check. */
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`console error: ${m.text()}`); });
+  return errors;
+}
+
+test("the site serves the expected release", async ({ request }) => {
+  const res = await request.get("/release.json", { headers: { "cache-control": "no-cache" } });
+  expect(res.ok()).toBe(true);
+  const release = (await res.json()) as { sha: string; release: string };
+  if (expectSha) expect(release.sha).toBe(expectSha);
+  expect(release.release).toMatch(/^\d{14}-[0-9a-f]{12}$/);
+});
+
+test("the API answers: healthy guardian, fresh oracle, configuration, book", async ({ request }) => {
+  const health = (await (await request.get("/api/health")).json()) as { ok: boolean };
+  expect(health.ok).toBe(true);
+  const state = (await (await request.get("/api/state")).json()) as MarketState;
+  expect(state.oracleAgeSlots).toBeLessThan(600);
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  expect(config.market.address).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  const book = (await (await request.get("/api/book")).json()) as BookSnapshot;
+  expect(Array.isArray(book.orders)).toBe(true);
+});
+
+test("the markets index lists the market and opens its page with price, book and chart", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  const state = (await (await request.get("/api/state")).json()) as MarketState;
+  const book = (await (await request.get("/api/book")).json()) as BookSnapshot;
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Markets");
+  await page.getByRole("table").getByRole("link", { name: config.market.player.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/markets/${config.market.id}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
+  if (state.phase === "PRE_OPENING") await expect(page.getByText("Indicative opening price", { exact: true })).toBeVisible();
+  else await expect(page.getByRole("button", { name: "About the mark" })).toBeVisible();
+  // The data is live, not delayed, and the configuration matches the chain (otherwise nothing renders).
+  await expect(page.getByRole("button", { name: /, test network\. Live\. Connection details$/ })).toBeVisible();
+  const table = page.getByRole("table", { name: "Order book" });
+  await expect(table).toBeVisible();
+  if (book.orders.length > 0) await expect(table.getByRole("row").nth(1)).toBeVisible();
+  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.getByText("does not match the chain")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("the transfers page and an unknown route render", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/transfers");
+  await expect(page.getByRole("button", { name: "Propose a transfer" })).toBeVisible();
+  await page.goto("/markets/999999");
+  await expect(page.getByRole("heading", { name: "Market not found" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a test wallet connects without funds; nothing is sent", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
+  await page.goto(`/markets/${config.market.id}`);
+  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get test funds" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Trade" })).toBeVisible();
+  expect(errors).toEqual([]);
+});

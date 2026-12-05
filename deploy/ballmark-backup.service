@@ -1,0 +1,9 @@
+# Daily copy of /opt/ballmark/data to /opt/ballmark/backups/daily/<date> (7 kept). SQLite stores are copied with
+# VACUUM INTO while the guardian runs.
+[Unit]
+Description=Ballmark daily data backup
+
+[Service]
+Type=oneshot
+Environment=BALLMARK_DEPLOY_UNIT=1
+ExecStart=/usr/bin/node /usr/local/lib/ballmark/ballmark-deploy.mjs backup

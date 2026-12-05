@@ -1,0 +1,12 @@
+# One step of the deployment state machine (ballmark-deploy auto): finish a release on trial whose confirmation did not
+# arrive (checks, then confirm or roll back), recover a switch that a restart interrupted, and apply a deployment that
+# was deferred because the market was busy, once it is quiet.
+[Unit]
+Description=Ballmark deployment: trial, recovery and deferred releases
+After=network-online.target ballmark-guardian.service
+
+[Service]
+Type=oneshot
+Environment=BALLMARK_DEPLOY_UNIT=1
+ExecStart=/usr/bin/node /usr/local/lib/ballmark/ballmark-deploy.mjs auto
+TimeoutStartSec=30min

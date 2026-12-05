@@ -124,7 +124,12 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
   return v;
 };
 
-export function startApi(g: Guardian, o: ApiOptions): http.Server {
+/** The API server. `drain(deadline)` is for a graceful stop: the server stops taking connections, answers requests
+ *  that still arrive on open connections with 503, and resolves true when the running requests have ended, or false at
+ *  `deadline` (ms since the epoch) with requests still running. */
+export type ApiServer = http.Server & { drain(deadline: number): Promise<boolean> };
+
+export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   checkAdminToken(o.adminToken);
   const cfg = chainConfigOf(g.d);
   // API reads use their own connection with its own request budget (RPC_MAX_RPS), so that keeper and oracle
@@ -269,7 +274,17 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     throw new RequestError("not found", 404);
   }
 
+  let inFlight = 0, draining = false;
+  const idleWaiters: (() => void)[] = [];
   const server = http.createServer((req, res) => {
+    if (draining) {
+      res.writeHead(503, { ...CORS, "content-type": "application/json", "retry-after": "5", connection: "close" });
+      return res.end(JSON.stringify({ error: "the guardian is restarting; try again in a few seconds" }));
+    }
+    inFlight++;
+    let open = true;
+    const ended = () => { if (!open) return; open = false; if (--inFlight === 0) idleWaiters.splice(0).forEach((w) => w()); };
+    res.once("finish", ended); res.once("close", ended);
     const reply = (code: number, v: unknown, headers: Record<string, string> = {}) => {
       res.writeHead(code, { ...CORS, ...headers, "content-type": "application/json" });
       res.end(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x instanceof PublicKey ? x.toBase58() : x)));
@@ -285,5 +300,17 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
     });
   });
   server.listen(o.port, o.host);
-  return server;
+  const api = server as ApiServer;
+  api.drain = async (deadline) => {
+    draining = true;
+    server.close(); // no new connections: a proxy in front retries its connection until the next process listens
+    server.closeIdleConnections();
+    const done = inFlight === 0 || await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()));
+      idleWaiters.push(() => { clearTimeout(timer); resolve(true); });
+    });
+    server.closeAllConnections();
+    return done;
+  };
+  return api;
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Ballmark deployment state machine, every minute and two minutes after boot
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

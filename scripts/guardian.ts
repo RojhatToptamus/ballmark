@@ -15,6 +15,7 @@ import { WormholescanSource } from "../src/oracle/wormhole.ts";
 import { deliverFee } from "../src/oracle/deliver.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { checkAdminToken, startApi } from "../src/guardian/api.ts";
+import { setStopHandler } from "../src/guardian/lock.ts";
 
 function adminToken(): { token: string; source: string } {
   if (process.env.ADMIN_TOKEN !== undefined) return { token: checkAdminToken(process.env.ADMIN_TOKEN), source: "ADMIN_TOKEN" };
@@ -42,6 +43,21 @@ if (ORACLE.evmRpc && ORACLE.evmPrivateKey && ORACLE.transferFeeOracle) {
 } else console.log("no EVM connection (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE): the guardian submits and relays no transfer fees; a fee that somebody else relays is still carried out");
 g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const { apiHost: host, apiPort: port } = GUARDIAN;
-startApi(g, { host, port, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+const api = startApi(g, { host, port, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
+// Graceful stop on SIGTERM (systemd stop and restart) and SIGINT: refuse new API requests, let the running tick, an
+// opening, a fee delivery, a submission to UMA and other running requests finish, then exit. After
+// GUARDIAN_STOP_TIMEOUT_MS the process exits anyway: the next start continues from the data directory and the chain
+// (pnpm test:oracle-recovery, pnpm test:recovery). A second signal exits at once.
+setStopHandler(async (signal) => {
+  const t0 = Date.now(), deadline = t0 + GUARDIAN.stopTimeoutMs;
+  console.log(`[guardian] ${signal}: stopping; new API requests are refused, running work gets up to ${GUARDIAN.stopTimeoutMs} ms`);
+  const [requests, work] = await Promise.all([api.drain(deadline), g.drain(deadline)]);
+  g.stop();
+  g.store.close();
+  const ms = Date.now() - t0;
+  if (requests && work) console.log(`[guardian] stopped cleanly after ${ms} ms`);
+  else console.log(`[guardian] stop timeout after ${ms} ms with ${[requests ? "" : "API requests", work ? "" : "guardian work"].filter(Boolean).join(" and ")} still running; the next start continues from the data directory and the chain`);
+  return 0;
+});
 console.log(`guardian running for "${d.player.name}" on ${redactUrls(RPC)}; API http://${host}:${port}; admin token from ${source}`);
