@@ -1,0 +1,418 @@
+/* Documentation diagrams. Colors are role tokens only, so both themes work; text uses the caption and body sizes. */
+
+.chart {
+  width: 100%;
+  overflow: hidden;
+}
+
+.chart svg {
+  display: block;
+}
+
+.grid {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.tick {
+  fill: var(--chart-text);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowLabel {
+  fill: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.markLine {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.threshold {
+  stroke: var(--negative);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.thresholdLabel {
+  fill: var(--negative);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.event {
+  fill: var(--surface-panel);
+  stroke: var(--negative);
+  stroke-width: 2.5;
+}
+
+.eventLabel,
+.endLabel {
+  fill: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.longBar {
+  fill: var(--long-tint);
+}
+
+.removed {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.barText {
+  fill: var(--text);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.removedText {
+  fill: var(--text-3);
+  font-size: var(--text-caption);
+}
+
+/* ---- liquidation levels */
+.safe {
+  fill: var(--fill-active);
+  background: var(--fill-active);
+}
+
+/* The solid role colors at reduced strength: the tints alone are too close to the neutral fill in light theme. */
+.liquidatable {
+  fill: var(--warning);
+  fill-opacity: 0.45;
+  background: color-mix(in oklab, var(--warning) 45%, transparent);
+}
+
+.usedUp {
+  fill: var(--negative);
+  fill-opacity: 0.4;
+  background: color-mix(in oklab, var(--negative) 40%, transparent);
+}
+
+.entry {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.entryKey {
+  width: var(--rule) !important;
+  background: var(--text);
+}
+
+.levelText {
+  fill: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+ul.legend {
+  flex-direction: row;
+  padding-left: 0;
+  list-style: none;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-xs);
+}
+
+/* ---- ADL */
+.adl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.adlStage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.adlHead {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.adlRow {
+  display: grid;
+  grid-template-columns: var(--space-12) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.adlName {
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.adlBar {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.adlPart {
+  display: flex;
+  align-items: center;
+  flex-basis: 0;
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.long {
+  background: var(--long-tint);
+}
+
+.short {
+  background: var(--short-tint);
+}
+
+.gone {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--hairline) var(--text-3);
+  color: var(--text-3);
+}
+
+/* ---- transfer fee lifecycle */
+.lifecycle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.phaseHead {
+  color: var(--text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+}
+
+.phaseNote {
+  margin-left: var(--space-2);
+  color: var(--text-3);
+  font-weight: var(--weight-regular);
+}
+
+ol.steps {
+  padding-left: 0;
+  list-style: none;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: var(--control-xs) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.stepNo {
+  display: grid;
+  place-items: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  border-radius: var(--radius-full);
+  background: var(--fill);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.stepTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+}
+
+.stepText {
+  color: var(--text-2);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.stepWho {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.where {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-regular);
+}
+
+.wBallmark {
+  background: var(--fill);
+  color: var(--text-2);
+}
+
+.wSepolia,
+.wWormhole {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.wSolana {
+  background: var(--long-tint);
+  color: var(--positive);
+}
+
+/* ---- architecture */
+.arch {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.zone {
+  fill: var(--fill-subtle);
+}
+
+.zoneTitle {
+  fill: var(--text-3);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.box {
+  fill: var(--surface-panel);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.boxTitle {
+  fill: var(--text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+}
+
+.boxSub {
+  fill: var(--text-3);
+  font-size: var(--text-caption);
+}
+
+.edge,
+.edgeDashed {
+  fill: none;
+  stroke: var(--icon);
+  stroke-width: 1.5;
+}
+
+.edgeDashed {
+  stroke-dasharray: 4 4;
+}
+
+.arrowHead {
+  fill: var(--icon);
+}
+
+.edgeLabel {
+  fill: var(--text-2);
+  font-size: var(--text-caption);
+}
+
+.archList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.archZone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--fill-subtle);
+}
+
+.zoneTitleHtml {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+}
+
+.archItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.archItems dt {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.archItems dd {
+  margin: 0;
+  color: var(--text-2);
+}
