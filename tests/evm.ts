@@ -18,10 +18,14 @@ export class Fork {
   private constructor(private proc: ChildProcess, port: number) { this.rpc = `http://127.0.0.1:${port}`; this.provider = undefined as never; }
   static async start(port = Number(process.env.ANVIL_PORT ?? 18545), forkUrl = process.env.EVM_FORK_URL ?? "https://ethereum-sepolia-rpc.publicnode.com"): Promise<Fork> {
     const local = path.join(os.homedir(), ".foundry", "bin", "anvil"), bin = process.env.ANVIL_BIN ?? (fs.existsSync(local) ? local : "anvil");
+    const probe = () => fetch(`http://127.0.0.1:${port}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' });
+    // a chain left over from an earlier run would carry that run's balances and assertions
+    if (await probe().then(() => true, () => false)) throw new Error(`port ${port} already serves an EVM chain; stop it (an anvil of an earlier run?) or set ANVIL_PORT`);
     const proc = spawn(bin, ["--port", String(port), "--fork-url", forkUrl, "--silent"], { stdio: "ignore" });
+    process.on("exit", () => proc.kill()); // also when the run ends with an error
     const f = new Fork(proc, port);
     for (let i = 0; ; i++) {
-      try { await fetch(f.rpc, { method: "POST", headers: { "content-type": "application/json" }, body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' }); break; }
+      try { await probe(); break; }
       catch (e) { if (i > 100 || proc.exitCode !== null) { proc.kill(); throw new Error(`anvil did not start (${bin}, fork of ${forkUrl}); install Foundry or set ANVIL_BIN: ${(e as Error).message}`); } await new Promise((r) => setTimeout(r, 200)); }
     }
     f.provider = new JsonRpcProvider(f.rpc, undefined, { staticNetwork: true, cacheTimeout: -1 });

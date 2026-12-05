@@ -238,8 +238,9 @@ export class Guardian {
     if (this.busy || this.paused) return;
     this.busy = true;
     try {
-      // the relay first, on its own: a failing EVM endpoint must not stop the crank and the keeper
-      await this.oracle.advance().catch((e) => this.failed(e));
+      // The relay runs beside the tick and is not awaited: an EVM transaction takes many seconds to confirm, and a slow
+      // or failing EVM endpoint must not stop the crank and the keeper. It starts nothing while its last round runs.
+      void this.oracle.advance().catch((e) => this.failed(e));
       const data = await this.chain.data(this.d.market), mk = L.parseMarket(data), slot = await this.chain.slot();
       await this.step(data, mk, slot);
       this.health.lastTickAt = new Date().toISOString(); this.health.lastTickSlot = Number(slot);

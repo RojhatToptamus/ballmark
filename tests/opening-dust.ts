@@ -38,8 +38,8 @@ await c.placeOrder(carol, { index: 0, side: "bid", price: Q(5.1), qty: Q(100), f
 await c.placeOrder(dave, { index: 0, side: "ask", price: Q(4.9), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
 const clearing = await g.open();
 mk = await c.market();
-check(clearing.price === Q(5) && clearing.qty === Q(100) && !g.state.opened && mk.markPrice === E6 && mk.maxOi === 1n,
-  `POST /admin/open started the opening at the auction price ${usd(clearing.price)} without snapping: the mark is still ${usd(mk.markPrice)}, the market still closed`);
+check(clearing.price === Q(5) && clearing.qty === Q(100) && !g.state.opened && mk.markPrice === (E6 * 103n) / 100n && mk.maxOi === 1n,
+  `POST /admin/open started the opening at the auction price ${usd(clearing.price)} without snapping: the oracle's first step took the mark to ${usd(mk.markPrice)} (3%), the market is still closed`);
 const started = g.store.events().items.find((e) => e.type === "guardian" && /The opening started/.test(e.message));
 check(!!started, `an event explains it: "${started?.message}"`);
 const t0 = Date.now();
