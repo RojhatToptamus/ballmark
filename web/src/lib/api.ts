@@ -1,7 +1,7 @@
 // Client for the guardian HTTP API. The wire format is the shared contract in src/sdk/api-types.ts; every
 // answer is decoded against it before use.
 import type {
-  Activity, AuctionState, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
+  Activity, AuctionState, AuthSession, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
   FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleInfo, OracleUpdateKind,
   Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
@@ -34,7 +34,7 @@ export class ApiFailure extends Error {
   }
 }
 
-interface RequestInit { signal?: AbortSignal; body?: unknown; adminToken?: string }
+interface RequestInit { signal?: AbortSignal; body?: unknown }
 
 /** Reads must answer within 10 s. Writes get 60 s: a proposal makes the guardian download the document. */
 const READ_TIMEOUT_MS = 10_000;
@@ -48,10 +48,11 @@ async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = 
     res = await fetch(BASE + path, {
       method: init.body === undefined ? "GET" : "POST",
       signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
+      // the operator's session cookie (HttpOnly) goes to the app's own origin only
+      credentials: "same-origin",
       headers: {
         accept: "application/json",
         ...(init.body === undefined ? {} : { "content-type": "application/json" }),
-        ...(init.adminToken === undefined ? {} : { "x-admin-token": init.adminToken }),
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
@@ -131,6 +132,8 @@ const marketSummary = object<MarketSummary>({
   markPrice: u64, oiLong: u64, maxOi: u64, mark24hAgo: nullable(u64), opening: nullable(object<NonNullable<MarketSummary["opening"]>>({ price: u64, blockTime: int })),
   volume24hUsdc: nullable(u64), trades24h: nullable(int), mark24h: nullable(array(object<{ t: number; p: string }>({ t: int, p: u64 }))), indexedSince: nullable(int), asOfSlot: int,
 });
+
+const authSession = object<AuthSession>({ signedIn: bool, username: optional(str), expiresAt: optional(isoDate) });
 
 const marketState = object<MarketState>({
   slot: int, phase, markPrice: u64, band, premiumE6: i64, lastOracleSlot: int, oracleAgeSlots: int,
@@ -233,10 +236,13 @@ export const api = {
   fixing: (id: string, signal?: AbortSignal) => request(`/fixings/${encodeURIComponent(id)}`, claim, { signal }),
   /** Anyone may propose. A proposal changes nothing on-chain. */
   propose: (input: ProposalInput) => request("/fixings", claim, { body: input }),
-  /** Operator decisions; the guardian checks the admin token. */
-  decide: (id: string, decision: Decision, adminToken: string, input: DecisionInput) =>
-    request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input, adminToken }),
-  openMarket: (adminToken: string) => request("/admin/open", marketState, { body: {}, adminToken }),
+  /** Operator sign-in: the guardian sets an HttpOnly session cookie; this app never sees it. */
+  session: (signal?: AbortSignal) => request("/auth/session", authSession, { signal }),
+  login: (username: string, password: string) => request("/auth/login", authSession, { body: { username, password } }),
+  logout: () => request("/auth/logout", authSession, { body: {} }),
+  /** Operator decisions; the guardian checks the session. */
+  decide: (id: string, decision: Decision, input: DecisionInput) => request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input }),
+  openMarket: () => request("/admin/open", marketState, { body: {} }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };

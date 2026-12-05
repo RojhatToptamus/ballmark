@@ -15,7 +15,6 @@
 //
 // Local validator only: anvil forks Sepolia (tests/evm.ts) and the test guardian signs Wormhole messages. The
 // guardian process reads them from a local server that answers like Wormholescan.
-import crypto from "crypto";
 import fs from "fs";
 import http from "http";
 import path from "path";
@@ -33,7 +32,7 @@ import { Fork } from "./evm.ts";
 import type { MarketState, TransferClaimView } from "../src/sdk/api-types.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
-import { Report, usd, Q, near, sleep, until } from "./harness.ts";
+import { Report, usd, Q, near, sleep, until, testOperator, apiCaller } from "./harness.ts";
 
 if (!IS_LOCAL) throw new Error("this run kills and restarts the guardian on a local validator with a forked EVM chain only");
 const r = new Report();
@@ -72,11 +71,11 @@ const vaaServer = http.createServer(async (q, res) => {
 }).listen(vaaPort, "127.0.0.1");
 
 // The guardian process: the production entry point with the relay configured from the environment.
-const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
+const OPERATOR = testOperator();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const logFile = path.join(ROOT, "results", "oracle-recovery-guardian.log");
 fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, "");
-const env = { ...process.env, BALLMARK_DATA: DATA, SOLANA_RPC_URL: RPC, PUBLIC_RPC_URL: RPC, ADMIN_TOKEN, EVM_RPC_URL: fork.rpc, EVM_PRIVATE_KEY: relayKey,
+const env = { ...process.env, BALLMARK_DATA: DATA, SOLANA_RPC_URL: RPC, PUBLIC_RPC_URL: RPC, ADMIN_USER: OPERATOR.username, ADMIN_PASSWORD: OPERATOR.password, ADMIN_PASSWORD_HASH: undefined, EVM_RPC_URL: fork.rpc, EVM_PRIVATE_KEY: relayKey,
   TRANSFER_FEE_ORACLE: evm.address, EVM_FROM_BLOCK: String(contract.block), EVM_POLL_MS: "1000", EVM_CONFIRMATIONS: "0", WORMHOLESCAN_API: `http://127.0.0.1:${vaaPort}` };
 let proc: ChildProcess | null = null, starts = 0;
 async function startGuardian() {
@@ -92,10 +91,7 @@ async function kill(why: string) {
   p.kill("SIGKILL"); await exited; proc = null;
   out(`\n> SIGKILL: ${why}\n`);
 }
-const call = async (method: string, p: string, body?: unknown, adminAuth = false) => {
-  const res = await fetch(API + p, { method, headers: { "content-type": "application/json", ...(adminAuth ? { "x-admin-token": ADMIN_TOKEN } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { status: res.status, body: await res.json() as any };
-};
+const call = apiCaller(API, OPERATOR);
 const claims = async () => (await call("GET", "/fixings")).body as TransferClaimView[];
 const claimById = async (id: string) => (await call("GET", `/fixings/${id}`)).body as TransferClaimView;
 const state = async () => (await call("GET", "/state")).body as MarketState;

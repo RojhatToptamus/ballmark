@@ -1,4 +1,5 @@
 // Shared helpers for the end-to-end runs.
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { E6, ROOT } from "../src/config.ts";
@@ -28,3 +29,27 @@ export async function until(what: string, cond: () => Promise<boolean>, timeoutM
 /** Condition for `until`: the guardian finished a fixing to `fee` (the mark is there, the feed's fixing has ended, an
  *  open market has its cap back). */
 export const fixingDone = (g: { state: { fixing?: unknown } }, c: { market(): Promise<{ markPrice: bigint }> }, fee: bigint) => async () => !g.state.fixing && (await c.market()).markPrice === fee;
+
+/** A random operator account for one test run: the tests never use a fixed password. */
+export function testOperator() {
+  return { username: `test-${crypto.randomBytes(4).toString("hex")}`, password: crypto.randomBytes(24).toString("base64url") };
+}
+/** JSON requests to the guardian API at `api`. With `operator` true the request carries the test account's session:
+ *  it signs in on first use, and again once when the API answers 401 (a guardian restart ends every session). */
+export function apiCaller(api: string, account: { username: string; password: string }) {
+  let cookie: string | null = null;
+  async function signIn() {
+    const res = await fetch(`${api}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(account) });
+    if (!res.ok) throw new Error(`test operator sign-in failed: HTTP ${res.status}`);
+    cookie = res.headers.get("set-cookie")!.split(";")[0];
+  }
+  return async (method: string, p: string, body?: unknown, operator = false) => {
+    const send = async () => {
+      if (operator && !cookie) await signIn();
+      return fetch(api + p, { method, headers: { "content-type": "application/json", ...(operator ? { cookie: cookie! } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    };
+    let res = await send();
+    if (operator && res.status === 401) { cookie = null; res = await send(); }
+    return { status: res.status, body: await res.json() as any };
+  };
+}

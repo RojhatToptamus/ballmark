@@ -2,17 +2,17 @@ import { ORDER_FLAG } from "@ballmark/sdk";
 import type { AuctionState, BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 import { eurMillions, price, units } from "../src/lib/format";
+import { operator, signIn } from "./operator";
 import { gotoMarket, limitOrder, onboard, ticketOf } from "./wallet";
 
 // Acceptance criterion 2 on a fresh market, before the opening: order entry works, taking is off with the reason
 // shown, and after the operator opens the market the mark equals the auction price. It needs a market in the
-// pre-opening phase (a new `pnpm bootstrap`) and the guardian's admin token in ADMIN_TOKEN; otherwise it skips.
-
-const token = process.env.ADMIN_TOKEN;
+// pre-opening phase (a new `pnpm bootstrap`) and the operator's test account in ADMIN_USER and ADMIN_PASSWORD; otherwise
+// it skips.
 
 test("before the opening orders rest and trading waits; the market opens at the auction price", async ({ browser, request }) => {
   const state = (await (await request.get("/api/state")).json()) as MarketState;
-  test.skip(!token || state.phase !== "PRE_OPENING", "needs ADMIN_TOKEN and a market in the pre-opening phase");
+  test.skip(!operator || state.phase !== "PRE_OPENING", "needs ADMIN_USER, ADMIN_PASSWORD and a market in the pre-opening phase");
   test.setTimeout(240_000);
   const placeholder = BigInt(state.markPrice);
 
@@ -45,9 +45,7 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await expect(buyer.getByText("Indicative opening price", { exact: true })).toBeVisible();
 
   // The operator opens the market from the operator page.
-  await buyer.goto("/admin");
-  await buyer.getByRole("textbox", { name: "Admin token" }).fill(token!);
-  await buyer.getByRole("button", { name: "Use token" }).click();
+  await signIn(buyer);
   await buyer.getByRole("button", { name: `Open the market at ${eurMillions(BigInt(auction.indicativePrice!))}` }).click();
   await buyer.getByRole("dialog", { name: "Open the market?" }).getByRole("button", { name: "Open the market" }).click();
   await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });

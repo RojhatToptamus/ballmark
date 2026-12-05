@@ -93,7 +93,7 @@ automatically in `.keys/` and funded by airdrop.
 `SOLANA_RPC_URL` is not a local address or if the node serves devnet, testnet or mainnet.
 
 ```bash
-export ADMIN_TOKEN=$(openssl rand -hex 32)                                # terminal 2, while pnpm localnet runs
+export ADMIN_USER=demo-operator ADMIN_PASSWORD='<a test password of at least 16 characters>'   # terminal 2
 pnpm demo:localnet --price 5000000
 ```
 
@@ -106,12 +106,13 @@ In one step, with real transactions, the script does these things:
 3. Three test wallets (alice, bob, carol) get SOL and 5000 test USDC from the admin key, and each deposits 2000.
 4. Alice rests a bid and bob rests an ask at the `--price` (default 5000000 EUR, that is 5.00). These orders cross in
    the opening auction.
-5. The script opens the market through the API (`POST /admin/open` with `ADMIN_TOKEN`).
+5. The script signs in with the localnet test account (`ADMIN_USER`, `ADMIN_PASSWORD`) and opens the market through
+   the API (`POST /admin/open`).
 6. Carol rests two bids and two asks inside the trade band, 1% and 2% from the mark.
 
 The opening price is demo input from the person who runs the script. It is not a valuation. After the setup, the
 guardian keeps running on `GUARDIAN_HOST:GUARDIAN_PORT`. Stop it with Ctrl-C, and start it again later with
-`ADMIN_TOKEN=... pnpm guardian`. The three wallet keypairs are in `data/demo-wallets/`. Each run replaces
+`pnpm guardian` and the same two variables. The three wallet keypairs are in `data/demo-wallets/`. Each run replaces
 `data/deployment.localnet.json` and the wallet files.
 
 ## Running the service
@@ -130,10 +131,28 @@ older per-cluster format are taken over by a market only if they were last writt
 Whether the market is open is then read from chain, and an active claim is kept only for an open market in a fixing. Club and position are optional facts shown in the app; the placeholder price only matters until the
 opening auction. Users do not go through the service to trade: they sign their own transactions.
 
-The admin endpoints need the admin token in the `x-admin-token` header. The guardian takes it from `ADMIN_TOKEN`, or,
-if that variable is not set, from `data/admin-token.<cluster>`. It creates that file with a random token (mode 600) on
-first start. It refuses to start with a token that is empty, shorter than 32 characters or a placeholder such as
-`change-me`, and it never prints the token. `openssl rand -hex 32` makes a suitable token.
+### Operator account
+
+The operator endpoints need a signed-in operator. There is one account, configured on the server:
+
+- `ADMIN_USER` is a custom username. The guardian refuses `admin` and `root`.
+- `ADMIN_PASSWORD_HASH` is the argon2id hash of a password of at least 16 characters. `pnpm admin:hash` reads the
+  password from the terminal without echo and prints the line to put into the environment. The plain password is
+  never stored.
+
+Off localnet the guardian refuses to start if either variable is missing or the hash is not a valid argon2id hash, and
+it refuses a plain `ADMIN_PASSWORD`. On localnet a test account may give `ADMIN_PASSWORD` instead of the hash. Without
+`ADMIN_USER` on localnet, every operator action is refused.
+
+`POST /auth/login` with `{username, password}` sets a session cookie: a random 32-byte id, `HttpOnly`, `Secure` (not
+on localnet), `SameSite=Strict`, `Path=/`, valid for one hour. Sessions are kept in memory, so a restart signs the
+operator out. A wrong username and a wrong password get the same answer. After 5 failed attempts from one client
+address (behind Caddy, the forwarded address, `GUARDIAN_TRUST_PROXY=1`), sign-in is refused for 15 minutes with HTTP
+429 and `retry-after`. The sign-in and operator routes send no CORS headers and refuse a request whose `Origin` is not
+the site's own origin (HTTP 403). The guardian writes every sign-in and every operator action, with the username, the
+client address and the time, to its log and to the `audit` table of its store. No API route serves the audit.
+
+This authenticates the operator to the guardian only. The guardian still holds the hot keys.
 
 ### HTTP API
 
@@ -157,10 +176,13 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
 | `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
-| `POST /fixings/:id/review` | `x-admin-token` | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
-| `POST /fixings/:id/approve` | `x-admin-token` | Always refused (HTTP 409): nobody approves a fee, UMA decides |
-| `POST /fixings/:id/reject` | `x-admin-token` | Drop a proposal that was not submitted |
-| `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
+| `POST /fixings/:id/review` | operator session | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
+| `POST /fixings/:id/approve` | operator session | Always refused (HTTP 409): nobody approves a fee, UMA decides |
+| `POST /fixings/:id/reject` | operator session | Drop a proposal that was not submitted |
+| `POST /admin/open` | operator session | Run the opening auction and open the market |
+| `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
+| `POST /auth/logout` | — | Ends the session and clears the cookie |
+| `GET /auth/session` | — | `{signedIn, username?, expiresAt?}` for the caller's cookie |
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
 
 API reads use their own RPC connection with its own `RPC_MAX_RPS` budget, so keeper and oracle transactions never
@@ -204,8 +226,8 @@ exactly a loopback name. Off localnet the guardian refuses to start without `PUB
 would otherwise publish its own RPC endpoint, which can carry a private API key.
 
 `GET /config` is cached for 10 seconds. An unexpected error answers HTTP 500 with `{ "error": "internal error" }`;
-the details go to the guardian's log. The API sends `access-control-allow-origin: *`. It has no TLS and one shared
-admin token; keep it on 127.0.0.1 unless a TLS proxy and access control sit in front of it.
+the details go to the guardian's log. The public routes send `access-control-allow-origin: *`; the sign-in and operator
+routes send no CORS headers. The API has no TLS of its own; keep it on 127.0.0.1 behind a TLS proxy (deploy/).
 
 ### Browser SDK
 
@@ -238,7 +260,7 @@ The web app in `web/` uses the browser SDK and the guardian API. Users sign thei
 Standard wallet, or on localnet and devnet with a test wallet whose key stays in the browser.
 
 ```bash
-pnpm demo:localnet --price 5000000        # terminal 2, with ADMIN_TOKEN set: a fresh market, opened, with resting orders
+pnpm demo:localnet --price 5000000        # terminal 2, with ADMIN_USER and ADMIN_PASSWORD set: a fresh market, opened, with resting orders
 pnpm web:dev                               # terminal 3: http://localhost:5173, forwards /api to GUARDIAN_URL (default 127.0.0.1:8787)
 ```
 
@@ -441,6 +463,7 @@ Operational limits of this prototype:
   change can close the gap between tabs.
 - The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
   per transaction is a follow-up.
-- State is kept in files and SQLite on one host. The admin token is shared and the API has no TLS.
+- State is kept in files and SQLite on one host. One operator account signs in with a password only (no second
+  factor); its sessions are in memory. The API has no TLS of its own.
 
 Third-party code and licenses: `THIRD_PARTY.md`.

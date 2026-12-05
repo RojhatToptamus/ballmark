@@ -1,33 +1,21 @@
-// Run the guardian service against an existing deployment. Usage: ADMIN_TOKEN=$(openssl rand -hex 32) pnpm guardian
-// Without ADMIN_TOKEN the guardian uses the token in data/admin-token.<cluster>, and creates that file (mode 600) with
-// a random token if it does not exist. The token is never printed.
+// Run the guardian service against an existing deployment. Usage: pnpm guardian
+// The operator account comes from ADMIN_USER and ADMIN_PASSWORD_HASH (pnpm admin:hash); off localnet the guardian
+// does not start without them. On localnet a test account may give ADMIN_PASSWORD instead of the hash.
 import { redactUrls } from "../src/redact.ts";
-import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { loadDeployment } from "../src/deployment.ts";
-import { ADMIN_KEYPAIR, CLUSTER, DATA, GUARDIAN, IS_LOCAL, ORACLE, PUBLIC_RPC, RPC } from "../src/config.ts";
+import { ADMIN_KEYPAIR, DATA, GUARDIAN, IS_LOCAL, ORACLE, PUBLIC_RPC, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
 import { UmaTransferOracle, type UmaLink } from "../src/guardian/transfer-oracle.ts";
 import { EvmOracle } from "../src/oracle/evm.ts";
 import { WormholescanSource } from "../src/oracle/wormhole.ts";
 import { deliverFee } from "../src/oracle/deliver.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
-import { checkAdminToken, startApi } from "../src/guardian/api.ts";
+import { startApi } from "../src/guardian/api.ts";
+import { operatorFromEnv } from "../src/guardian/auth.ts";
 import { setStopHandler } from "../src/guardian/lock.ts";
 
-function adminToken(): { token: string; source: string } {
-  if (process.env.ADMIN_TOKEN !== undefined) return { token: checkAdminToken(process.env.ADMIN_TOKEN), source: "ADMIN_TOKEN" };
-  const file = path.join(DATA, `admin-token.${CLUSTER}`);
-  if (!fs.existsSync(file)) {
-    fs.mkdirSync(DATA, { recursive: true });
-    fs.writeFileSync(file, crypto.randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
-  }
-  return { token: checkAdminToken(fs.readFileSync(file, "utf8").trim()), source: `${file} (mode 600)` };
-}
-
-const { token, source } = adminToken();
+const operator = await operatorFromEnv(process.env, IS_LOCAL);
 if (!PUBLIC_RPC) throw new Error("set PUBLIC_RPC_URL: off localnet, GET /config must not publish the guardian's own RPC endpoint, which can carry a private API key");
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin), d = loadDeployment();
 chain.keepLog = false; // a long-running service keeps no in-memory transaction list
@@ -43,7 +31,7 @@ if (ORACLE.evmRpc && ORACLE.evmPrivateKey && ORACLE.transferFeeOracle) {
 } else console.log("no EVM connection (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE): the guardian submits and relays no transfer fees; a fee that somebody else relays is still carried out");
 g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const { apiHost: host, apiPort: port } = GUARDIAN;
-const api = startApi(g, { host, port, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+const api = startApi(g, { host, port, operator, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
 // Graceful stop on SIGTERM (systemd stop and restart) and SIGINT: refuse new API requests, let the running tick, an
 // opening, a fee delivery, a submission to UMA and other running requests finish, then exit. After
@@ -60,4 +48,4 @@ setStopHandler(async (signal) => {
   else console.log(`[guardian] stop timeout after ${ms} ms with ${[requests ? "" : "API requests", work ? "" : "guardian work"].filter(Boolean).join(" and ")} still running; the next start continues from the data directory and the chain`);
   return 0;
 });
-console.log(`guardian running for "${d.player.name}" on ${redactUrls(RPC)}; API http://${host}:${port}; admin token from ${source}`);
+console.log(`guardian running for "${d.player.name}" on ${redactUrls(RPC)}; API http://${host}:${port}; operator account ${operator ? "configured" : "not configured"}`);
