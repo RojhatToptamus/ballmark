@@ -462,7 +462,9 @@ export class Guardian {
     await this.record({ type: "deficit", stage: "reset_done" }, sig);
   }
 
-  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, opening, active claim. */
+  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, a fixing in progress, opening.
+   *  An assertion on UMA that is not yet a fixing does not change the phase: the market is open and trades as usual
+   *  (GET /state names it in `activeClaimId`). */
   phase(mk: L.Market, deficit: boolean): MarketPhase {
     if (mk.status === L.STATUS.WINDDOWN) return "WIND_DOWN";
     if (mk.status === L.STATUS.RESOLVED) return "RESOLVED";
@@ -470,9 +472,7 @@ export class Guardian {
     if (deficit) return "DEFICIT";
     // a fixing on a market that is not open (before the opening, or one that a deficit reset interrupted) is shown
     if (this.state.fixing) return "FIXING_CARRYING";
-    if (!this.state.opened) return "PRE_OPENING";
-    const claim = this.oracle.active();
-    return claim ? `FIXING_${claim.status as "UNDER_REVIEW" | "APPROVED" | "CARRYING"}` : "OPEN";
+    return this.state.opened ? "OPEN" : "PRE_OPENING";
   }
 
   /** Market state read from chain, for GET /state. */

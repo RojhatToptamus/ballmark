@@ -233,7 +233,8 @@ out("\nDuring the challenge period nothing has reached Solana. The market is ope
 await sleep(6_000);
 mk = await c.market();
 let feed = await feedState();
-check(mk.maxOi !== 1n && feed.fixings === 0n && !feed.active && (await call("GET", "/state")).body.phase === "FIXING_UNDER_REVIEW", `the open-interest cap is unchanged (${usd(mk.maxOi)} units), the feed holds no verified fee, phase FIXING_UNDER_REVIEW`);
+st = (await call("GET", "/state")).body as MarketState;
+check(mk.maxOi !== 1n && feed.fixings === 0n && !feed.active && st.phase === "OPEN" && st.activeClaimId === id, `the open-interest cap is unchanged (${usd(mk.maxOi)} units), the feed holds no verified fee, phase ${st.phase} with the claim named as the active one`);
 const openDuring = await chain.simulate(await c.takeIxs(dave, maker, { side: "buy", qty: Q(10), limitPrice: Q(5.2) }));
 check(openDuring === null, `opening a new position: ${openDuring === null ? "accepted" : `rejected (${openDuring})`}`);
 check((await codeOf(c.bilateral(dave, maker, 1, Q(10)))) === null, "mutual close at the mark (dave and maker, 10 units): accepted");

@@ -115,6 +115,9 @@ export interface MarketSummary {
 
 // ---------------------------------------------------------------- GET /state
 
+/** FIXING_CARRYING: a verified transfer fee is in the market's feed and the mark is walking to it; new positions are
+ *  off. FIXING_UNDER_REVIEW and FIXING_APPROVED are not used any more: while an assertion waits on UMA the market is
+ *  OPEN (see `activeClaimId`). */
 export type MarketPhase =
   | "PRE_OPENING" | "OPEN" | "FIXING_UNDER_REVIEW" | "FIXING_APPROVED" | "FIXING_CARRYING" | "DEFICIT"
   | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED";
