@@ -237,8 +237,10 @@ jobs:
           (cd web && WEB_PORT=4173 nohup npx vite preview > ../results/preview.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
           SMOKE_URL=http://localhost:4173 EXPECT_SHA="$GITHUB_SHA" pnpm --filter @ballmark/web exec playwright test -c playwright.smoke.config.ts
+      # The tests run against the production build that the step above serves with vite preview (WEB_PORT 4173):
+      # the dev server would compile modules on every first page load, which is slow on a 2-vCPU runner.
       - name: Browser tests (Playwright, real transactions)
-        env: { E2E_FORK_CONTROL: "http://127.0.0.1:8790" }
+        env: { E2E_FORK_CONTROL: "http://127.0.0.1:8790", WEB_PORT: "4173" }
         run: pnpm web:e2e
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
