@@ -3,38 +3,33 @@
 // The core leaves the spread of a mode-1 close unclamped when the taker gives a limit price (Program.lean
 // tradeCore, applyExecSpread with allowWideClose); the LimitMatcher then skips its band check (tryFillOrderSlot,
 // allowWide). Nothing here changes programs, planner or fees; the script only records what the chain does.
+// Runs in LiteSVM (tests/lite-chain.ts) on a market whose oracle authority is a key the test holds.
 //
-//   pnpm test:close-band      → results/close-band-<cluster>.md
-import fs from "fs";
-import path from "path";
-import { Chain, loadAdminKeypair } from "../src/chain.ts";
+//   pnpm test:close-band      → results/close-band-localnet.md   (no validator needed)
+import { loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
-import { Client, User } from "../src/client.ts";
-import { ADMIN_KEYPAIR, CLUSTER, DATA, IS_LOCAL, RPC } from "../src/config.ts";
-import { Guardian } from "../src/guardian/guardian.ts";
-import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
+import { Client } from "../src/client.ts";
+import { ADMIN_KEYPAIR, CLUSTER, IS_LOCAL } from "../src/config.ts";
+import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
+import { LiteChain } from "./lite-chain.ts";
 import { fillIxs } from "../src/sdk/instructions.ts";
 import { Report, usd, Q } from "./harness.ts";
 
-if (CLUSTER !== "localnet") throw new Error("this measurement runs on a local validator only");
+if (CLUSTER !== "localnet") throw new Error("this measurement runs in LiteSVM; set SOLANA_CLUSTER=localnet");
 const r = new Report();
 const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.check(ok, msg);
-const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
-fs.mkdirSync(DATA, { recursive: true });
-for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
+const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new LiteChain(admin);
 out(`# Mode-1 closes outside the trade band — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
-const d = await bootstrap(chain, { player: { name: "Band Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
-const c = new Client(chain, d), g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
+const d = await bootstrap(chain, { player: { name: "Band Test Player", club: null, position: null, fictional: true }, placeholderPrice: Q(5), say: () => {}, keyOracle: true });
+const c = new Client(chain, d);
 const user = async (name: string, dep: number) => { const u = await c.createUser(name, Q(5000)); await c.deposit(u, Q(dep)); return u; };
 const alice = await user("alice", 2000), bob = await user("bob", 1000);
-await c.placeOrder(alice, { index: 0, side: "bid", price: Q(5.1), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
-await c.placeOrder(bob, { index: 0, side: "ask", price: Q(4.9), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
-await g.open();
-await c.take(alice, bob, { side: "buy", qty: Q(100) });
-await c.cancelAll(alice);
-out("Start: alice long 100, bob short 100, both opened at the mark 5.00 (band 4.85 to 5.15). The guardian loop does not run, so the mark changes only if a trade changes it.\n");
+// the opening, as the guardian leaves it: an open-interest cap, positions opened at the mark
+await chain.send("SetMaxOi", [L.setMaxOi(d.percolator, { market: d.market, admin: admin.publicKey, maxOi: Q(5000) })]);
+await c.bilateral(alice, bob, 0, Q(100));
+out("Start: alice long 100, bob short 100, both opened at the mark 5.00 (band 4.85 to 5.15). No oracle runs, so the mark changes only if a trade changes it.\n");
 
 /** alice sells `qty` into bob's bid at `price` in `mode`, with or without a taker limit. Returns the error code or the
  *  measured changes. */

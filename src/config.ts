@@ -56,6 +56,9 @@ export const DOCUMENTS_ALLOW_PRIVATE_HOSTS = process.env.DOCUMENTS_ALLOW_PRIVATE
 export const ELF_DIR = process.env.ELF_DIR ?? path.join(ROOT, "programs", "elf");
 /** Fee payer, upgrade authority, Dex admin, market admin and test-USDC mint authority. Never committed. */
 export const ADMIN_KEYPAIR = process.env.ADMIN_KEYPAIR ?? path.join(ROOT, ".keys", "admin-keypair.json");
+/** Tests only: confirmation poll interval of Chain.send in ms (for example 50 on a fast local validator). Unset, the
+ *  SDK's default schedule applies, as in production. */
+export const TX_POLL_MS = process.env.TX_POLL_MS ? Number(envInt("TX_POLL_MS", 0)) : undefined;
 export const PROGRAMS_FILE = path.join(DATA, `programs.${CLUSTER}.json`);
 export const DEPLOYMENT = path.join(DATA, `deployment.${CLUSTER}.json`);
 

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 // DESIGN.md 9, Animated number: a live value changes without moving anything, and it reads as the formatted value.
-// The value lives on the development page /dev/controls (the browser tests run on the dev server). Updates come faster
+// The value lives on the development page /dev/controls, which only the dev server serves: on a production build (CI
+// runs the browser tests on one) the test skips; src/ui/rolling.test.ts covers the digit logic there. Updates come faster
 // than the roll (100 ms apart against 300 ms), so the latest value must win. Every layout-shift entry counts, also the
 // ones after input, because the updates are started from a script.
 
@@ -13,6 +14,8 @@ test("a rolling number keeps its size and reads as the formatted value", async (
   await page.addInitScript({ content: SHIFTS });
   await page.goto("/dev/controls");
   const demo = page.getByTestId("number-demo");
+  await demo.or(page.getByRole("heading", { level: 1 })).first().waitFor();
+  test.skip((await demo.count()) === 0, "/dev/controls exists on the dev server only");
   const number = demo.getByTestId("number");
   const root = number.locator(":scope > span");
   const spoken = root.locator(".visually-hidden");

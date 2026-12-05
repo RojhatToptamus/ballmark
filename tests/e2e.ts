@@ -44,7 +44,7 @@ import { startApi } from "../src/guardian/api.ts";
 import type { Activity, BookSnapshot, FaucetCooldown, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page, PublicConfig, Trade, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
-import { Report, usd, Q, near, sleep, until } from "./harness.ts";
+import { Report, usd, Q, near, until } from "./harness.ts";
 
 if (CLUSTER === "custom") throw new Error("the e2e run mints test USDC from the admin key; it runs on localnet or devnet only");
 const r = new Report();
@@ -68,7 +68,7 @@ if (IS_LOCAL) {
   const contract = await deployTransferFeeOracle(fork.wallet(0), { ...SEPOLIA, bond: BOND, livenessSeconds: 7_200, consistencyLevel: 200 });
   evm = new EvmOracle(fork.rpc, contract.address, fork.wallet(1).privateKey);
   await fork.mint(evm.wallet.address, 10n * BOND);
-  vaas = new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore });
+  vaas = new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore, fromBlock: contract.block });
   fromBlock = contract.block;
   await new TestGuardian().init(chain, ORACLE.wormholeProgram);
 } else {
@@ -158,6 +158,8 @@ async function snapshot(): Promise<{ mark: bigint; totals: Map<string, bigint> }
 check((await c.view(alice.portfolio)).equity === Q(2000) && (await chain.tokenBalance(alice.token)) === Q(3000), "alice: 2,000 of her 5,000 test USDC are in the portfolio, 3,000 in the wallet");
 const aliceAccounts = (await call("GET", `/accounts/${alice.kp.publicKey.toBase58()}`)).body as TradingAccounts;
 check(aliceAccounts.portfolio === alice.portfolio.toBase58() && aliceAccounts.book === alice.book.toBase58(), "GET /accounts finds alice's portfolio and book");
+/** Resolves after the guardian completed `n` more ticks, so that it had the chance to act on the current state. */
+async function ticks(n: number) { for (let i = 0; i < n; i++) { const t = g.health.lastTickAt; await until("a guardian tick", async () => g.health.lastTickAt !== t, 60_000); } }
 const codeOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof TxFailure) return e.code ?? -1; throw e; } };
 
 // ------------------------------------------------------------------ 4. opening auction
@@ -220,9 +222,9 @@ const proposal = await call("POST", "/fixings", { player: "Demo Player", feeEur:
 const claimRes = proposal.body as TransferClaimView, id = claimRes.id;
 check(proposal.status === 201 && claimRes.status === "PROPOSED" && claimRes.document.bytes > 0 && !("file" in claimRes.document) && claimRes.execution === null,
   `proposal stored (${id}); document downloaded: ${claimRes.document.bytes} bytes, SHA-256 ${claimRes.document.sha256.slice(0, 16)}…; the stored file path is not published`);
-await sleep(6_000);
+await ticks(3);
 mk = await c.market();
-check(mk.maxOi !== 1n && mk.markPrice < Q(5.01) && oracle.get(id)!.status === "PROPOSED", "a proposal alone changes nothing: after 6 s the mark and the cap are unchanged, status PROPOSED");
+check(mk.maxOi !== 1n && mk.markPrice < Q(5.01) && oracle.get(id)!.status === "PROPOSED", "a proposal alone changes nothing: after 3 guardian ticks the mark and the cap are unchanged, status PROPOSED");
 check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 409, "nobody can approve a fee: POST /fixings/:id/approve is refused (HTTP 409); UMA decides");
 check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a non-admin cannot have the guardian submit the proposal (HTTP 401)");
 const reviewed = (await call("POST", `/fixings/${id}/review`, { note: "document checked; submitting to UMA" }, true)).body as TransferClaimView;
@@ -230,7 +232,7 @@ const onUma = await evm.assertion(reviewed.uma?.assertionId ?? "0x");
 check(reviewed.status === "UNDER_REVIEW" && onUma !== null && onUma.feeEur === F && onUma.market.equals(d.market.toBuffer()) && !onUma.resolved && reviewed.uma!.challengeEndsAt === onUma.expiresAt,
   `the administrator takes the proposal under review: the guardian asserts it on UMA with its bond (assertion ${reviewed.uma?.assertionId.slice(0, 18)}…); the challenge period ends ${new Date((reviewed.uma?.challengeEndsAt ?? 0) * 1000).toISOString()}`);
 out("\nDuring the challenge period nothing has reached Solana. The market is open and prices itself:\n");
-await sleep(6_000);
+await ticks(3);
 mk = await c.market();
 let feed = await feedState();
 st = (await call("GET", "/state")).body as MarketState;

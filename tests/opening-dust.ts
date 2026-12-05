@@ -34,11 +34,13 @@ let mk = await c.market();
 check(mk.maxOi === 1n && mk.oiLong === 1n && mk.oiShort === 1n, `the closed market (cap 1 raw unit) let alice buy 0.000001 units from bob at the placeholder ${usd(mk.markPrice)}`);
 
 out("\n## 2. The opening carries the mark");
-await c.placeOrder(carol, { index: 0, side: "bid", price: Q(5.1), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
-await c.placeOrder(dave, { index: 0, side: "ask", price: Q(4.9), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
+// 1.00 → 1.30 takes 9 steps of at most 3%; a longer distance tests the same rule with more transactions
+const AUCTION = Q(1.3);
+await c.placeOrder(carol, { index: 0, side: "bid", price: Q(1.33), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
+await c.placeOrder(dave, { index: 0, side: "ask", price: Q(1.27), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
 const clearing = await g.open();
 mk = await c.market();
-check(clearing.price === Q(5) && clearing.qty === Q(100) && !g.state.opened && mk.markPrice === (E6 * 103n) / 100n && mk.maxOi === 1n,
+check(clearing.price === AUCTION && clearing.qty === Q(100) && !g.state.opened && mk.markPrice === (E6 * 103n) / 100n && mk.maxOi === 1n,
   `POST /admin/open started the opening at the auction price ${usd(clearing.price)} without snapping: the oracle's first step took the mark to ${usd(mk.markPrice)} (3%), the market is still closed`);
 const started = g.store.events().items.find((e) => e.type === "guardian" && /The opening started/.test(e.message));
 check(!!started, `an event explains it: "${started?.message}"`);
@@ -51,12 +53,12 @@ g.stop();
 mk = await c.market();
 const marks = g.store.marks().filter((m) => m.kind === "opening");
 const steps = marks.map((m, i) => (i === 0 ? 0n : (BigInt(m.price) - BigInt(marks[i - 1].price)) * 10_000n / BigInt(marks[i - 1].price)));
-check(mk.markPrice === Q(5) && mk.maxOi === (GUARDIAN.oiCapUsd * E6) / Q(5),
+check(mk.markPrice === AUCTION && mk.maxOi === (GUARDIAN.oiCapUsd * E6) / AUCTION,
   `after ${Math.round((Date.now() - t0) / 1000)} s the mark is ${usd(mk.markPrice)} and the open-interest cap ${usd(mk.maxOi)} units: the market is open`);
-check(marks.length >= 55 && steps.every((s) => s <= 300n),
-  `${marks.length} oracle updates of kind "opening" carried the mark from 1.00 to 5.00, each at most 3% (the largest ${Number(steps.reduce((a, b) => (b > a ? b : a), 0n)) / 100}%)`);
+check(marks.length >= 9 && steps.every((s) => s <= 300n),
+  `${marks.length} oracle updates of kind "opening" carried the mark from 1.00 to ${usd(AUCTION)}, each at most 3% (the largest ${Number(steps.reduce((a, b) => (b > a ? b : a), 0n)) / 100}%)`);
 const opened = g.store.events().items.find((e) => e.type === "market_opened");
-check(opened?.message === "The market opened at €5.00m; the opening auction matched 100 units.", `event: "${opened?.message}"`);
+check(opened?.message === "The market opened at €1.30m; the opening auction matched 100 units.", `event: "${opened?.message}"`);
 
 out("\n## 3. The dust positions stay");
 const [va, vb] = [await c.view(alice.portfolio), await c.view(bob.portfolio)];

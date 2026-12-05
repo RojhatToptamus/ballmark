@@ -8,7 +8,13 @@ const url = `http://localhost:${process.env.WEB_PORT || 5173}`;
 
 export default defineConfig({
   testDir: "e2e",
-  workers: 1,
+  // Every test uses its own fresh wallets, so two run side by side. opening.spec.ts opens a market that is still in the
+  // pre-opening phase (`pnpm demo:localnet --no-open`) before the others run; on an open market it skips.
+  workers: 2,
+  projects: [
+    { name: "opening", testMatch: /opening\.spec\.ts/ },
+    { name: "app", testIgnore: /opening\.spec\.ts/, dependencies: ["opening"] },
+  ],
   // On a shared CI runner a transaction can take longer than a test's wait; the tests tolerate orders left by an
   // earlier attempt, so one retry there is safe. Locally a failure shows at once.
   retries: process.env.CI ? 1 : 0,

@@ -12,6 +12,7 @@ import { rpcFetch } from "./sdk/rpc.ts";
 import { TxFailure } from "./sdk/errors.ts";
 import { readTokenAccount } from "./sdk/token.ts";
 import { requirePrivateFile } from "./files.ts";
+import { TX_POLL_MS } from "./config.ts";
 
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +60,7 @@ export class Chain {
     const others = signers.filter((s) => !s.publicKey.equals(this.payer.publicKey));
     for (let attempt = 0; ; attempt++) {
       try {
-        const { signature } = await sendAndConfirm(this.conn, this.signer, ixs, { signers: others, computeUnits: cu, onSignature: opts.onSignature });
+        const { signature } = await sendAndConfirm(this.conn, this.signer, ixs, { signers: others, computeUnits: cu, onSignature: opts.onSignature, pollMs: TX_POLL_MS });
         if (this.keepLog) this.log.push({ label, sig: signature });
         return signature;
       } catch (e) {
@@ -78,7 +79,7 @@ export class Chain {
   }
   /** Wait until `sig` is confirmed, polling getSignatureStatuses (no websocket). */
   async confirm(sig: string, timeoutMs = 60_000): Promise<void> {
-    for (const t0 = Date.now(); ; await sleep(400)) {
+    for (const t0 = Date.now(); ; await sleep(TX_POLL_MS ?? 400)) {
       const st = (await this.conn.getSignatureStatuses([sig])).value[0];
       if (st?.err) throw new Error(`transaction ${sig} failed: ${JSON.stringify(st.err)}`);
       if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return;
@@ -97,8 +98,8 @@ export class Chain {
     return a.data;
   }
   slot = async () => BigInt(await this.conn.getSlot("confirmed"));
-  async waitSlots(n: number) { const s = await this.conn.getSlot("confirmed"); while ((await this.conn.getSlot("confirmed")) < s + n) await sleep(200); }
-  async waitUntilSlot(target: bigint) { while ((await this.slot()) < target) await sleep(200); }
+  async waitSlots(n: number) { const s = await this.conn.getSlot("confirmed"); while ((await this.conn.getSlot("confirmed")) < s + n) await sleep(Math.min(200, TX_POLL_MS ?? 200)); }
+  async waitUntilSlot(target: bigint) { while ((await this.slot()) < target) await sleep(Math.min(200, TX_POLL_MS ?? 200)); }
   async tokenBalance(k: PublicKey): Promise<bigint> {
     const t = readTokenAccount(await this.conn.getAccountInfo(k, "confirmed"));
     if (!t) throw new Error(`${k.toBase58()} is not a token account`);

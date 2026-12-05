@@ -8,13 +8,13 @@
 // Covers: faucet, account creation at derived addresses, discovery, deposit, resting orders, the opening auction,
 // simulation previews against the confirmed result (fills, trade fee, spread, price-impact fee, account state), a
 // partial fill, long and short, a maker without margin dropped from a take, closing with a reduce-only order,
-// cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, expired blockhash, RPC
-// failure), the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions, the
+// cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, RPC failure; expiry is
+// covered by tests/unit/transactions.test.ts), the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions, the
 // single-guardian lock, and a guardian restart.
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, FAUCET, GUARDIAN, IS_LOCAL, RPC } from "../src/config.ts";
@@ -178,18 +178,8 @@ const rejected = await failureOf(sdk.sendAndConfirm(conn, refusing, sdk.depositI
 check(rejected?.kind === "rejected", `a wallet that declines: kind ${rejected?.kind}, "${rejected ? sdk.describeFailure(rejected) : ""}"`);
 const offline = await failureOf(sdk.sendAndConfirm(new Connection("http://127.0.0.1:9", "confirmed"), alice.signer, sdk.depositIxs(cfg, alice.owner, alice, Q(1))));
 check(offline?.kind === "rpc" && offline.signature === undefined, `an unreachable RPC endpoint: kind ${offline?.kind}, "${offline ? sdk.describeFailure(offline) : ""}"`);
-// a wallet that signs only after the blockhash expired (a user who waits too long in the wallet window)
-const slow: sdk.WalletSigner = {
-  publicKey: alice.owner,
-  async signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T> {
-    const hash = (tx as VersionedTransaction).message.recentBlockhash;
-    await until("blockhash expiry", async () => !(await conn.isBlockhashValid(hash, { commitment: "confirmed" })).value);
-    return alice.signer.signTransaction(tx);
-  },
-};
-const usdcBefore = (await snap(alice)).usdc;
-const expired = await failureOf(sdk.sendAndConfirm(conn, slow, sdk.depositIxs(cfg, alice.owner, alice, Q(1))));
-check(expired?.kind === "expired" && (await snap(alice)).usdc === usdcBefore, `a transaction signed after its blockhash expired: kind ${expired?.kind}, nothing executed; "${expired ? sdk.describeFailure(expired) : ""}"`);
+// An expired blockhash is not produced here: it takes about 150 slots of waiting. tests/unit/transactions.test.ts
+// covers how sendAndConfirm classifies expiry, against a fake node.
 
 out("\n## 10. Indexed history against the chain");
 const endSlot = await conn.getSlot("confirmed");

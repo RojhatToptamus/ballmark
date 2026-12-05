@@ -1,25 +1,25 @@
-// Regression test of the patched programs on a local validator: the administrative roles (kept and removed), the
+// Regression test of the patched programs, in LiteSVM (tests/lite-chain.ts): the administrative roles (kept and removed), the
 // oracle-authority rotation, both native liquidation modes at the maintenance margin, the price-impact fee, the
 // LimitMatcher ownership check, and what maxOi = 1 still allows. Every step is a real transaction or a simulation of
 // one; every number is read from chain.
 //
-//   pnpm localnet           (terminal 1)
-//   pnpm test:programs      (terminal 2)   → results/programs-<cluster>.md
+//   pnpm test:programs      → results/programs-localnet.md   (no validator needed)
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
-import { Chain, loadAdminKeypair } from "../src/chain.ts";
+import { loadAdminKeypair } from "../src/chain.ts";
+import { LiteChain } from "./lite-chain.ts";
 import { bootstrap, type Deployment } from "../src/deployment.ts";
 import { Client, type User } from "../src/client.ts";
-import { ADMIN_KEYPAIR, CLUSTER, E6, IS_LOCAL, RPC, marketParams } from "../src/config.ts";
+import { ADMIN_KEYPAIR, CLUSTER, E6, IS_LOCAL, marketParams } from "../src/config.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
 import { simulate } from "../src/sdk/transactions.ts";
 import { TxFailure } from "../src/sdk/errors.ts";
 import { Report, usd, Q } from "./harness.ts";
 
-if (!IS_LOCAL) throw new Error("this test moves the oracle by hand; it runs on localnet only");
+if (!IS_LOCAL) throw new Error("this test runs in LiteSVM; set SOLANA_CLUSTER=localnet");
 const r = new Report();
 const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.check(ok, msg);
-const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
+const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new LiteChain(admin);
 out(`# Program regression — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
 /** Simulated outcome: null when the transaction would succeed, else the custom error code or the runtime error. */

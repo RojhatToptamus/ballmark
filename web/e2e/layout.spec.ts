@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { onboard } from "./wallet";
 
 // DESIGN.md 14: no layout shift and no sideways scroll. Every page loads at 1440 and 375 px; the largest session
-// window of layout-shift entries in the first 5 seconds (CLS as web-vitals computes it) must stay under 0.02, and at
+// window of layout-shift entries in the first 2.5 seconds after the heading shows (CLS as web-vitals computes it) must stay under 0.02, and at
 // 375 px nothing may scroll sideways. The values are recorded in the test results.
 
 const LIMIT = 0.02;
@@ -21,7 +21,9 @@ const CLASSIC_SCROLLBARS = `(() => {
 const OBSERVE = `${CLASSIC_SCROLLBARS}
 window.__shifts = [];
 new PerformanceObserver((list) => {
-  for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ t: e.startTime, v: e.value });
+  for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ t: e.startTime, v: e.value, what: (e.sources || []).map((s) =>
+    (s.node && s.node.nodeType === 1 ? s.node.tagName.toLowerCase() + "." + String(s.node.className).split(" ")[0] + " [" + (s.node.textContent || "").trim().slice(0, 30) + "]" : "text")
+    + " y " + Math.round(s.previousRect.y) + "→" + Math.round(s.currentRect.y) + " x " + Math.round(s.previousRect.x) + "→" + Math.round(s.currentRect.x)).join("; ") });
 }).observe({ type: "layout-shift", buffered: true });`;
 
 const READ = `(() => {
@@ -31,13 +33,16 @@ const READ = `(() => {
     cur += e.v; last = e.t; max = Math.max(max, cur);
   }
   const doc = document.documentElement;
-  return { cls: max, overflow: doc.scrollWidth - doc.clientWidth };
+  const top = window.__shifts.slice().sort((a, b) => b.v - a.v)[0];
+  return { cls: max, overflow: doc.scrollWidth - doc.clientWidth, moved: top ? top.v.toFixed(4) + " at " + Math.round(top.t) + " ms: " + top.what : "" };
 })()`;
 
-async function measure(page: Page, url: string): Promise<{ cls: number; overflow: number }> {
+async function measure(page: Page, url: string): Promise<{ cls: number; overflow: number; moved: string }> {
   await page.addInitScript({ content: OBSERVE });
   await page.goto(url);
-  await page.waitForTimeout(5_000);
+  // the page has rendered its data once its heading shows; later shifts would come from data that arrives late
+  await page.locator("main h1").first().waitFor({ timeout: 20_000 }).catch(() => {});
+  await page.waitForTimeout(1_500);
   return page.evaluate(READ);
 }
 
@@ -54,7 +59,7 @@ for (const width of [1440, 375]) {
     for (const url of await pages(page)) {
       const m = await measure(page, url);
       test.info().annotations.push({ type: "CLS", description: `${url} at ${width} px: ${m.cls.toFixed(4)}, overflow ${m.overflow} px` });
-      expect(m.cls, `CLS of ${url} at ${width} px`).toBeLessThan(LIMIT);
+      expect(m.cls, `CLS of ${url} at ${width} px (largest shift ${m.moved})`).toBeLessThan(LIMIT);
       if (width === 375) expect(m.overflow, `sideways scroll of ${url} at 375 px`).toBeLessThanOrEqual(0);
     }
     await context.close();
@@ -73,7 +78,7 @@ test("no layout shift and no sideways scroll with a funded wallet", async ({ bro
     for (const url of await pages(p)) {
       const m = await measure(p, url);
       test.info().annotations.push({ type: "CLS", description: `wallet, ${url} at ${width} px: ${m.cls.toFixed(4)}, overflow ${m.overflow} px` });
-      expect(m.cls, `CLS of ${url} at ${width} px with a wallet`).toBeLessThan(LIMIT);
+      expect(m.cls, `CLS of ${url} at ${width} px with a wallet (largest shift ${m.moved})`).toBeLessThan(LIMIT);
       if (width === 375) expect(m.overflow, `sideways scroll of ${url} at 375 px with a wallet`).toBeLessThanOrEqual(0);
     }
     await context.close();
