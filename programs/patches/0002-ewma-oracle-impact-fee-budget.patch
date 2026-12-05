@@ -1,0 +1,20 @@
+diff --git a/Percolator/EwmaOracle.lean b/Percolator/EwmaOracle.lean
+index 3e9a316..97bd32f 100644
+--- a/Percolator/EwmaOracle.lean
++++ b/Percolator/EwmaOracle.lean
+@@ -295,7 +295,14 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
+   let rewShare    := (tradeFeeBps * rewardBps) / BPS_DEN
+   let irrecFeeBps := if tradeFeeBps > rewShare then tradeFeeBps - rewShare else 0
+   SolanaM.require (irrecFeeBps > 0 && decaySlots >= 1 && maxFundBps <= MAX_FUND_8H_BPS) EErr.badFeeBudget
+-  SolanaM.require (evBudgetOkU64 rawMaxMove maxFundBps decaySlots irrecFeeBps markHorizonSlots) EErr.badFeeBudget
++  -- PATCH (Ballmark): the fee budget, OR the Ballmark core's price-impact fee at 100% with horizon >= premium decay.
++  -- Upstream makes self-trading unprofitable by a slow mark: `evBudgetOkU64`. Ballmark's core (patch C5) charges
++  -- the trader who moves the premium the mark-to-market that the move creates; the rate is in the otherwise unused
++  -- `Market.maxInsDrawBps`. With that fee the mark may follow the premium at the product's speed.
++  -- Use this program ONLY with a core that has patch C5: on upstream the field has another meaning and no fee exists.
++  let impactBps ← loadU64 mData MktOff.maxInsDrawBps
++  SolanaM.require (evBudgetOkU64 rawMaxMove maxFundBps decaySlots irrecFeeBps markHorizonSlots ||
++                   (impactBps == BPS_DEN && markHorizonSlots >= decaySlots)) EErr.badFeeBudget
+ 
+   let settleFeed ← if n >= 6 then do
+       let sf ← AccountView.nextCursor liveFeed

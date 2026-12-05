@@ -12,7 +12,8 @@ import { bootstrap } from "../src/deployment.ts";
 import { Client } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, IS_LOCAL, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
+import { deliverTestFee } from "../src/oracle/test-guardian.ts";
 import * as L from "../src/percolator/index.ts";
 import { fillIxs } from "../src/sdk/instructions.ts";
 import { simulate } from "../src/sdk/transactions.ts";
@@ -20,7 +21,7 @@ import { exactCloseQty, nettedClose, type CloseState } from "../src/sdk/math.ts"
 import { planClose } from "../src/sdk/planner.ts";
 import { fetchRestingOrders } from "../src/sdk/book.ts";
 import { previewClose, previewTake } from "../src/sdk/preview.ts";
-import { Report, usd, Q, until } from "./harness.ts";
+import { Report, usd, Q, until, fixingDone } from "./harness.ts";
 
 if (CLUSTER !== "localnet") throw new Error("this test runs on a local validator only");
 const r = new Report();
@@ -31,7 +32,7 @@ for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.j
 out(`# A close after ADL — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
 const d = await bootstrap(chain, { player: { name: "Close Test Player", club: null, position: null, fictional: true }, placeholderPrice: E6, say: () => {} });
-const oracle = new AdminApprovalOracle(DATA, d.market), c = new Client(chain, d), g = new Guardian(chain, d, admin, oracle, DATA, () => {});
+const oracle = new UmaTransferOracle(DATA, d.market), c = new Client(chain, d), g = new Guardian(chain, d, admin, oracle, DATA, () => {});
 const user = async (name: string, deposit: number) => { const u = await c.createUser(name, Q(5000)); await c.deposit(u, Q(deposit)); return u; };
 const [alice, carol, frank, bob, george, dave, erin] = [await user("alice", 2000), await user("carol", 302), await user("frank", 2000), await user("bob", 2000), await user("george", 2000), await user("dave", 2000), await user("erin", 2000)];
 
@@ -44,10 +45,9 @@ const sell = async (maker: typeof bob, taker: typeof alice, qty: bigint) => { aw
 await sell(carol, alice, Q(60)); // carol has the minimum collateral and is liquidated in the fixing
 await sell(bob, frank, Q(8));
 await sell(george, frank, Q(20));
-const claim = await oracle.propose({ player: "Close Test Player", feeEur: "10000000", source: "TEST (fictional)", proposer: "test", documentBase64: Buffer.from("fictional").toString("base64"), documentContentType: "text/plain" });
-oracle.decide(claim.id, "REVIEW", "test"); oracle.decide(claim.id, "APPROVE", "test");
+await deliverTestFee(chain, d, 10_000_000n); // a verified transfer fee of EUR 10,000,000 reaches the market's feed
 g.start();
-await until("the fixing is done", async () => oracle.get(claim.id)?.status === "DONE");
+await until("the fixing is done", fixingDone(g, c, Q(10)));
 g.stop();
 let mk = await c.market();
 const [va, vb] = [await c.view(alice.portfolio), await c.view(bob.portfolio)];

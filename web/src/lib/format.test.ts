@@ -93,6 +93,8 @@ describe("duration", () => {
     expect(duration(3120)).toBe("52 min");
     expect(duration(3600)).toBe("1 h");
     expect(duration(3_900)).toBe("1 h 5 min");
+    expect(duration(14_370)).toBe("4 h"); // 3 h 59 min 30 s, never "3 h 60 min"
+    expect(duration(3_570)).toBe("1 h");
   });
 });
 

@@ -6,12 +6,19 @@
 //   4. two of them rest a bid and an ask at the same price, which cross in the opening auction;
 //   5. the operator opens the market through the API (POST /admin/open with ADMIN_TOKEN);
 //   6. the third wallet rests bids and asks inside the trade band.
+// With --uma, transfer fees go the whole way as on devnet: anvil forks Sepolia (Foundry needed), the TransferFeeOracle
+// contract is deployed there with a 2-hour challenge period, the guardian relays through it, and a local test guardian
+// signs the Wormhole messages. A localhost-only control server on GUARDIAN_PORT + 3 lets the browser tests act on the
+// fork: POST /advance {"seconds": n} moves its clock, POST /dispute {"assertionId"} disputes an assertion, POST /vote
+// {"truthful": bool} decides the last dispute (UMA's vote is replaced by a mock on the fork).
 // The opening price is the price at which the two demo orders cross. It is demo input chosen by whoever runs this
 // script, not a valuation. The guardian keeps running afterwards: stop it with Ctrl-C and restart it later with
 // `pnpm guardian`. The wallets' keypairs are written to data/demo-wallets/ (never committed).
 //
-//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>]
+//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma]
+import { redactUrls } from "../src/redact.ts";
 import fs from "fs";
+import http from "http";
 import path from "path";
 import { parseArgs } from "util";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
@@ -19,7 +26,13 @@ import { Client, User } from "../src/client.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, GUARDIAN, IS_LOCAL, PUBLIC_RPC, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle, type UmaLink } from "../src/guardian/transfer-oracle.ts";
+import { EvmOracle } from "../src/oracle/evm.ts";
+import { deployTransferFeeOracle, SEPOLIA } from "../src/oracle/evm-deploy.ts";
+import { deliverFee } from "../src/oracle/deliver.ts";
+import { TestGuardian } from "../src/oracle/test-guardian.ts";
+import { ORACLE } from "../src/config.ts";
+import { Fork } from "../tests/evm.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { checkAdminToken, startApi } from "../src/guardian/api.ts";
 import * as sdk from "../src/sdk/index.ts";
@@ -32,9 +45,9 @@ const PUBLIC_GENESIS: Record<string, string> = {
 };
 const host = (() => { try { return new URL(RPC).hostname; } catch { return ""; } })();
 if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].includes(host))
-  throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${RPC}`);
+  throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${redactUrls(RPC)}`);
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" }, uma: { type: "boolean" } } });
 // the demo opens the market through the API with this token, and the guardian keeps using it
 const token = checkAdminToken(process.env.ADMIN_TOKEN);
 // a made-up player and club for the demo market; the record marks the player as fictional
@@ -46,7 +59,7 @@ if (qty === 0n) throw new Error("--price is too high for the demo's order size")
 
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
 const genesis = await chain.conn.getGenesisHash();
-if (PUBLIC_GENESIS[genesis]) throw new Error(`demo:localnet runs on a local validator only; ${RPC} serves ${PUBLIC_GENESIS[genesis]}`);
+if (PUBLIC_GENESIS[genesis]) throw new Error(`demo:localnet runs on a local validator only; ${redactUrls(RPC)} serves ${PUBLIC_GENESIS[genesis]}`);
 chain.keepLog = false;
 const fmt = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 console.log(`Ballmark LOCALNET DEMO on ${RPC}. Every step below is a real transaction on the local validator.\n`);
@@ -54,11 +67,23 @@ console.log(`Ballmark LOCALNET DEMO on ${RPC}. Every step below is a real transa
 // 1. a fresh, closed market. Per-cluster state files of an older version would be adopted by the new market.
 fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
-const d = await bootstrap(chain, { player: { name, club: values.club ?? "Saltmarsh Albion FC", position: values.position ?? "Forward", fictional: true }, placeholderPrice: E6 });
+// With --uma: a fork of Sepolia with the TransferFeeOracle contract, which the market's feed is bound to.
+let fork: Fork | null = null, evm: EvmOracle | null = null, fromBlock: number | null = null;
+if (values.uma) {
+  fork = await Fork.start();
+  const contract = await deployTransferFeeOracle(fork.wallet(0), { ...SEPOLIA, bond: 1_000_000_000n, livenessSeconds: 7_200, consistencyLevel: 200 });
+  evm = new EvmOracle(fork.rpc, contract.address, fork.wallet(1).privateKey); // an anvil test key, of value on the fork only
+  await fork.mint(evm.wallet.address, 100_000_000_000n);
+  fromBlock = contract.block;
+  await new TestGuardian().init(chain, ORACLE.wormholeProgram);
+  console.log(`TransferFeeOracle ${contract.address} on a local fork of Sepolia (${fork.rpc}), challenge period 7,200 s`);
+}
+const d = await bootstrap(chain, { player: { name, club: values.club ?? "Saltmarsh Albion FC", position: values.position ?? "Forward", fictional: true }, placeholderPrice: E6, ...(evm ? { transferFeeOracle: evm.address } : {}) });
 console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (closed)`);
 
 // 2. guardian and API, as `pnpm guardian` runs them
-const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA);
+const link: UmaLink | null = evm && fork ? { evm, vaas: new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore }), emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations } : null;
+const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
@@ -99,6 +124,27 @@ for (const [index, o] of ladder.entries()) {
   await c.placeOrder(carol, { index, side: o.side, price: o.price, qty: qty / 5n });
 }
 console.log(`carol rests ${ladder.map((o) => `${o.side} ${fmt(qty / 5n)} at ${fmt(o.price)}`).join(", ")} (band ${fmt(band.low)} to ${fmt(band.high)})`);
+
+// The fork's control server, for the browser tests (localhost only).
+if (fork && evm) {
+  const f = fork, vote = await f.mockVote(), disputer = new EvmOracle(f.rpc, evm.address, f.wallet(3).privateKey);
+  await f.mint(disputer.wallet.address, 100_000_000_000n);
+  const control = GUARDIAN.apiPort + 3;
+  http.createServer((q, res) => {
+    let body = "";
+    q.on("data", (x) => (body += x)).on("end", async () => {
+      try {
+        const b = body ? JSON.parse(body) : {};
+        if (q.method === "POST" && q.url === "/advance") await f.advance(Number(b.seconds));
+        else if (q.method === "POST" && q.url === "/dispute") await disputer.dispute(String(b.assertionId));
+        else if (q.method === "POST" && q.url === "/vote") await (await vote.decideLast(Boolean(b.truthful))).wait();
+        else { res.writeHead(404).end(); return; }
+        res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      } catch (e) { res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: (e as Error).message })); }
+    });
+  }).listen(control, "127.0.0.1");
+  console.log(`fork control (tests only) on http://127.0.0.1:${control}: POST /advance, /dispute, /vote`);
+}
 
 console.log(`\nDemo market ready. API ${url} (admin token from ADMIN_TOKEN); wallet keypairs in ${walletDir}.`);
 console.log("The guardian keeps running. Stop it with Ctrl-C; restart it later with `pnpm guardian`.");

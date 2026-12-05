@@ -59,6 +59,23 @@ export interface PublicConfig {
   /** Nominal open-interest cap in test USDC. The guardian sets maxOi (units) = cap / mark. */
   oiCapUsdc: U64;
   faucet: FaucetInfo;
+  /** Where verified transfer fees come from (docs/ORACLE.md). Absent from guardians before the on-chain oracle. */
+  oracle?: OracleInfo;
+}
+
+/** The on-chain oracle of the market and the EVM contract its feed accepts fees from. Addresses only. */
+export interface OracleInfo {
+  /** EwmaOracle program. The market's oracle authority is an address of this program: no key sets the mark. */
+  oracleProgram: Base58;
+  feedProgram: Base58;
+  /** The feed account that holds the last verified fee. */
+  feed: Base58;
+  /** Wormhole core program on Solana that verifies the signed messages. */
+  wormholeProgram: Base58;
+  /** Wormhole chain id of the EVM chain the fees come from (10002: Sepolia). */
+  emitterChain: number;
+  /** TransferFeeOracle contract on that chain, 0x and 40 hex digits. Its fees are asserted on UMA's Optimistic Oracle V3. */
+  transferFeeOracle: string;
 }
 
 /** Facts about the player that the deployment was configured with. Never an estimated valuation. */
@@ -115,6 +132,9 @@ export interface MarketSummary {
 
 // ---------------------------------------------------------------- GET /state
 
+/** FIXING_CARRYING: a verified transfer fee is in the market's feed and the mark is walking to it; new positions are
+ *  off. FIXING_UNDER_REVIEW and FIXING_APPROVED are not used any more: while an assertion waits on UMA the market is
+ *  OPEN (see `activeClaimId`). */
 export type MarketPhase =
   | "PRE_OPENING" | "OPEN" | "FIXING_UNDER_REVIEW" | "FIXING_APPROVED" | "FIXING_CARRYING" | "DEFICIT"
   | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED";
@@ -289,6 +309,9 @@ export interface TransferClaimView {
   status: ClaimStatus;
   history: { at: string; status: ClaimStatus; by: string; note?: string }[];
   execution: { fromMark: U64 | null; startedSlot: number | null; finishedSlot: number | null; steps: number | null } | null;
+  /** The assertion on UMA's Optimistic Oracle, once the claim was submitted; null for a proposal. Times in unix seconds. */
+  uma: { assertionId: string; asserter: string; assertedAt: number; challengeEndsAt: number; txHash: string; block: number;
+    disputed: boolean; wormholeSequence: string | null; delivered: boolean } | null;
 }
 
 /** POST /fixings (anyone). A proposal alone changes nothing on-chain. */

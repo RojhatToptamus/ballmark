@@ -4,6 +4,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
 import { describeFailure } from "../lib/failure";
 import { sol, usdc } from "../lib/format";
+import { useFundsSlot } from "../lib/fundsSlot";
 import { netDeposits } from "../lib/pnl";
 import { ActivityList } from "../market/ActivityList";
 import { NotDerived, Pnl } from "../market/derived";
@@ -89,7 +90,7 @@ function Overview() {
   const accounts = useTradingAccounts(publicKey).data;
   const snapshot = useUserSnapshot(publicKey);
   const snap = snapshot.data;
-  const net = netDeposits(useWalletHistory(publicKey).data);
+  const net = netDeposits(useWalletHistory(publicKey).data, useFundsSlot(publicKey?.toBase58() ?? null));
   const openFunds = useFunds();
   const faucet = useFaucet(publicKey);
   const pf = snap?.portfolio ?? null;

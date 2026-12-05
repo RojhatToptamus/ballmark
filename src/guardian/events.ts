@@ -38,12 +38,12 @@ export function eventMessage(b: EventBody, text?: string): string {
     case "liquidation": return `A position of ${quantity(b.qty)} was liquidated at the mark ${price(b.markPrice)}; liquidation fee ${usdc(b.fee)}${b.shortfall !== "0" ? `, uncovered loss ${usdc(b.shortfall)}` : ""}.`;
     case "adl": return `Auto-deleveraging closed ${quantity(b.closedQty)} of the ${b.side} side; every ${b.side} position kept ${remaining(b.indexBefore, b.indexAfter)} of its size.`;
     case "fixing": return {
-      PROPOSED: `Transfer claim ${b.claimId} (fee ${euros(b.feeEur)}) was proposed. It has no effect until an administrator approves it.`,
-      UNDER_REVIEW: `Transfer claim ${b.claimId} is under review; new positions are disabled.`,
-      APPROVED: `Transfer claim ${b.claimId} was approved; the mark will be carried to ${price(b.feeEur)}.`,
-      CARRYING: `The mark is being carried to the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
+      PROPOSED: `Transfer claim ${b.claimId} (fee ${euros(b.feeEur)}) was proposed. It has no effect: only an assertion that UMA settles as true can move the mark.`,
+      UNDER_REVIEW: `Transfer claim ${b.claimId} (fee ${euros(b.feeEur)}) is asserted on UMA and can be disputed there. The market trades as usual.`,
+      APPROVED: `UMA settled transfer claim ${b.claimId} as true; the fee of ${euros(b.feeEur)} is on its way to the market through Wormhole.`,
+      CARRYING: `New positions are disabled while the mark is carried to the verified transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
       DONE: `The mark reached the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
-      REJECTED: `Transfer claim ${b.claimId} was rejected.`,
+      REJECTED: `Transfer claim ${b.claimId} was rejected. It has no effect.`,
     }[b.status];
     case "deficit": return {
       started: "The market entered deficit mode; the guardian started the wind-down.",

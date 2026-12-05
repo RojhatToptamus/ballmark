@@ -10,23 +10,28 @@ price. Estimated valuations from third parties are never used.
 
 This repository is a **hackathon prototype**. All financial operations (collateral, trades, PnL, liquidation,
 withdrawal) are real on-chain instructions of a patched [percolator-lean](https://github.com/aeyakovenko/percolator-lean)
-core. The market's oracle and admin authority is an off-chain TypeScript service, the *guardian*, which is a
-trusted party. A web app in `web/` lets users trade with their own wallets. Read "Trust assumptions" and "Known limitations" before relying on
+core. The mark price is computed on-chain by an oracle program; no key can set it. An official transfer fee
+reaches the mark only after UMA's Optimistic Oracle has settled it and a Wormhole message has carried it to Solana
+(`docs/ORACLE.md`). An off-chain TypeScript service, the *guardian*, sends the permissionless oracle updates, runs
+the keeper and relays; it also holds the market's admin key, which makes its operator a trusted party. A web app in `web/` lets users trade with their own wallets. Read "Trust assumptions" and "Known limitations" before relying on
 anything here.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `programs/` | Patch against percolator-lean, pinned build script, checksums. See `programs/README.md`. |
+| `programs/` | Patches against percolator-lean, the price feed program, pinned build script, checksums. See `programs/README.md`. |
+| `evm/` | `TransferFeeOracle.sol`: transfer-fee assertions on UMA and their publication to Wormhole (Foundry project). |
+| `src/oracle/` | Clients of the oracle programs, Wormhole on Solana, the EVM contract; the relay's last step; the local test guardian. |
+| `docs/ORACLE.md` | The on-chain oracle and verified transfer fees: lifecycle, deployment, trust assumptions. |
 | `src/percolator/` | Instruction builders and account parsers for the core and the LimitMatcher. |
 | `src/sdk/` | Browser-safe SDK: account discovery, reads, instruction builders, take planner, simulation preview, transaction lifecycle, errors, events, API client and the API wire types. |
 | `src/chain.ts` | Operator RPC helper: send with the admin key, simulate, account reads, program deployment. |
 | `src/deployment.ts` | Program deployment and creation of a Dex, a test-USDC mint and one player market. |
 | `src/client.ts` | Keypair layer over the SDK for scripts and tests. |
-| `src/guardian/` | Guardian service: internal oracle, keeper, opening auction, transfer fixing, deficit reset, transfer oracle, HTTP API. |
+| `src/guardian/` | Guardian service: oracle cranks, keeper, opening auction, transfer fixing, relay of verified fees, deficit reset, HTTP API. |
 | `src/config.ts` | Risk parameters and environment configuration. |
-| `scripts/` | Local validator, Agave installer, bootstrap, guardian runner, buffer clean-up. |
+| `scripts/` | Local validator, Agave and Wormhole installers, bootstrap, EVM deployment, UMA command line, guardian runner, buffer clean-up. |
 | `tests/` | End-to-end runs that send real transactions, and unit tests of the SDK's pure parts (`tests/unit/`). |
 | `fixtures/` | A fictional disclosure document used by the tests. |
 | `web/` | The web app (Vite, React, TypeScript): market page, trading, portfolio, transfers and the operator page. See `web/README.md`. |
@@ -38,19 +43,23 @@ anything here.
 - git, curl, bash
 - Agave ≥ 4.4.1 for the local validator (`pnpm install:agave` downloads 4.4.2 into `.tools/`)
 - About 4 GB of disk for the Lean toolchain used by the program build
+- [Foundry](https://book.getfoundry.sh) (`forge` to build the EVM contract, `anvil` for the end-to-end run)
 
 ## Quick start (local validator)
 
 ```bash
 pnpm install
 pnpm build:programs      # builds programs/elf/*.so and verifies checksums (about 5 minutes the first time)
+pnpm build:evm           # builds evm/out (TransferFeeOracle)
 pnpm install:agave       # once; or set AGAVE_BIN to an existing Agave ≥ 4.4.1 bin directory
+pnpm install:wormhole    # once: copies the Wormhole core program from devnet into .tools/ for the local validator
 
 pnpm localnet            # terminal 1: clean local validator on 127.0.0.1:8899 (runs until stopped, prints nothing)
 
 pnpm typecheck           # terminal 2: Node code, and src/sdk as browser code (DOM types, no Node types)
 pnpm test:unit           # SDK unit tests, no validator needed
-pnpm test:e2e            # full flow incl. transfer fixing      → results/e2e-localnet.md         (about 5 minutes)
+pnpm test:e2e            # full flow incl. UMA, Wormhole, fixing    → results/e2e-localnet.md      (about 8 minutes;
+                         # starts anvil as a fork of Sepolia: EVM_FORK_URL, a public endpoint by default)
 pnpm test:deficit        # deficit-mode exit                    → results/e2e-deficit-localnet.md (about 2 minutes)
 pnpm test:wallet         # two wallets through the SDK only     → results/e2e-wallet-localnet.md  (about 2 minutes)
 pnpm test:programs       # program regression (roles, liquidation modes, impact fee, LimitMatcher ownership)
@@ -113,7 +122,7 @@ pnpm guardian                            # oracle, keeper, fixing; HTTP API on G
 ```
 
 `pnpm bootstrap --fictional` marks a made-up player of a test market (`player.fictional` in `GET /config`; records
-written before this flag existed read as `false`). `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file contains the market's oracle key and must
+written before this flag existed read as `false`). `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file must
 stay private: it is written with mode 600, and a record that other users can read is set to mode 600 when it is
 loaded. Off localnet the scripts refuse an admin keypair file that other users can read (`chmod 600` fixes it).
 Claims and faucet records are written atomically (a temporary file, then a rename). State and claims files of the
@@ -148,9 +157,9 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
 | `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
-| `POST /fixings/:id/review` | `x-admin-token` | Take a proposal under review; new positions are disabled on-chain. Refused (HTTP 409) before the opening |
-| `POST /fixings/:id/approve` | `x-admin-token` | Approve a claim under review; the mark is carried to the fee |
-| `POST /fixings/:id/reject` | `x-admin-token` | Reject a proposed or reviewed claim |
+| `POST /fixings/:id/review` | `x-admin-token` | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
+| `POST /fixings/:id/approve` | `x-admin-token` | Always refused (HTTP 409): nobody approves a fee, UMA decides |
+| `POST /fixings/:id/reject` | `x-admin-token` | Drop a proposal that was not submitted |
 | `POST /admin/open` | `x-admin-token` | Run the opening auction and open the market |
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
 
@@ -254,18 +263,21 @@ are in a USDC-like token (the prototype mints its own test token).
 - **Trading.** Each user has a personal LimitMatcher order book. A taker fills a maker's resting order with
   one signature. Trades must be within ±3% of the mark. Opening costs 0.2% per side.
 - **Internal oracle.** The core keeps an average of how far opening trades executed from the mark
-  (`premiumEwma`, capped at ±3%). The guardian moves the mark by
-  `mark × premium × min(dt, D) / D` with `D = 4,800` slots, and the core consumes the same share of the
-  premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee. The guardian
-  measures `dt` at the start of its tick, but the core consumes the premium for the `dt` at execution, one or a few
-  slots later. So each update moves the mark by slightly less than the share of premium it consumes (about
-  `extra slots / D` of the premium, below 0.1% of it per update with 4 extra slots). This is the implemented behavior.
+  (`premiumEwma`, capped at ±3%). The market's oracle authority is the EwmaOracle program. Its permissionless
+  crank moves the mark by `mark × premium × min(dt, D) / D` with `D = 4,800` slots, and the core consumes the same
+  share of the premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee.
+  The guardian sends the crank every 25 slots while there is premium and every 150 slots otherwise; anybody else can
+  send it too.
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
-  stored with its hash. Nothing happens until an admin takes it under review (new positions disabled) and then
-  approves it. The guardian then moves the mark toward the fee by at most 3% per oracle update while the keeper
-  liquidates positions that fall below their maintenance margin. A claim can be reviewed only after the opening.
+  stored with its hash. A proposal changes nothing. The operator submits it to UMA's Optimistic Oracle as an
+  assertion with a bond (anybody can also assert on the contract directly). During UMA's challenge period the market
+  trades as usual. If nobody disputes, or UMA's vote confirms a disputed assertion, the fee is published as a
+  Wormhole message and brought to the market's price feed on Solana. From then the oracle steps the mark toward the
+  fee by at most 3% per update. For this walk the guardian disables new positions, and its keeper liquidates
+  positions that fall below their maintenance margin; afterwards it restores the cap. `docs/ORACLE.md` has the full
+  lifecycle. A proposal can be submitted only after the opening.
   The fixing does not clear the trade premium: premium left from earlier trades keeps moving the mark after the
-  carry (measured on devnet: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
+  carry (measured on devnet with the earlier oracle: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
 - **Liquidation and ADL.** Below its maintenance margin a position can be liquidated in either of the core's two
   modes. A takeover (mode 1) moves it to the liquidator's portfolio at the mark. A close at the mark (mode 0) reduces
   the opposite side pro rata (ADL), and those positions keep the profit earned so far. After each mark move the
@@ -304,6 +316,7 @@ use higher limits.
 export SOLANA_RPC_URL=https://api.devnet.solana.com RPC_MAX_RPS=3 DEPLOY_PARALLEL=1
 export GUARDIAN_TICK_MS=4000 INDEXER_POLL_MS=5000 E2E_POLL_MS=3000 E2E_TIMEOUT_MS=1800000
 export ADMIN_KEYPAIR=/path/to/funded-keypair.json     # about 2 SOL for a first program deployment
+export TRANSFER_FEE_ORACLE=0x... EVM_FROM_BLOCK=...     # from `pnpm deploy:evm` (docs/ORACLE.md)
 pnpm bootstrap "Player name" 5000000
 ```
 
@@ -327,49 +340,49 @@ reclaims SOL from abandoned loader buffers.
 - The public devnet endpoint can answer a JSON-RPC batch in a different order than the requests (seen on 2026-12-03;
   JSON-RPC allows it). The indexer matches each transaction in a batch answer by its own signature.
 
-### Status on 3 December 2026
+### Status on 5 December 2026
 
-- The programs are deployed (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`, LimitMatcher
-  `CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`). No guardian is hosted and the web app has not been run against
-  devnet.
-- Devnet still runs the previous core (`9c6722fe…`) until it is upgraded. Until then C3, C4b and C5b apply there:
-  auto-deleveraging only below half the maintenance margin, the admin can change risk parameters of an empty market,
-  and role 4 changes the impact-fee rate. The rest of this README describes the current build.
-- `pnpm test:wallet` on the public endpoint: 33 of 33 checks, with the indexer fixes described above.
-- `pnpm test:e2e` on the public endpoint: the last complete run matched 49 of 50 checks. The mismatch came from the
-  batch-order problem above, which was fixed afterwards and is covered by a unit test. The full run has not been
-  repeated on devnet since.
-- Not run on devnet: the deficit, close-band, opening-dust and close-exact tests.
+- A deployment with the on-chain oracle runs on devnet and Sepolia: core `4wgFUSYLAbGezLQGxkyrrh6gY1EjSxDFSBUsitsLZQfG`,
+  LimitMatcher `BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw`, EwmaOracle `8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2`,
+  FixingFeed `5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`. The market of the public app is
+  `8sNgwZzPqYr4EN4iLgpwUJudB7j2ah3XTnMTHCws9FQh` (a fictional player), bound to TransferFeeOracle
+  `0x4F3e1545B15f4E48ecCe53435D42F546eF159c6A` on Sepolia (challenge period 7,200 s). It waits for its opening auction.
+- `pnpm test:e2e` on devnet and Sepolia, 5 December 2026: 55 of 55 checks, with a private devnet endpoint and a test
+  contract with a 120-second challenge period. The fee went from its assertion on UMA through the real Wormhole
+  guardian's signature to the market's feed and walked the mark from 5 to 10 in 24 steps, with a liquidation and ADL.
+  The two dispute checks run only on the local fork, because nobody can decide UMA's test vote on Sepolia.
+- The deployment of `main` before the on-chain oracle (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`,
+  LimitMatcher `CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`) is unchanged and runs the previous core. This version
+  of the code does not run its market.
+- Not run on devnet: the deficit, recovery, close-band, opening-dust and close-exact tests (they run on a local
+  validator).
+- Free plans of EVM endpoints can allow log queries over 10 blocks only; the relay then uses 10 (`EVM_LOG_RANGE`).
 
 ### Run plan
 
-Do not start this without the lead's go-ahead: it spends devnet SOL from the admin key.
-
-1. Use the admin key and the deployment record of the existing devnet deployment, or run `pnpm bootstrap` for a new
-   market on the deployed programs (`data/programs.devnet.json`). They are the previous core until the owner approves
-   the upgrade (see "Status"). A new market costs about 0.03 SOL in rent and fees.
-2. Set the variables above, and `PUBLIC_RPC_URL` to the endpoint browsers use. The faucet sends 0.02 SOL per new
-   wallet from the admin key; `FAUCET_SOL_LAMPORTS=0` turns that off.
-3. Start the guardian with `ADMIN_TOKEN=... pnpm guardian` on a host that stays up. On first start the indexer reads
-   the market's transaction history from the first transaction of its Dex, in pages of 1,000 signatures. The
-   LimitMatcher program is shared by all markets on the cluster, so its older transactions are not read.
-4. Make sure that `GET /health` answers `ok: true` and that `indexer.lagSlots` stays below a few hundred.
-5. Run `pnpm test:wallet` first, then `pnpm test:e2e`. Each test creates its own market and starts its own guardian
-   and API, so give it a `GUARDIAN_PORT` that the guardian of step 3 does not use. The wallet test's two wallets
-   receive 0.02 SOL each from the faucet and pay their own rent (about 0.015 SOL each) and fees; the run costs about
-   0.1 SOL. The full run costs about 0.4 SOL: its six users get 0.05 SOL each for rent.
-6. Keep the reports in `results/`. Record the cluster, the endpoint, the duration and every check that did not
+1. Deploy the contract (`pnpm deploy:evm`, docs/ORACLE.md) and create a market (`pnpm bootstrap`) with a separate
+   `BALLMARK_DATA` for each deployment. Programs are reused from `programs.devnet.json` in that folder.
+2. Set `SOLANA_RPC_URL` to a private devnet endpoint, `PUBLIC_RPC_URL` to the endpoint browsers use, and the relay's
+   variables (`EVM_RPC_URL`, `EVM_PRIVATE_KEY`, `TRANSFER_FEE_ORACLE`, `EVM_FROM_BLOCK`).
+3. For a lasting service, follow `deploy/README.md` (one server, systemd, Caddy).
+4. Each test creates its own market and starts its own guardian; give it a `GUARDIAN_PORT` that a running guardian
+   does not use. The full e2e run costs about 0.4 SOL; its six users get 0.05 SOL each for rent.
+5. Keep the reports in `results/`. Record the cluster, the endpoint, the duration and every check that did not
    match.
 
 ## Trust assumptions
 
-- The guardian holds the market's `oracleAuth` and `marketAdmin` keys. Whoever controls them can move the mark
-  anywhere (3% per update), change the open-interest cap, rotate the oracle key, start a wind-down at any time and
-  reopen a wound-down market. Margins, fees and the impact-fee rate are fixed at market creation.
-  `programs/README.md` lists every authority. Users must trust the operator completely.
-- A transfer fee becomes effective on the decision of a single administrator. Documents are stored, not
-  verified.
-- The admin key is also the upgrade authority of both programs and the mint authority of the test token.
+- No key can set the mark: the market's oracle authority is the EwmaOracle program. But the guardian holds the
+  market admin key, and the core lets the market admin replace the oracle authority (`UpdateMarketAuth`, role 1).
+  The admin can also change the open-interest cap, start a wind-down at any time, reopen a wound-down market, and
+  set the price of a closed market without positions (the opening). Margins, fees and the impact-fee rate are
+  fixed at market creation. `programs/README.md` lists every authority. Users must still trust the operator.
+- A transfer fee becomes effective when UMA's Optimistic Oracle settles its assertion as true: nobody disputed it
+  in the challenge period, or UMA's vote confirmed it. A false assertion that nobody disputes moves the mark.
+- The Wormhole guardians can sign a message that was never sent, and so set any fee. A bug in the Wormhole core
+  program on Solana would allow the same.
+- The admin key is also the upgrade authority of all four programs and the mint authority of the test token.
+- `docs/ORACLE.md` has the full table.
 
 ## Known limitations
 
@@ -382,9 +395,9 @@ Open problems that block any use with real money:
    100% the side pushing the price pays more than the PnL it creates.
 3. **Wash trading is only made expensive, not prevented.** The fee setting was measured on a 2x market, not
    re-measured at 1x, and several attack patterns are untested.
-4. **Centralized guardian and manual transfer approval** (see above).
+4. **Centralized admin key, and transfer fees that depend on UMA and Wormhole** (see above).
 5. **Information advantage around a transfer.** Whoever sees the disclosure first can trade against resting
-   orders at the old mark before the admin acts.
+   orders at the old mark. UMA's challenge period makes the coming fixing public for hours before the mark moves.
 6. **Collateral withdrawal before a fixing.** The losing side can withdraw everything above its initial margin
    before the mark moves, so winners can only rely on the losers' initial margin.
 7. **Proofs.** Two upstream theorems build against the patched source only with `programs/proofs/c1-proof-repairs.patch`,
@@ -426,7 +439,6 @@ Operational limits of this prototype:
   change can close the gap between tabs.
 - The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
   per transaction is a follow-up.
-- State is kept in files and SQLite on one host. The admin token is shared, the API has no TLS, and the market's
-  oracle key is stored in plain JSON.
+- State is kept in files and SQLite on one host. The admin token is shared and the API has no TLS.
 
 Third-party code and licenses: `THIRD_PARTY.md`.

@@ -19,7 +19,7 @@ import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, FAUCET, GUARDIAN, IS_LOCAL, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
 import * as sdk from "../src/sdk/index.ts";
@@ -37,7 +37,7 @@ out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
 const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
-const g = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const faucetCfg = { ...FAUCET, perIpPerHour: 1_000 };
 const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, faucetCfg) });
@@ -212,13 +212,13 @@ const marks = (await api.markHistory()).points;
 check(marks.some((m) => m.kind === "opening" && m.price === "5000000") && marks.every((m) => m.kind !== "unknown"), `GET /history/mark: the oracle update after the auction at 5.00 is indexed with kind "opening" (${marks.length} update${marks.length === 1 ? "" : "s"} in all)`);
 
 out("\n## 11. One guardian per market, and a restart");
-const second = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const second = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 let refused = "";
 try { second.start(); } catch (e) { refused = (e as Error).message; }
 check(/already running/.test(refused), `a second guardian for the same market refuses to start: "${refused}"`);
 g.stop();
 server.close();
-const restarted = new Guardian(chain, d, admin, new AdminApprovalOracle(DATA, d.market), DATA, () => {});
+const restarted = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
 restarted.start();
 // the client's kept-alive connection to the old server is reset once, so a failed request counts as "not yet"

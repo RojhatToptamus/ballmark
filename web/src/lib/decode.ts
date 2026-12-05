@@ -25,6 +25,8 @@ export const u64: Decoder<string> = (v, p) => (typeof v === "string" && /^\d+$/.
 /** Signed integer encoded as a decimal string. */
 export const i64: Decoder<string> = (v, p) => (typeof v === "string" && /^-?\d+$/.test(v) ? v : fail(p, "an integer string"));
 export const base58: Decoder<string> = (v, p) => (typeof v === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,88}$/.test(v) ? v : fail(p, "a base58 string"));
+/** An EVM address: 0x and 40 hex digits (any letter case). */
+export const evmAddress: Decoder<string> = (v, p) => (typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v) ? v : fail(p, "an EVM address"));
 
 /** A string union. Listing the members as object keys makes the compiler check that none is missing. */
 export function literal<T extends string>(members: Record<T, true>): Decoder<T> {

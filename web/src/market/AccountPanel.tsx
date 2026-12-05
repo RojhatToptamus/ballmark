@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { describeFailure } from "../lib/failure";
 import { oncePer, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
+import { useFundsSlot } from "../lib/fundsSlot";
 import { netDeposits } from "../lib/pnl";
 import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
@@ -25,7 +26,7 @@ export function AccountPanel() {
   const accounts = useTradingAccounts(publicKey);
   const snapshot = useUserSnapshot(publicKey);
   const openFunds = useFunds();
-  const net = netDeposits(useWalletHistory(publicKey).data);
+  const net = netDeposits(useWalletHistory(publicKey).data, useFundsSlot(publicKey?.toBase58() ?? null));
 
   if (!publicKey) {
     return (

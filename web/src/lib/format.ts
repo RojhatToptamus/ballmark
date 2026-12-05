@@ -92,8 +92,10 @@ export function duration(seconds: number, rounding: "ceil" | "floor" = "ceil"): 
   }
   const s = Math.max(0, Math.ceil(seconds));
   if (s < 60) return `${s} s`;
-  if (s < 3600) return `${Math.ceil(s / 60)} min`;
-  const h = Math.floor(s / 3600), m = Math.ceil((s % 3600) / 60);
+  // whole minutes, rounded up first, so that 3 h 59 min 30 s reads "4 h", not "3 h 60 min"
+  const minutes = Math.ceil(s / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60), m = minutes % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 

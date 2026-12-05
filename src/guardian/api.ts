@@ -1,6 +1,8 @@
 // HTTP API of the guardian service; the wire format is src/sdk/api-types.ts. Reads are public. Decisions on
 // transfer claims and the opening need the admin token. The faucet is a rate-limited test facility. Nothing here
 // signs user transactions: users trade with their own keys, directly on-chain.
+import { getAddress } from "ethers";
+import { redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
 import crypto from "crypto";
@@ -164,6 +166,12 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
       },
       oiCapUsdc: GUARDIAN.oiCapUsd.toString(),
       faucet: await o.faucet.info(),
+      ...(g.d.oracle ? { oracle: {
+        oracleProgram: g.d.oracle.oracleProgram.toBase58(), feedProgram: g.d.oracle.feedProgram.toBase58(), feed: g.d.oracle.feed.toBase58(),
+        wormholeProgram: g.d.oracle.wormhole.toBase58(), emitterChain: g.d.oracle.emitterChain,
+        // the emitter is the contract's address left-padded to 32 bytes
+        transferFeeOracle: getAddress(`0x${g.d.oracle.emitterAddress.slice(24)}`),
+      } } : {}),
     };
   });
 
@@ -247,9 +255,9 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
       const decision = DECISIONS.get(seg[2] as "review");
       if (post && seg.length === 3 && decision) {
         requireAdmin(req);
-        if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be reviewed only after the opening auction", 409);
+        if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be submitted to UMA only after the opening auction", 409);
         const b = await readJson(req);
-        return reply(200, claimView(g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
+        return reply(200, claimView(await g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
       }
     }
     if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {
@@ -272,7 +280,7 @@ export function startApi(g: Guardian, o: ApiOptions): http.Server {
         const retry = e.extra.retryAfterSeconds;
         return reply(e.status, { error: e.message, ...e.extra }, typeof retry === "number" ? { "retry-after": String(retry) } : {});
       }
-      console.error(`[api] ${req.method} ${req.url}: ${(e as Error).stack ?? e}`);
+      console.error(`[api] ${req.method} ${req.url}: ${redactUrls(String((e as Error).stack ?? e))}`);
       reply(500, { error: "internal error" });
     });
   });

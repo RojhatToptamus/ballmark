@@ -3,8 +3,8 @@ import { Tag, type TagTone } from "../ui/Tag";
 
 export const claimLabel: Record<ClaimStatus, string> = {
   PROPOSED: "Proposed",
-  UNDER_REVIEW: "Under review",
-  APPROVED: "Approved",
+  UNDER_REVIEW: "On UMA",
+  APPROVED: "Verified",
   CARRYING: "Moving the mark",
   DONE: "Applied",
   REJECTED: "Rejected",

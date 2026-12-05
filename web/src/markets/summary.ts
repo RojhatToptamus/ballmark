@@ -41,7 +41,7 @@ export const oiValue = (m: MarketSummary) => (BigInt(m.oiLong) * BigInt(m.markPr
 export const PHASE_LABEL: Record<MarketPhase, string> = {
   PRE_OPENING: "Pre-opening",
   OPEN: "Open",
-  FIXING_UNDER_REVIEW: "Transfer under review",
+  FIXING_UNDER_REVIEW: "Transfer fixing", // not emitted since the on-chain oracle; reads as the walk
   FIXING_APPROVED: "Transfer fixing",
   FIXING_CARRYING: "Transfer fixing",
   DEFICIT: "Deficit",

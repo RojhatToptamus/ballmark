@@ -24,3 +24,7 @@ export async function until(what: string, cond: () => Promise<boolean>, timeoutM
   const t0 = Date.now();
   while (!(await cond())) { if (Date.now() - t0 > timeoutMs) throw new Error(`timeout waiting for: ${what}`); await sleep(POLL_MS); }
 }
+
+/** Condition for `until`: the guardian finished a fixing to `fee` (the mark is there, the feed's fixing has ended, an
+ *  open market has its cap back). */
+export const fixingDone = (g: { state: { fixing?: unknown } }, c: { market(): Promise<{ markPrice: bigint }> }, fee: bigint) => async () => !g.state.fixing && (await c.market()).markPrice === fee;

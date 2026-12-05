@@ -1,5 +1,6 @@
 // Deposit and withdraw test USDC. Available amounts are read from chain; the SDK builds the transactions. The
 // dialog closes when the user submits, and the transaction toast tracks the rest.
+import { noteFundsSlot } from "../lib/fundsSlot";
 import { depositIxs, withdrawIxs } from "@ballmark/sdk";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
@@ -75,6 +76,7 @@ function FundsDialog({ mode, onClose }: { mode: FundsMode; onClose: () => void }
     void run({
       title: `${mode === "deposit" ? "Deposit" : "Withdraw"} ${usdc(amount, "floor")} USDC`,
       build: () => (mode === "deposit" ? depositIxs(cfg, owner, { portfolio: key }, amount) : withdrawIxs(conn, cfg, owner, { portfolio: key }, amount)),
+      onConfirmed: (slot) => noteFundsSlot(owner.toBase58(), slot),
     });
   };
 

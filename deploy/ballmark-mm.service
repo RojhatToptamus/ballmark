@@ -1,0 +1,23 @@
+# The test market maker (scripts/market-maker.ts). It cancels its orders on SIGTERM before it exits.
+[Unit]
+Description=Ballmark test market maker
+After=ballmark-guardian.service
+Wants=ballmark-guardian.service
+
+[Service]
+User=ballmark
+WorkingDirectory=/opt/ballmark/app
+EnvironmentFile=/opt/ballmark/guardian.env
+EnvironmentFile=/opt/ballmark/mm.env
+ExecStart=/usr/bin/node --import tsx scripts/market-maker.ts
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/ballmark/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

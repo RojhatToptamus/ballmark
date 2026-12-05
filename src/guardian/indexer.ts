@@ -6,6 +6,7 @@
 // that node and is reported as a guardian warning. Progress is kept as a slot per followed account, not as a
 // signature: a pruned signature cannot serve as a getSignaturesForAddress cursor. The LimitMatcher program is shared by
 // every deployment on a cluster, so a fresh store starts at the deployment's first transaction, not at slot 0.
+import { errorText } from "../redact.ts";
 import { Connection, PublicKey, type ConfirmedSignatureInfo, type VersionedTransactionResponse } from "@solana/web3.js";
 import * as L from "../percolator/index.ts";
 import { LM } from "../percolator/index.ts";
@@ -56,9 +57,12 @@ export class Indexer {
   private pausedUntil = 0;
   /** Listed transactions that the node did not return yet, and how often it did not. */
   private tries = new Map<string, number>();
+  /** The market's EwmaOracle program: its cranks carry the oracle updates. */
+  private oracleProgram: PublicKey | null;
   /** `conn` should not retry HTTP 429 itself (`disableRetryOnRateLimit`): after a rate-limit answer the indexer pauses
    *  `pauseMs` (default 15 s), so that the endpoint's budget can recover, and continues where it stopped. */
-  constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number, opts: { pauseMs?: number } = {}) {
+  constructor(private conn: Connection, private cfg: ChainConfig, private store: Store, private pollMs: number, opts: { pauseMs?: number; oracleProgram?: PublicKey } = {}) {
+    this.oracleProgram = opts.oracleProgram ?? null;
     this.market = cfg.market.toBase58();
     this.dex = cfg.dex.toBase58();
     const local = cfg.cluster === "localnet";
@@ -70,8 +74,9 @@ export class Indexer {
   /** `onError` hears about a failed poll; the next poll starts again from the same slots. */
   start(onError: (message: string) => void = () => {}) {
     this.timer ??= setInterval(() => void this.poll().catch((e) => {
-      this.health.lastError = `${new Date().toISOString()} ${(e as Error).message}`;
-      onError((e as Error).message);
+      const msg = errorText(e); // published in GET /health: no endpoint address with its key
+      this.health.lastError = `${new Date().toISOString()} ${msg}`;
+      onError(msg);
     }), this.pollMs);
   }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
@@ -304,6 +309,12 @@ export class Indexer {
           this.activity(owner, at, id, { type: "order_placed", side: data[3] ? "bid" : "ask", price: data.readBigUInt64LE(14).toString(), qty: data.readBigUInt64LE(30).toString(), index: data[1] });
         else if (data[0] === 3) this.activity(owner, at, id, { type: "order_cancelled", index: data[1] });
         else if (data[0] === 4) this.activity(owner, at, id, { type: "order_cancelled", index: null });
+        return;
+      }
+      // EwmaOracle's crank (op 1; accounts: config, market, ...) calls the core's UpdateOracle: the core's event in
+      // the same top-level instruction carries the new mark.
+      if (this.oracleProgram && program?.equals(this.oracleProgram)) {
+        if (data[0] === 1 && a[1] === this.market) for (const e of evs) if (e.type === "oracle") this.store.addMark({ ...at, price: e.price });
         return;
       }
       if (!program?.equals(this.cfg.percolator)) return;

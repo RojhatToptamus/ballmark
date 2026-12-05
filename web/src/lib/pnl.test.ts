@@ -56,5 +56,10 @@ describe("P&L", () => {
   it("net deposits count deposits and withdrawals only when the history is complete", () => {
     expect(netDeposits({ items: newestFirst(created(), deposit("1000000000"), withdraw("250000000")), complete: true })).toEqual({ ok: true, value: 750_000_000n });
     expect(netDeposits({ items: [], complete: false }).ok).toBe(false);
+    // a deposit this browser saw confirmed at a slot the indexed history does not reach yet: not derived
+    const items = newestFirst(created(), deposit("1000000000"));
+    const last = items[0].slot;
+    expect(netDeposits({ items, complete: true }, last + 5)).toMatchObject({ ok: false, reason: expect.stringContaining("not in the indexed history yet") });
+    expect(netDeposits({ items, complete: true }, last)).toEqual({ ok: true, value: 1_000_000_000n });
   });
 });

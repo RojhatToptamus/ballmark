@@ -1,8 +1,12 @@
-// One transfer claim: fee, source, the stored official document with its SHA-256, the execution on-chain and
-// every decision taken on it.
+// One transfer claim: where it stands on its way from UMA through Wormhole to the mark, fee, source, the stored
+// official document with its SHA-256, the assertion on UMA, the execution on-chain and every step taken on it.
 import { Link, useParams } from "react-router";
 import { describeFailure } from "../lib/failure";
-import { DASH, eurMillions, fixed, fullTime, integer } from "../lib/format";
+import { DASH, eurMillions, fixed, fullTime, integer, shortAddress } from "../lib/format";
+import { lifecycle, stageSummary, type StepState } from "../lib/transfer";
+import { useNow } from "../hooks/useNow";
+import { useNetwork } from "../network/NetworkProvider";
+import { Tag, type TagTone } from "../ui/Tag";
 import { useFixing } from "../network/queries";
 import { Eur } from "../ui/Num";
 import { ArrowLeft } from "../ui/icons";
@@ -16,6 +20,10 @@ export function TransferPage() {
   const { id = "" } = useParams();
   const claim = useFixing(id);
   const c = claim.data;
+  const now = useNow(1_000);
+  const oracle = useNetwork().config.data?.oracle;
+  // Links to Sepolia's explorer only where the fees really come from Sepolia (a local run forks it)
+  const sepolia = useNetwork().config.data?.cluster === "devnet" && oracle?.emitterChain === 10002;
 
   return (
     <div className={s.page}>
@@ -33,15 +41,26 @@ export function TransferPage() {
         <>
           <PageHeader
             title={`${c.player}, ${eurMillions(BigInt(c.feeEur))}`}
-            meta={
-              c.status === "PROPOSED"
-                ? "No effect on the market until an administrator approves it."
-                : c.status === "UNDER_REVIEW"
-                  ? "Under review: new positions are off until a decision. The mark moves only after approval."
-                  : undefined
-            }
+            meta={stageSummary(c, now).text}
             actions={<ClaimStatusText status={c.status} />}
           />
+
+          <section className={s.section} aria-labelledby="claim-lifecycle">
+            <h2 id="claim-lifecycle" className={s.sectionTitle}>
+              {stageSummary(c, now).title}
+            </h2>
+            <ol className={s.timeline} aria-label="Way of the fee from UMA to the mark">
+              {lifecycle(c, now).map((step) => (
+                <li key={step.key}>
+                  <span>{step.atMs !== null && step.state !== "next" && step.state !== "skipped" ? <time dateTime={new Date(step.atMs).toISOString()}>{fullTime(step.atMs)}</time> : DASH}</span>
+                  <span>
+                    {step.label} <Tag tone={STEP_TONE[step.state]}>{STEP_LABEL[step.state]}</Tag>
+                    {step.note && <span className={s.muted}> {step.note}</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
 
           <section className={s.section} aria-labelledby="claim-facts">
             <h2 id="claim-facts" className={s.sectionTitle}>
@@ -103,6 +122,62 @@ export function TransferPage() {
             </dl>
           </section>
 
+          {c.uma && (
+            <section className={s.section} aria-labelledby="claim-uma">
+              <h2 id="claim-uma" className={s.sectionTitle}>
+                Assertion on UMA
+              </h2>
+              <dl className={s.facts}>
+                <div className={s.fact}>
+                  <dt>Assertion</dt>
+                  <dd className={s.mono}>{c.uma.assertionId}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Asserted by</dt>
+                  <dd className={s.mono}>{c.uma.asserter}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Assertion transaction</dt>
+                  <dd>
+                    {sepolia ? (
+                      <a href={`https://sepolia.etherscan.io/tx/${c.uma.txHash}`} target="_blank" rel="noopener noreferrer">
+                        {shortAddress(c.uma.txHash)} on Sepolia
+                      </a>
+                    ) : (
+                      <span className={s.mono}>{c.uma.txHash}</span>
+                    )}
+                  </dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Challenge period ends</dt>
+                  <dd>{fullTime(c.uma.challengeEndsAt * 1000)}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Disputed</dt>
+                  <dd>{c.uma.disputed ? "Yes, UMA's vote decides" : "No"}</dd>
+                </div>
+                <div className={s.fact}>
+                  <dt>Wormhole message</dt>
+                  <dd>{c.uma.wormholeSequence === null ? DASH : `Sequence ${c.uma.wormholeSequence}${c.uma.delivered ? ", delivered to Solana" : ""}`}</dd>
+                </div>
+                {oracle && (
+                  <div className={s.fact}>
+                    <dt>Contract</dt>
+                    <dd>
+                      {sepolia ? (
+                        <a href={`https://sepolia.etherscan.io/address/${oracle.transferFeeOracle}`} target="_blank" rel="noopener noreferrer">
+                          TransferFeeOracle {shortAddress(oracle.transferFeeOracle)}
+                        </a>
+                      ) : (
+                        <span className={s.mono}>{oracle.transferFeeOracle}</span>
+                      )}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          )}
+
           {c.execution && (
             <section className={s.section} aria-labelledby="claim-execution">
               <h2 id="claim-execution" className={s.sectionTitle}>
@@ -150,3 +225,6 @@ export function TransferPage() {
     </div>
   );
 }
+
+const STEP_LABEL: Record<StepState, string> = { done: "Done", current: "Now", next: "Next", failed: "Stopped", skipped: "Not reached" };
+const STEP_TONE: Record<StepState, TagTone> = { done: "neutral", current: "warning", next: "neutral", failed: "negative", skipped: "neutral" };

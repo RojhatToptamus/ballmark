@@ -17,13 +17,15 @@ import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client, type User } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, E6, IS_LOCAL, ROOT, RPC } from "../src/config.ts";
-import { carryStep, Guardian } from "../src/guardian/guardian.ts";
-import { AdminApprovalOracle } from "../src/guardian/transfer-oracle.ts";
+import { Guardian } from "../src/guardian/guardian.ts";
+import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
+import { deliverTestFee } from "../src/oracle/test-guardian.ts";
+import * as O from "../src/oracle/programs.ts";
 import { RequestError } from "../src/guardian/request-error.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
 import { TxFailure } from "../src/sdk/errors.ts";
-import { Report, usd, Q, until } from "./harness.ts";
+import { Report, usd, Q, until, fixingDone } from "./harness.ts";
 
 if (!IS_LOCAL) throw new Error("this run pauses and restarts the guardian on purpose; it runs on localnet only");
 const r = new Report();
@@ -33,14 +35,14 @@ fs.mkdirSync(DATA, { recursive: true });
 out(`# Guardian-driven deficit recovery — ${CLUSTER} — ${new Date().toISOString()}\n`);
 const d = await bootstrap(chain, { player: { name: "Recovery Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
 const c = new Client(chain, d);
-let oracle = new AdminApprovalOracle(DATA, d.market), g = new Guardian(chain, d, admin, oracle, DATA, () => {});
+let oracle = new UmaTransferOracle(DATA, d.market), g = new Guardian(chain, d, admin, oracle, DATA, () => {});
 g.start();
 /** Pause the guardian and let a tick that is already running finish. */
 async function pause() { g.paused = true; await g.idle(); }
 /** Stop the guardian like a process exit, then create a new one on the same data directory. */
 function restart(start = true) {
   g.stop(); g.store.close();
-  oracle = new AdminApprovalOracle(DATA, d.market);
+  oracle = new UmaTransferOracle(DATA, d.market);
   g = new Guardian(chain, d, admin, oracle, DATA, () => {});
   if (start) g.start();
 }
@@ -81,13 +83,12 @@ out(`Start, mark ${usd(M0)}: alice long 100, carol long 50; bob short 100 with m
 out("## 1. A late liquidation during a transfer fixing\n");
 g.keeperEnabled = false;
 const F = Q(12);
-const claim = await oracle.propose({ player: "Recovery Player", feeEur: "12000000", source: "TEST (fictional)", proposer: "test", documentBase64: fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt")).toString("base64"), documentContentType: "text/plain" });
-oracle.decide(claim.id, "REVIEW", "admin"); oracle.decide(claim.id, "APPROVE", "admin");
+await deliverTestFee(chain, d, 12_000_000n); // a verified transfer fee reaches the market's feed
 await until("the carry passes 10.30, where bob is bankrupt", async () => (await c.market()).markPrice >= Q(10.3), 600_000);
 await pause();
 let m = await c.market();
 const markAtDeficit = m.markPrice;
-check(oracle.get(claim.id)!.status === "CARRYING" && m.markPrice < F, `the guardian is paused mid-carry at ${usd(m.markPrice)}: the fixing to ${usd(F)} is CARRYING`);
+check(g.state.fixing !== undefined && m.markPrice < F, `the guardian is paused mid-carry at ${usd(m.markPrice)}: the fixing to ${usd(F)} is in progress`);
 g.keeperEnabled = true;
 const keeperFrom = chain.log.length;
 await g.keeper(true);
@@ -127,7 +128,7 @@ await c.placeOrder(gina, { index: 0, side: "bid", price: Q(12.2), qty: Q(20), fl
 await c.placeOrder(ivan, { index: 0, side: "ask", price: Q(11.8), qty: Q(20), flags: LM.FLAG.PRICE_IMPROVE });
 let refused = "";
 try { await g.open(); } catch (e) { if (e instanceof RequestError) refused = `${e.status}: ${e.message}`; else throw e; }
-check(refused.startsWith("409") && refused.includes(`transfer claim ${claim.id}`), `with crossing orders resting, the opening is refused while the interrupted fixing is unfinished (${refused})`);
+check(refused.startsWith("409") && refused.includes("a transfer fixing is in progress"), `with crossing orders resting, the opening is refused while the interrupted fixing is unfinished (${refused})`);
 const book = LM.parseBook(await chain.data(erin.book)).orders;
 check(book.length === 2, "erin's two orders from before the reset are still resting");
 const old1 = await chain.simulate(await c.takeIxs(frank, erin, { side: "sell", qty: Q(10) }));
@@ -142,10 +143,10 @@ check(dust === null && (await c.market()).oiLong === 1n, "maxOi = 1 is not a com
 
 out("\n## 4. The interrupted fixing finishes on the closed market\n");
 g.paused = false;
-await until("the fixing is done", async () => oracle.get(claim.id)!.status === "DONE", 300_000);
+await until("the fixing is done", fixingDone(g, c, F), 300_000);
 m = await c.market();
 check(m.markPrice === F && m.maxOi === 1n && !g.state.opened && g.phase(m, false) === "PRE_OPENING", `the mark reached ${usd(F)}; the cap stays 1 and the market stays closed (phase PRE_OPENING)`);
-check(events().some((e) => e.type === "guardian" && e.message.includes("interrupted transfer fixing finished")), "a market event says the fixing finished on the closed market");
+check(events().some((e) => e.type === "guardian" && e.message.includes("transfer fixing finished at")), "a market event says the fixing finished on the closed market");
 
 out("\n## 5. Restart with the state that a crash right after the Reopen transaction leaves behind\n");
 // That crash leaves the store as it was before Reopen: opened, with the reset still marked in progress.
@@ -194,12 +195,14 @@ const kim = await mk("kim", 3000), lou = await mk("lou", 1215);
 await c.placeOrder(lou, { index: 0, side: "ask", price: Q(12), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
 await c.take(kim, lou, { side: "buy", qty: Q(100) });
 await pause();
+// with the guardian paused, the test walks the mark itself: a verified fee, then the permissionless touch and crank
 const moveTo = async (target: bigint) => {
+  await deliverTestFee(chain, d, target);
   while ((await c.market()).markPrice !== target) {
     await until("two slots since the last oracle update", async () => (await chain.slot()) - (await c.market()).lastOracleSlot >= 2n, 30_000);
-    const price = carryStep(await c.market(), target);
-    await chain.send("test: UpdateOracle", [L.updateOracle(d.percolator, { market: d.market, oracleAuth: d.oracle.publicKey, price })], [d.oracle]);
+    await chain.send("test: FixingFeed Touch + EwmaOracle crank", [O.touchFeed(d.oracle!), O.crank(d.oracle!)]);
   }
+  await chain.send("test: FixingFeed Touch (end)", [O.touchFeed(d.oracle!)]);
 };
 await moveTo(Q(20.6));
 await moveTo(Q(20.4));

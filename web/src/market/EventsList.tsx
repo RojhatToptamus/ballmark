@@ -56,10 +56,10 @@ function sentence(e: MarketEvent): ReactNode {
     case "fixing": {
       const fee = <Eur value={BigInt(e.feeEur)} />;
       switch (e.status) {
-        case "PROPOSED": return <>Transfer of {fee} proposed. It has no effect until an administrator approves it.</>;
-        case "UNDER_REVIEW": return <>Transfer of {fee} under review. New positions are off.</>;
-        case "APPROVED": return <>Transfer of {fee} approved. The mark moves to the fee in steps.</>;
-        case "CARRYING": return <>The mark is moving to the transfer fee of {fee}.</>;
+        case "PROPOSED": return <>Transfer of {fee} proposed. It has no effect: only a fee that UMA settles as true moves the mark.</>;
+        case "UNDER_REVIEW": return <>Transfer of {fee} asserted on UMA. It can be disputed there; the market trades as usual.</>;
+        case "APPROVED": return <>UMA settled the transfer of {fee} as true. The fee is on its way to the market.</>;
+        case "CARRYING": return <>New positions are off while the mark moves to the verified transfer fee of {fee}.</>;
         case "DONE": return <>The mark reached the transfer fee of {fee}.</>;
         case "REJECTED": return <>Transfer of {fee} rejected.</>;
       }

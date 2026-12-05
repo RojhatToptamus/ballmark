@@ -1,12 +1,18 @@
 # On-chain programs
 
-Ballmark deploys two programs, both built from [percolator-lean](https://github.com/aeyakovenko/percolator-lean)
-(Lean 4 compiled to sBPF v3 by [lean-svm](https://github.com/aeyakovenko/lean-svm)) with one patch applied.
+Ballmark deploys four programs, written in Lean 4 and compiled to sBPF v3 by
+[lean-svm](https://github.com/aeyakovenko/lean-svm). Three are built from
+[percolator-lean](https://github.com/aeyakovenko/percolator-lean) with a patch applied; the fourth is Ballmark's own.
 
 | Program | Upstream module | Size | SHA-256 |
 |---|---|---|---|
 | `percolator.so` | `Percolator.Program` | 93,736 B | `82ef84a3…9da301f` |
 | `limit_matcher.so` | `Percolator.LimitMatcher` | 14,752 B | `e28d40c4…2a4229` |
+| `ewma_oracle.so` | `Percolator.EwmaOracle`, from a later upstream commit, patch 0002 | 21,712 B | `2b3af15d…7cf9c7` |
+| `fixing_feed.so` | none: `programs/oracle/FixingFeed.lean` | 5,240 B | see `SHA256SUMS` |
+
+`ewma_oracle.so` computes every mark update; its program address is each market's oracle authority.
+`fixing_feed.so` owns the price feed it reads. `docs/ORACLE.md` describes both.
 
 Full checksums are in `SHA256SUMS`. The binaries are not committed.
 
@@ -22,16 +28,27 @@ bash programs/build.sh     # or: pnpm build:programs
 ```
 
 The script installs elan (the Lean toolchain manager) into `programs/.build/` unless `lake` is already on
-`PATH`. It clones the two pinned repositories, applies the patch, compiles the two modules and verifies the
-checksums. A clean build takes about five minutes on an Apple-silicon laptop and needs roughly 4 GB of disk.
+`PATH`. It clones the pinned repositories (percolator-lean at two commits), applies the patches, compiles the four modules
+and verifies the checksums. A clean build takes about five minutes on an Apple-silicon laptop and needs roughly 4 GB of disk.
 The build is deterministic: a clean-room run reproduced both checksums.
 
 | Input | Pin |
 |---|---|
-| percolator-lean | `9431d6216fa59b9db422c14d8bc6898253835937` |
+| percolator-lean (core, LimitMatcher) | `9431d6216fa59b9db422c14d8bc6898253835937` |
+| percolator-lean (EwmaOracle; the module does not exist at the core's commit) | `9a1eedf4285f593803e10bd2cf5faa428c255b71` |
 | lean-svm | `8abb4ca1c14082a67390cc28200eed3ff230c3d0` |
 | Lean | 4.36.0 (`lean-toolchain` of both repositories) |
 | Runtime | sBPF v3, needs Agave ≥ 4.4.1 (tested with 4.4.2) |
+
+## What patch 0002 changes (EwmaOracle)
+
+`patches/0002-ewma-oracle-impact-fee-budget.patch` changes one check in `handleInitEwmaOracle`. Upstream accepts an
+oracle only if the market's fees make self-trading unprofitable with a slow mark (`evBudgetOkU64`); the product's
+parameters fail that check at every horizon. The patch also accepts a market whose price-impact fee (core patch C5,
+stored in `Market.maxInsDrawBps`) is 100% and whose oracle horizon is at least the premium decay. The oracle then
+moves the mark exactly as the guardian's follower did. **The patched oracle is safe only with the patched core**: on
+an upstream core the field has another meaning and no impact fee exists. Upstream's proofs of the oracle do not cover
+this alternative.
 
 ## What the patch changes
 
@@ -60,9 +77,10 @@ Removed after the independent review of 4 December 2026:
 | Holder | Power | When |
 |---|---|---|
 | Market admin (the admin key) | Transfer or burn the market admin (role 0). Rotate `oracleAuth` (role 1). Reopen (role 2). Set `maxOi` (role 3). Start a wind-down. | Any time, except Reopen: only in `WindDown`, with no positions and no unpaid profit |
-| `oracleAuth` (the guardian's oracle key) | Move the mark by at most 3% per update (1.5% in consecutive slots), and to any price on an empty market | While the market is `Active` |
+| `oracleAuth` (the EwmaOracle program's address; no key) | Move the mark by at most 3% per update (1.5% in consecutive slots), and to any price on an empty market. The program does so only by its own rule: along the trade premium, or toward the feed's price while the feed is fresh. Anybody can send its crank | While the market is `Active` |
+| Feed admin (the admin key) | Set the feed's price (`Open`) | Only while the market is closed (`maxOi = 1`) and holds no position above one raw unit per side |
 | Dex admin (the admin key) | Change the market creation fee, rotate the Dex admin, sweep the protocol surplus (trade and impact fees) to the fee vault | Any time |
-| Upgrade authority (the admin key) | Replace either program | Any time |
+| Upgrade authority (the admin key) | Replace any of the four programs | Any time |
 | Book owner | Place and cancel the orders of the own LimitMatcher book | Any time |
 
 Fixed at `CreateMarket` and never changed by any instruction: margins, fees, the impact rate, the trade band,

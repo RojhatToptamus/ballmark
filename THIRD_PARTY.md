@@ -4,6 +4,7 @@
 |---|---|---|
 | `src/percolator/constants.ts`, `parsers.ts`, `instructions.ts` | Copied unmodified from `src/lean/` of [percolator-cli](https://github.com/aeyakovenko/percolator-cli) at commit `290f0e0538a5c50809d02ab199bc7f38a1d5f2b8` | Apache-2.0 |
 | `programs/patches/0001-ballmark-core-and-limitmatcher.patch` | A patch against `Percolator/Program.lean` and `Percolator/LimitMatcher.lean` of [percolator-lean](https://github.com/aeyakovenko/percolator-lean) at commit `9431d6216fa59b9db422c14d8bc6898253835937` | Apache-2.0 (upstream) |
+| `programs/patches/0002-ewma-oracle-impact-fee-budget.patch` | A patch against `Percolator/EwmaOracle.lean` of percolator-lean at commit `9a1eedf4285f593803e10bd2cf5faa428c255b71` | Apache-2.0 (upstream) |
 | `programs/proofs/c1-proof-repairs.patch` | A patch against `Percolator/HandlerProofs.lean` and `Percolator/LivenessProofs.lean` of percolator-lean at the same commit | Apache-2.0 (upstream) |
 
 `programs/build.sh` downloads percolator-lean and [lean-svm](https://github.com/aeyakovenko/lean-svm)
@@ -14,6 +15,13 @@ are a modified version of upstream, and every changed place in the source carrie
 
 `src/percolator/limit-matcher.ts` and the patch-specific builders in `src/percolator/index.ts` were written for
 this project from the upstream Lean sources.
+
+`programs/oracle/FixingFeed.lean` and `evm/src/TransferFeeOracle.sol` were written for this project. The contract
+calls UMA's Optimistic Oracle V3 and the Wormhole core contract through interfaces declared in the file; no UMA or
+Wormhole source is copied. `scripts/install-wormhole.sh` downloads the Wormhole core bridge program from Solana
+devnet for the local validator ([wormhole](https://github.com/wormhole-foundation/wormhole), Apache-2.0); it is not
+redistributed here. The instruction layouts in `src/oracle/wormhole.ts` follow that program. The Node code uses
+[ethers](https://github.com/ethers-io/ethers.js) (MIT) for the EVM side.
 
 ## Libraries in the web app
 

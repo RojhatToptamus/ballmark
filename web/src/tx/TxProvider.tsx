@@ -19,6 +19,8 @@ export interface TxJob {
   count?: number;
   /** Instructions of transaction `i`, built just before it is sent, from the current chain state. */
   build: (i: number) => Promise<TransactionInstruction[]> | TransactionInstruction[];
+  /** Called with the slot at which transaction `i` confirmed. */
+  onConfirmed?: (slot: number, i: number) => void;
 }
 
 export interface Notice {
@@ -103,8 +105,9 @@ export function TxProvider({ children }: { children: ReactNode }) {
         // An empty transaction would still be signed and pay the network fee.
         if (ixs.length === 0) throw new Error("There is nothing to send.");
         signed = null;
-        const { signature } = await sendAndConfirm(connection, signer, ixs, { onStatus: (step) => update(id, { step }), onSignature: (sig) => (signed = sig) });
+        const { signature, slot } = await sendAndConfirm(connection, signer, ixs, { onStatus: (step) => update(id, { step }), onSignature: (sig) => (signed = sig) });
         signatures.push(signature);
+        job.onConfirmed?.(slot, i);
         update(id, { signatures: [...signatures] });
         // Re-read what changed. The next transaction does not wait for it: it is built from its own fresh reads.
         for (const k of ["snapshot", "tradingAccounts", "book", "state", "preview", "closePreview", "activity"]) void queryClient.invalidateQueries({ queryKey: [k] });

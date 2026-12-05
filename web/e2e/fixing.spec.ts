@@ -6,10 +6,14 @@ import { acknowledgeRisks, confirmed, limitOrder, onboard, submitTake, ticketOf 
 
 // Acceptance criterion 5 with real transactions: a transfer fixing that doubles the mark liquidates a short that
 // holds only its initial margin, and auto-deleveraging reduces the long on the other side. Both users see what
-// happened, with transaction links. The fixing moves the mark for good, so the test runs only when E2E_FIXING=1
-// and ADMIN_TOKEN are set, on an open market without a transfer in progress.
+// happened, with transaction links. The fee goes the whole way: submitted to UMA on a local fork of Sepolia, the
+// challenge period passed by moving the fork's clock, settled, published to Wormhole, signed by the local test guardian
+// and delivered to the market's feed by the guardian (`pnpm demo:localnet --uma`). The fixing moves the mark for good,
+// so the test runs only when E2E_FIXING=1, ADMIN_TOKEN and E2E_FORK_CONTROL are set, on an open market without a
+// transfer in progress.
 
 const token = process.env.ADMIN_TOKEN;
+const control = process.env.E2E_FORK_CONTROL;
 const E6 = 1_000_000n;
 // The order book's default grouping step in E6: precision 0.0001 (STEP[4] in OrderBook.tsx).
 const BOOK_STEP = 100n;
@@ -41,7 +45,7 @@ async function activityRow(page: Page, event: string) {
 
 test("a fixing that doubles the mark liquidates a minimal short and reduces the long by ADL", async ({ browser, request }) => {
   const state = (await (await request.get("/api/state")).json()) as MarketState;
-  test.skip(!token || process.env.E2E_FIXING !== "1", "moves the mark for good; set E2E_FIXING=1 and ADMIN_TOKEN to run it");
+  test.skip(!token || !control || process.env.E2E_FIXING !== "1", "moves the mark for good; set E2E_FIXING=1, ADMIN_TOKEN and E2E_FORK_CONTROL (pnpm demo:localnet --uma) to run it");
   test.skip(state.phase !== "OPEN" || state.activeClaimId !== null, "the market must be open with no transfer in progress");
   test.setTimeout(900_000);
   const config = (await (await request.get("/api/config")).json()) as PublicConfig;
@@ -79,25 +83,29 @@ test("a fixing that doubles the mark liquidates a minimal short and reduces the 
   await marketShort(minimal, "Max");
   await marketShort(covered, "10");
 
-  // A claim at twice the mark, proposed and put under review through the API, approved on the operator page.
+  // A claim at twice the mark, proposed through the API and submitted to UMA on the operator page. Nobody disputes it:
+  // the fork's clock passes the challenge period, and the guardian settles, publishes and delivers the fee.
   const fee = (mark * 2n).toString();
   const proposal = await request.post("/api/fixings", {
     data: { player: config.market.player.name, feeEur: fee, source: "Browser test", proposer: "Browser test", documentBase64: Buffer.from("Browser test filing.\n").toString("base64"), documentContentType: "text/plain" },
   });
   expect(proposal.ok(), await proposal.text()).toBe(true);
   const claim = (await proposal.json()) as TransferClaimView;
-  const review = await request.post(`/api/fixings/${claim.id}/review`, { headers: { "x-admin-token": token! }, data: { by: "Browser test" } });
-  expect(review.ok(), await review.text()).toBe(true);
 
   const admin = await (await browser.newContext()).newPage();
   await admin.goto("/admin");
   await admin.getByRole("textbox", { name: "Admin token" }).fill(token!);
   await admin.getByRole("button", { name: "Use token" }).click();
-  await admin.getByRole("article").filter({ hasText: "Browser test" }).getByRole("button", { name: "Approve" }).click();
-  const confirm = admin.getByRole("dialog", { name: "Approve this transfer?" });
+  await admin.getByRole("article").filter({ hasText: "Browser test" }).last().getByRole("button", { name: "Submit to UMA" }).click();
+  const confirm = admin.getByRole("dialog", { name: "Submit this transfer fee to UMA?" });
   await confirm.getByLabel(/I compared the official document/).check();
-  await confirm.getByRole("button", { name: /^Approve and move the mark to/ }).click();
-  await expect(confirm).toHaveCount(0, { timeout: 30_000 });
+  await confirm.getByRole("button", { name: /^Assert €[\d.]+m on UMA$/ }).click();
+  await expect(confirm).toHaveCount(0, { timeout: 60_000 });
+
+  // During the challenge period the long's page names it, and the market stays open.
+  await expect(long.getByRole("region", { name: "Transfer fixing" })).toContainText("Challenge period on UMA", { timeout: 60_000 });
+  const passed = await request.post(`${control}/advance`, { data: { seconds: 7_201 } });
+  expect(passed.ok(), await passed.text()).toBe(true);
 
   // The banner follows the carry on the long's page.
   await expect(long.getByRole("region", { name: "Transfer fixing" })).toContainText("Transfer fixing in progress", { timeout: 60_000 });
