@@ -1,0 +1,20 @@
+# Caddy serves the web app and forwards /api to the guardian on the same host. It gets and renews the TLS certificate
+# by itself (Let's Encrypt) once the domain's DNS points at this server. Replace ballmark.example.org with the domain.
+ballmark.example.org {
+	encode zstd gzip
+	# The guardian's HTTP API. Caddy sets X-Forwarded-For; the guardian trusts it (GUARDIAN_TRUST_PROXY=1).
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8787
+	}
+	# The static web build (pnpm web:build). Unknown paths go to the app's router.
+	handle {
+		root * /opt/ballmark/app/web/dist
+		try_files {path} /index.html
+		file_server
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

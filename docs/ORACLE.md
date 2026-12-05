@@ -142,6 +142,28 @@ guardians (one test key signs; the real Wormhole core program verifies it).
 A market created by an earlier version has a key as oracle authority. This version does not run it; create a new
 market. Existing program deployments are not touched: the four programs get new addresses.
 
+## Restarts and operations
+
+The guardian keeps its state in `BALLMARK_DATA`: the SQLite store (opening, fixing, deficit reset, indexed history),
+the claims file and the EVM event cursor. A restart reads them and the chain and continues; no manual step is needed.
+`pnpm test:oracle-recovery` kills the guardian process (SIGKILL) and starts it again at each point of a fee's way:
+
+| Restart during | What the new process does |
+|---|---|
+| The challenge period | Keeps the claim `UNDER_REVIEW`, sends no second assertion, settles after the period |
+| Settlement and publication by somebody else | Finds the Wormhole sequence from the contract's event; publishes nothing again |
+| Delivery, between the Wormhole post and `Publish` | Reuses the posted message and sends only `Publish` |
+| The walk, longer than the feed's freshness | Touches the feed and continues from the current mark; the keeper liquidates on the way |
+
+Restarts around a deficit reset are covered by `pnpm test:recovery`. A crash right after the guardian sent its own
+assertion, before it recorded it, is resolved on the next start: the event scan gives the assertion to its proposal
+(the guardian's address, fee and evidence match), so the proposal cannot be bonded twice (`tests/unit/relay.test.ts`).
+A delivered fee whose walk the guardian did not see (finished by others, superseded before the next tick, or replaced
+by an opening price) is closed as `DONE` or `REJECTED` from the feed.
+
+`deploy/README.md` describes a deployment on one server with systemd and Caddy; `scripts/market-maker.ts` is a test
+market maker that quotes only while the market trades normally.
+
 ## Trust assumptions
 
 | Who | Can do |
@@ -175,5 +197,17 @@ replace the oracle and upgrade the programs.
    walk, as before.
 8. **Two upstream commits.** The core stays on its pinned commit; the oracle is built from a later one. Upstream's
    proofs do not cover patch 0002 or FixingFeed.
-9. The web app shows the new claim states and texts. Its browser tests for the transfer flow (`web/e2e`) still
-   describe the administrator's approval and need an update.
+9. **A walk that others finish without `Touch` stays active in the feed.** `active` is cleared only by a `Touch` sent
+   while the mark equals the fee. If cranks alone bring the mark there (for example while the guardian is down), the
+   feed goes stale with `active` still set, internal pricing moves the mark away, and a later `Touch` (by anybody, or by
+   the guardian after a restart) starts the walk back to the same fee. The fee is still the latest verified one, so the
+   positions are re-priced to it again. A program change would be needed to end the fixing at the first crossing.
+10. **`Open` does not check that no fixing is active.** A fee delivered between the guardian's check of the feed and
+    its `Open` transaction is overwritten by the opening price and can never apply. The guardian's own relay delivers
+    only while no opening runs (`Guardian.serialized`); a fee that somebody else delivers in that moment is lost. A
+    one-line program check would close this.
+11. **Two true assertions in the same Sepolia block.** Both carry the same assertion time; the feed applies only the
+    first that arrives, and the relay marks the other as superseded.
+12. **Reorganizations on the EVM side.** The relay takes up an assertion only `EVM_CONFIRMATIONS` blocks (default 5)
+    behind the newest block. A deeper reorganization can move an assertion that it already recorded; that claim then
+    stays `UNDER_REVIEW`.

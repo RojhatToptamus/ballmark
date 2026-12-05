@@ -1,0 +1,25 @@
+# The guardian: cranks, keeper, UMA and Wormhole relay, indexer, HTTP API and test faucet, for one market.
+# State lives in /opt/ballmark/data (BALLMARK_DATA); keep that directory across restarts and upgrades.
+[Unit]
+Description=Ballmark guardian
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ballmark
+WorkingDirectory=/opt/ballmark/app
+EnvironmentFile=/opt/ballmark/guardian.env
+ExecStart=/usr/bin/node --import tsx scripts/guardian.ts
+Restart=always
+RestartSec=5
+# One process per market: the lock file in BALLMARK_DATA refuses a second one. A killed process leaves its lock behind;
+# the next start replaces it when that process no longer runs.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/ballmark/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
