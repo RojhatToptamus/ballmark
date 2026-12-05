@@ -16,6 +16,8 @@ RestartSec=5
 # the next start replaces it when that process no longer runs.
 KillSignal=SIGTERM
 TimeoutStopSec=20
+# Node ends with 143 on SIGTERM: a normal stop, not a failure
+SuccessExitStatus=143
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/opt/ballmark/data
