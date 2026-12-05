@@ -221,7 +221,9 @@ jobs:
 
   deploy:
     needs: [static, ci-ok]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-ok.result == 'success'
+    # always(): without it, a job that ci-ok depends on and that was skipped (proofs, when no patch changed) skips this
+    # job too. ci-ok decides which skipped jobs are fine.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-ok.result == 'success' && needs.static.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: production
