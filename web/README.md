@@ -93,9 +93,10 @@ set it in the shell when it is not 5173.
 Before you run them:
 
 1. Start the guardian with a higher faucet limit for one client address. One run takes 9 faucet grants from
-   127.0.0.1, and 14 with the opening and fixing tests. The default limit is 5 per hour. Use
+   127.0.0.1, and 11 with the opening test. The default limit is 5 per hour. Use
    `FAUCET_PER_IP_PER_HOUR=40` or more to run the suite several times an hour.
-2. Make sure that the market is open for the trading tests. A fresh deployment starts in the pre-opening phase.
+2. A market in the pre-opening phase (`pnpm demo:localnet --no-open`) is opened by `opening.spec.ts`, which runs first.
+   On a market that is already open, that test skips and the others run.
 3. If you want the transfer and operator tests to run, set `ADMIN_TOKEN` to the guardian's admin token. Without it,
    those tests skip. The token never goes into the code.
 
@@ -105,7 +106,6 @@ Some tests need a particular state and skip without it:
 |---|---|---|
 | `transfers.spec.ts` | `ADMIN_TOKEN`, an open market without a transfer in progress | Proposes a claim, reviews it and rejects it. The mark does not move. |
 | `opening.spec.ts` | `ADMIN_TOKEN`, a market in the pre-opening phase (a fresh `pnpm bootstrap`) | Rests auction orders and opens the market. |
-| `fixing.spec.ts` | `ADMIN_TOKEN` and `E2E_FIXING=1`, an open market without a transfer in progress | Approves a claim at twice the mark. The mark moves for good, and a short is liquidated. |
 
 Example run with the admin token in a file outside the repository:
 

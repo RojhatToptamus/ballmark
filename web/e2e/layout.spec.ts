@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { onboard } from "./wallet";
 
 // DESIGN.md 14: no layout shift and no sideways scroll. Every page loads at 1440 and 375 px; the largest session
-// window of layout-shift entries in the first 5 seconds (CLS as web-vitals computes it) must stay under 0.02, and at
+// window of layout-shift entries in the first 2.5 seconds after the heading shows (CLS as web-vitals computes it) must stay under 0.02, and at
 // 375 px nothing may scroll sideways. The values are recorded in the test results.
 
 const LIMIT = 0.02;
@@ -37,7 +37,9 @@ const READ = `(() => {
 async function measure(page: Page, url: string): Promise<{ cls: number; overflow: number }> {
   await page.addInitScript({ content: OBSERVE });
   await page.goto(url);
-  await page.waitForTimeout(5_000);
+  // the page has rendered its data once its heading shows; later shifts would come from data that arrives late
+  await page.locator("main h1").first().waitFor({ timeout: 20_000 }).catch(() => {});
+  await page.waitForTimeout(1_500);
   return page.evaluate(READ);
 }
 

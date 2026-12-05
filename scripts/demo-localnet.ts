@@ -15,7 +15,9 @@
 // script, not a valuation. The guardian keeps running afterwards: stop it with Ctrl-C and restart it later with
 // `pnpm guardian`. The wallets' keypairs are written to data/demo-wallets/ (never committed).
 //
-//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma]
+// With --no-open, steps 4 to 6 are left out: the market stays in the pre-opening phase with an empty book, as after
+// `pnpm bootstrap` (the browser tests rest auction orders and open it through the operator page).
+//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma] [--no-open]
 import { redactUrls } from "../src/redact.ts";
 import fs from "fs";
 import http from "http";
@@ -47,7 +49,7 @@ const host = (() => { try { return new URL(RPC).hostname; } catch { return ""; }
 if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].includes(host))
   throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${redactUrls(RPC)}`);
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" }, uma: { type: "boolean" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" }, uma: { type: "boolean" }, "no-open": { type: "boolean" } } });
 // the demo opens the market through the API with this token, and the guardian keeps using it
 const token = checkAdminToken(process.env.ADMIN_TOKEN);
 // a made-up player and club for the demo market; the record marks the player as fictional
@@ -107,23 +109,25 @@ for (const n of ["alice", "bob", "carol"]) {
 }
 const [alice, bob, carol] = wallets;
 
-// 4. opening auction orders: a bid and an ask at the same price cross
-await c.placeOrder(alice, { index: 0, side: "bid", price, qty });
-await c.placeOrder(bob, { index: 0, side: "ask", price, qty });
-console.log(`alice bids and bob asks ${fmt(qty)} at ${fmt(price)}`);
+if (!values["no-open"]) {
+  // 4. opening auction orders: a bid and an ask at the same price cross
+  await c.placeOrder(alice, { index: 0, side: "bid", price, qty });
+  await c.placeOrder(bob, { index: 0, side: "ask", price, qty });
+  console.log(`alice bids and bob asks ${fmt(qty)} at ${fmt(price)}`);
 
-// 5. the operator opens the market through the API
-const opened = await api.open(token);
-console.log(`opened through the API: phase ${opened.phase}, mark ${fmt(BigInt(opened.markPrice))}`);
+  // 5. the operator opens the market through the API
+  const opened = await api.open(token);
+  console.log(`opened through the API: phase ${opened.phase}, mark ${fmt(BigInt(opened.markPrice))}`);
 
-// 6. resting orders inside the trade band, 1% and 2% from the mark
-const mk = await c.market(), band = sdk.priceBand(mk.markPrice, mk.maxMoveBps), step = (mk.markPrice * 100n) / 10_000n;
-const ladder = [{ side: "bid", price: mk.markPrice - step }, { side: "bid", price: mk.markPrice - 2n * step }, { side: "ask", price: mk.markPrice + step }, { side: "ask", price: mk.markPrice + 2n * step }] as const;
-for (const [index, o] of ladder.entries()) {
-  if (o.price < band.low || o.price > band.high) throw new Error(`demo order at ${fmt(o.price)} is outside the band ${fmt(band.low)} to ${fmt(band.high)}`);
-  await c.placeOrder(carol, { index, side: o.side, price: o.price, qty: qty / 5n });
-}
-console.log(`carol rests ${ladder.map((o) => `${o.side} ${fmt(qty / 5n)} at ${fmt(o.price)}`).join(", ")} (band ${fmt(band.low)} to ${fmt(band.high)})`);
+  // 6. resting orders inside the trade band, 1% and 2% from the mark
+  const mk = await c.market(), band = sdk.priceBand(mk.markPrice, mk.maxMoveBps), step = (mk.markPrice * 100n) / 10_000n;
+  const ladder = [{ side: "bid", price: mk.markPrice - step }, { side: "bid", price: mk.markPrice - 2n * step }, { side: "ask", price: mk.markPrice + step }, { side: "ask", price: mk.markPrice + 2n * step }] as const;
+  for (const [index, o] of ladder.entries()) {
+    if (o.price < band.low || o.price > band.high) throw new Error(`demo order at ${fmt(o.price)} is outside the band ${fmt(band.low)} to ${fmt(band.high)}`);
+    await c.placeOrder(carol, { index, side: o.side, price: o.price, qty: qty / 5n });
+  }
+  console.log(`carol rests ${ladder.map((o) => `${o.side} ${fmt(qty / 5n)} at ${fmt(o.price)}`).join(", ")} (band ${fmt(band.low)} to ${fmt(band.high)})`);
+} else console.log("--no-open: the market stays in the pre-opening phase");
 
 // The fork's control server, for the browser tests (localhost only).
 if (fork && evm) {

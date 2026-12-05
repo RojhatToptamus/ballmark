@@ -24,10 +24,10 @@
     "test:deficit": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/e2e-deficit.ts",
     "test:wallet": "tsx --env-file-if-exists=.env tests/e2e-wallet.ts",
     "test:unit": "SOLANA_RPC_URL=http://127.0.0.1:8899 SOLANA_CLUSTER=localnet tsx --test tests/unit/*.test.ts",
-    "test:close-band": "tsx --env-file-if-exists=.env tests/close-band.ts",
+    "test:close-band": "SOLANA_CLUSTER=localnet BALLMARK_DATA=data/litesvm tsx tests/close-band.ts",
     "test:opening-dust": "tsx --env-file-if-exists=.env tests/opening-dust.ts",
     "test:close-exact": "tsx --env-file-if-exists=.env tests/close-exact.ts",
-    "test:programs": "tsx --env-file-if-exists=.env tests/programs.ts",
+    "test:programs": "SOLANA_CLUSTER=localnet BALLMARK_DATA=data/litesvm tsx tests/programs.ts",
     "test:recovery": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/deficit-recovery.ts",
     "test:oracle-recovery": "tsx --env-file-if-exists=.env tests/oracle-recovery.ts",
     "test:guardian-shutdown": "tsx --env-file-if-exists=.env tests/guardian-shutdown.ts",
@@ -45,8 +45,10 @@
     "ethers": "^6.13.4"
   },
   "devDependencies": {
+    "@solana/kit": "^8.0.0",
     "@types/node": "^22.20.7",
     "buffer": "6.0.3",
+    "litesvm": "1.6.3",
     "tsx": "^4.21.0",
     "typescript": "^5.7.2"
   }
