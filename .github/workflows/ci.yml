@@ -136,8 +136,9 @@ jobs:
       SOLANA_RPC_URL: http://127.0.0.1:8899
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The anvil fork uses the public Sepolia endpoint (tests/evm.ts). A free-tier endpoint (10-block eth_getLogs)
+      # fails the relay's event scan on the fork, so the EVM_FORK_URL secret is not used here.
       - uses: ./.github/actions/localnet
-        with: { fork-url: "${{ secrets.EVM_FORK_URL }}" }
       - run: pnpm test:e2e
       - run: pnpm test:programs
       - run: pnpm test:deficit
@@ -162,8 +163,9 @@ jobs:
       FAUCET_PER_IP_PER_HOUR: "200"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The anvil fork uses the public Sepolia endpoint (tests/evm.ts). A free-tier endpoint (10-block eth_getLogs)
+      # fails the relay's event scan on the fork, so the EVM_FORK_URL secret is not used here.
       - uses: ./.github/actions/localnet
-        with: { fork-url: "${{ secrets.EVM_FORK_URL }}" }
       - name: Start the demo market with the UMA fork
         run: |
           set -euo pipefail
