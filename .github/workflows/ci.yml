@@ -79,6 +79,8 @@ jobs:
           VITE_PROGRAM_PERCOLATOR: ${{ vars.VITE_PROGRAM_PERCOLATOR }}
           VITE_PROGRAM_LIMIT_MATCHER: ${{ vars.VITE_PROGRAM_LIMIT_MATCHER }}
         run: pnpm web:build
+      - name: The production build sets Buffer before any chunk uses it
+        run: pnpm web:check-build
       - name: Pack the release (push to main only)
         id: pack
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -170,6 +172,14 @@ jobs:
           nohup pnpm demo:localnet "Demo Player" --uma > results/demo.log 2>&1 &
           for i in $(seq 1 180); do grep -q "Demo market ready" results/demo.log && exit 0; sleep 2; done
           sed -E 's#https?://[^ ]*#<url>#g' results/demo.log | tail -40; exit 1
+      - name: Smoke tests on the production build (vite preview), before the browser tests change the market
+        run: |
+          set -euo pipefail
+          pnpm web:build && pnpm web:check-build
+          printf '{"sha":"%s","release":"00000000000000-%s","run":0}\n' "$GITHUB_SHA" "${GITHUB_SHA::12}" > web/dist/release.json
+          (cd web && WEB_PORT=4173 nohup npx vite preview > ../results/preview.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
+          SMOKE_URL=http://localhost:4173 EXPECT_SHA="$GITHUB_SHA" pnpm --filter @ballmark/web exec playwright test -c playwright.smoke.config.ts
       - name: Browser tests (Playwright, real transactions)
         env: { E2E_FORK_CONTROL: "http://127.0.0.1:8790", E2E_FIXING: "1" }
         run: pnpm web:e2e

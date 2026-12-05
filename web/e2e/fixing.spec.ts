@@ -107,8 +107,9 @@ test("a fixing that doubles the mark liquidates a minimal short and reduces the 
   const passed = await request.post(`${control}/advance`, { data: { seconds: 7_201 } });
   expect(passed.ok(), await passed.text()).toBe(true);
 
-  // The banner follows the carry on the long's page.
-  await expect(long.getByRole("region", { name: "Transfer fixing" })).toContainText("Transfer fixing in progress", { timeout: 60_000 });
+  // The banner follows the carry on the long's page. Settling, publishing, the test guardian's signature and the
+  // delivery to Solana are several relay rounds; on a small CI runner they take longer than a minute.
+  await expect(long.getByRole("region", { name: "Transfer fixing" })).toContainText("Transfer fixing in progress", { timeout: 300_000 });
   await expect
     .poll(async () => ((await (await request.get(`/api/fixings/${claim.id}`)).json()) as TransferClaimView).status, { timeout: 600_000, intervals: [5_000] })
     .toBe("DONE");
