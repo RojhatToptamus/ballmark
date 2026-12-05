@@ -19,6 +19,7 @@
 //                                     one is healthy; check it; on any failure switch back. Ends in "trial".
 //   confirm <id>                      the release on trial passed the external checks: it becomes the confirmed one
 //   rollback [--reason text]          switch back from the release on trial, or to the previous confirmed release
+//   ack                               clear the alert of a failed deployment (shown in /deploy-status.json)
 //   auto                              timer: finish an unconfirmed trial after its deadline (checks, then confirm or
 //                                     roll back), recover an interrupted switch, apply a deferred pending release
 //   check [--remote <url>] [--expect-sha <sha>]   run the checks and print them as JSON
@@ -692,7 +693,7 @@ export async function main(argv) {
     return failedCritical(checks).length ? EXIT.FAIL : EXIT.OK;
   }
   const cfg = loadConfig();
-  if (["stage", "activate", "confirm", "rollback", "auto", "backup"].includes(cmd)) {
+  if (["stage", "activate", "confirm", "rollback", "auto", "backup", "ack"].includes(cmd)) {
     fs.mkdirSync(paths(cfg).deploy, { recursive: true, mode: 0o755 });
     logFile = path.join(paths(cfg).deploy, "deploy.log");
     // the timer's idle runs (every minute) leave no line; anything auto does is logged by the step itself
@@ -706,13 +707,21 @@ export async function main(argv) {
     case "rollback": return rollback(cfg, args);
     case "auto": return auto(cfg);
     case "backup": return backup(cfg);
+    case "ack": return withLock(cfg, async () => {
+      const s = readState(cfg);
+      if (!s.alert) { log("no alert"); return EXIT.OK; }
+      record(s, "alert acknowledged", { alert: s.alert.message });
+      s.alert = null;
+      writeState(cfg, s);
+      return EXIT.OK;
+    });
     case "check": {
       const checks = runChecks(cfg, { expect: { sha: args.expectSha, release: args.expectRelease } });
       console.log(summary(checks));
       return failedCritical(checks).length ? EXIT.FAIL : EXIT.OK;
     }
     case "status": console.log(JSON.stringify({ current: currentId(cfg), ...readState(cfg) }, null, 1)); return EXIT.OK;
-    default: throw new Failure("usage: ballmark-deploy stage <file> <sha256> | activate [--wait-minutes N] [--force] | confirm <id> | rollback [<id>] [--reason text] | auto | check [--remote https://host] [--expect-sha sha] | status");
+    default: throw new Failure("usage: ballmark-deploy stage <file> <sha256> | activate [--wait-minutes N] [--force] | confirm <id> | rollback [<id>] [--reason text] | auto | ack | check [--remote https://host] [--expect-sha sha] | status");
   }
 }
 

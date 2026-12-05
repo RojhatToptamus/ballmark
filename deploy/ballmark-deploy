@@ -6,7 +6,7 @@
 set -u
 TOOL=/usr/local/lib/ballmark/ballmark-deploy.mjs
 case "${1:-}" in
-  stage|activate|confirm|rollback|auto|backup)
+  stage|activate|confirm|rollback|auto|backup|ack)
     if [ -z "${BALLMARK_DEPLOY_UNIT:-}" ]; then
       exec systemd-run --quiet --collect --wait --pipe --unit="ballmark-deploy-${1}-$(date +%s)-$$" \
         --setenv=BALLMARK_DEPLOY_UNIT=1 --setenv=CALLER="${SUDO_USER:-root}" /usr/bin/node "$TOOL" "$@"

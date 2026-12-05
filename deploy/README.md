@@ -139,6 +139,8 @@ request.
 - Roll back to the previous release: Actions, workflow "ci", the deploy job of an older merge "Re-run", or on the
   server `sudo ballmark-deploy rollback` (or `rollback <id>` for an older release in `releases/`).
 - A deferred deployment needs nothing: the timer applies it when the market is quiet.
+- After a failed deployment, `/deploy-status.json` carries an alert until the next confirmed release, so the uptime
+  check keeps reporting it. Once you have read it: `sudo ballmark-deploy ack`.
 - `ROLLBACK FAILED` in the log or an alert: the guardian of the previous release did not get ready either. The cause
   is usually outside the code (the RPC endpoint, the disk). Fix it, then `sudo ballmark-deploy rollback <known good id>`.
 - Restart by hand only if needed: `systemctl restart ballmark-guardian`. SIGTERM is a graceful stop (running work
