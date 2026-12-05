@@ -75,9 +75,13 @@ export function entryPrice(history: WalletHistory | undefined, position: { side:
 /** (mark − entry) × size, signed, in USDC (E6). */
 export const positionPnl = (side: "long" | "short", qty: bigint, entry: bigint, mark: bigint) => ((mark - entry) * qty * (side === "long" ? 1n : -1n)) / E6;
 
-/** Deposits minus withdrawals, when every one of them is in indexed history. */
-export function netDeposits(history: WalletHistory | undefined): Derived<bigint> {
+export const FUNDS_PENDING = "Your latest deposit or withdrawal is not in the indexed history yet, so this is not derived. It appears within a few seconds.";
+
+/** Deposits minus withdrawals, when every one of them is in indexed history. `fundsSlot`: the slot of a deposit or
+ *  withdrawal this browser saw confirmed; the history must hold it, or the sum would miss it. */
+export function netDeposits(history: WalletHistory | undefined, fundsSlot: number | null = null): Derived<bigint> {
   if (!history?.complete) return { ok: false, reason: NOT_COVERED };
+  if (fundsSlot !== null && !history.items.some((a) => (a.type === "deposit" || a.type === "withdraw") && a.slot >= fundsSlot)) return { ok: false, reason: FUNDS_PENDING };
   return {
     ok: true,
     value: history.items.reduce((sum, a) => (a.type === "deposit" ? sum + BigInt(a.amount) : a.type === "withdraw" ? sum - BigInt(a.amount) : sum), 0n),
