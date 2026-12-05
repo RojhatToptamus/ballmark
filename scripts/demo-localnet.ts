@@ -16,6 +16,7 @@
 // `pnpm guardian`. The wallets' keypairs are written to data/demo-wallets/ (never committed).
 //
 //   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma]
+import { redactUrls } from "../src/redact.ts";
 import fs from "fs";
 import http from "http";
 import path from "path";
@@ -44,7 +45,7 @@ const PUBLIC_GENESIS: Record<string, string> = {
 };
 const host = (() => { try { return new URL(RPC).hostname; } catch { return ""; } })();
 if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].includes(host))
-  throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${RPC}`);
+  throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${redactUrls(RPC)}`);
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" }, uma: { type: "boolean" } } });
 // the demo opens the market through the API with this token, and the guardian keeps using it
@@ -58,7 +59,7 @@ if (qty === 0n) throw new Error("--price is too high for the demo's order size")
 
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
 const genesis = await chain.conn.getGenesisHash();
-if (PUBLIC_GENESIS[genesis]) throw new Error(`demo:localnet runs on a local validator only; ${RPC} serves ${PUBLIC_GENESIS[genesis]}`);
+if (PUBLIC_GENESIS[genesis]) throw new Error(`demo:localnet runs on a local validator only; ${redactUrls(RPC)} serves ${PUBLIC_GENESIS[genesis]}`);
 chain.keepLog = false;
 const fmt = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 console.log(`Ballmark LOCALNET DEMO on ${RPC}. Every step below is a real transaction on the local validator.\n`);

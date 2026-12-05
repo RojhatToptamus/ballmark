@@ -18,3 +18,8 @@ ballmark.example.org {
 		Referrer-Policy strict-origin-when-cross-origin
 	}
 }
+
+# The www name sends visitors to the main name.
+www.ballmark.example.org {
+	redir https://ballmark.example.org{uri} permanent
+}

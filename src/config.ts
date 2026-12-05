@@ -1,5 +1,6 @@
 // Configuration of the hackathon prototype. Price unit: 1.000000 = 1 million EUR, so a price in E6 units equals a
 // transfer fee in whole euros.
+import { redactUrls } from "./redact.ts";
 import path from "path";
 import { fileURLToPath } from "url";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
@@ -38,9 +39,9 @@ async function detectCluster(): Promise<ClusterName> {
   const named = process.env.SOLANA_CLUSTER;
   if (named !== undefined && !["localnet", "devnet", "custom"].includes(named)) throw new Error(`SOLANA_CLUSTER must be localnet, devnet or custom, got "${named}"`);
   const found = clusterOf(RPC, await genesisHash(RPC));
-  if (named && found && named !== found) throw new Error(`SOLANA_CLUSTER is ${named}, but ${RPC} serves ${found}`);
+  if (named && found && named !== found) throw new Error(`SOLANA_CLUSTER is ${named}, but ${redactUrls(RPC)} serves ${found}`);
   const cluster = (named as ClusterName | undefined) ?? found;
-  if (!cluster) throw new Error(`could not read the genesis hash from ${RPC}; start the node, or set SOLANA_CLUSTER (localnet, devnet or custom)`);
+  if (!cluster) throw new Error(`could not read the genesis hash from ${redactUrls(RPC)}; start the node, or set SOLANA_CLUSTER (localnet, devnet or custom)`);
   return cluster;
 }
 export const CLUSTER: ClusterName = await detectCluster();

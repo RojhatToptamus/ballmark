@@ -1,6 +1,7 @@
 // Run the guardian service against an existing deployment. Usage: ADMIN_TOKEN=$(openssl rand -hex 32) pnpm guardian
 // Without ADMIN_TOKEN the guardian uses the token in data/admin-token.<cluster>, and creates that file (mode 600) with
 // a random token if it does not exist. The token is never printed.
+import { redactUrls } from "../src/redact.ts";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -43,4 +44,4 @@ g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), D
 const { apiHost: host, apiPort: port } = GUARDIAN;
 startApi(g, { host, port, adminToken: token, publicRpc: PUBLIC_RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
-console.log(`guardian running for "${d.player.name}" on ${RPC}; API http://${host}:${port}; admin token from ${source}`);
+console.log(`guardian running for "${d.player.name}" on ${redactUrls(RPC)}; API http://${host}:${port}; admin token from ${source}`);
