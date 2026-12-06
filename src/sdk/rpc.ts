@@ -63,8 +63,13 @@ export interface RpcFailoverOptions {
    *  between do not reset the count: an endpoint that refuses one kind of call keeps answering the others. */
   errors?: number;
   windowMs?: number;
-  /** Interval of the probe (one getSlot) of the higher endpoints while below the first (default 60 s). */
+  /** Interval of the probe (one getSlot) of the higher endpoints while below the first (default 60 s). A connection
+   *  that trips again within `windowMs` of climbing back doubles the interval, up to `maxProbeMs` (default 15 min); after
+   *  `probeResetMs` (default 10 min) without a trip it starts again from `probeMs`. A getSlot probe cannot see a limit on
+   *  one kind of call, so this keeps such an endpoint from being tried every minute. */
   probeMs?: number;
+  maxProbeMs?: number;
+  probeResetMs?: number;
   /** Time limit of one probe (default 10 s). */
   probeTimeoutMs?: number;
   /** Hears every switch, with the level names and the reason; never a URL. */
@@ -104,14 +109,29 @@ export function rpcFailover(endpoints: { name: string; endpoint: RpcEndpoint | n
   const levels = endpoints.filter((e): e is { name: string; endpoint: RpcEndpoint } => !!e.endpoint?.url);
   if (levels.length === 0) throw new Error("an RPC failover needs at least one endpoint");
   const limit = opts.errors ?? 3, windowMs = opts.windowMs ?? 60_000, probeMs = opts.probeMs ?? 60_000, log = opts.log ?? (() => {});
-  let current = 0, recent: number[] = [], timer: ReturnType<typeof setInterval> | null = null, probing = false;
+  const maxProbeMs = opts.maxProbeMs ?? 15 * 60_000, probeResetMs = opts.probeResetMs ?? 10 * 60_000;
+  let current = 0, recent: number[] = [], timer: ReturnType<typeof setTimeout> | null = null, probing = false;
+  let probeEvery = probeMs, climbedAt = -Infinity, trippedAt = -Infinity;
 
+  /** The next probe, while below the first endpoint. */
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (current === 0) return;
+    timer = setTimeout(() => void probe().finally(schedule), probeEvery);
+    (timer as { unref?: () => void }).unref?.();
+  };
   const moveTo = (to: number, reason: string) => {
     if (to === current) return;
-    log(`RPC ${levels[current].name} → ${levels[to].name}: ${reason}`);
+    const now = Date.now();
+    if (to > current) {
+      if (now - trippedAt > probeResetMs) probeEvery = probeMs;
+      if (now - climbedAt < windowMs) probeEvery = Math.min(probeEvery * 2, maxProbeMs);
+      trippedAt = now;
+    } else climbedAt = now;
+    log(`RPC ${levels[current].name} → ${levels[to].name}: ${reason}${to > current && probeEvery > probeMs ? `; next probe in ${probeEvery / 1000} s` : ""}`);
     current = to; recent = [];
-    if (current > 0 && !timer) { timer = setInterval(() => void probe(), probeMs); (timer as { unref?: () => void }).unref?.(); }
-    if (current === 0 && timer) { clearInterval(timer); timer = null; }
+    schedule();
   };
   const result = (at: number, error: string | null) => {
     if (at !== current || !error) return;
@@ -149,7 +169,7 @@ export function rpcFailover(endpoints: { name: string; endpoint: RpcEndpoint | n
     fetch: (input, init) => fetches[current](input, init),
     level: () => levels[current].name,
     pin: () => fetches[current],
-    stop: () => { if (timer) clearInterval(timer); timer = null; },
+    stop: () => { if (timer) clearTimeout(timer); timer = null; },
   };
 }
 

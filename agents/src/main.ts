@@ -15,6 +15,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { createApiClient } from "../../src/sdk/api-client.ts";
 import { chainConfig } from "../../src/sdk/config.ts";
+import type { Connection } from "@solana/web3.js";
 import { failoverConnection, rpcEndpoint, rpcFailover } from "../../src/sdk/rpc.ts";
 import type { MarketSummary } from "../../src/sdk/api-types.ts";
 import { errorText, redactUrls } from "../../src/redact.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { failoverConnection, onOneEndpoint, rpcEndpoint, rpcFailover } from "../../src/sdk/rpc.ts";
 
-type State = "up" | "429" | "down" | "nohistory";
+type State = "up" | "429" | "down" | "nohistory" | "quota";
 const A = "https://a.example/?api-key=SECRET-A", B = "https://b.example?api_key=SECRET-B", C = "https://c.example";
 const states: Record<string, State> = {}, hits: Record<string, string[]> = {};
 const real = globalThis.fetch;
@@ -18,6 +18,7 @@ function install(s: Record<string, State>) {
     (hits[url] ??= []).push(body.method);
     const answer = (x: object, status = 200) => new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, ...x }), { status, headers: { "content-type": "application/json" } });
     if (states[url] === "down") throw new TypeError("fetch failed");
+    if (states[url] === "quota" && body.method !== "getSlot") return answer({ error: { code: -32429, message: "rate limit exceeded" } }, 429);
     if (states[url] === "429") return answer({ error: { code: -32429, message: "rate limit exceeded" } }, 429);
     if (states[url] === "nohistory" && /getSignaturesForAddress|getTransaction/.test(body.method)) return answer({ error: { code: -32011, message: "Transaction history is not available from this node" } });
     if (body.method === "sendTransaction") return answer({ error: { code: -32002, message: "Transaction simulation failed" } });
@@ -109,5 +110,17 @@ test("missing endpoints are left out, and a single endpoint never moves", async 
     for (let i = 0; i < 5; i++) await call(f.fetch);
     assert.equal(f.level(), "primary");
     assert.throws(() => rpcFailover([{ name: "primary", endpoint: null }]), /at least one endpoint/);
+  } finally { f.stop(); globalThis.fetch = real; }
+});
+
+test("an endpoint whose probe answers but whose other calls fail is tried less and less often", async () => {
+  install({ [A]: "quota", [B]: "up", [C]: "up" });
+  const log: string[] = [], f = rpcFailover(endpoints(), { probeMs: 20, maxProbeMs: 160, windowMs: 300, log: (m) => log.push(m) });
+  try {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 700) { await call(f.fetch, "getProgramAccounts"); await sleep(5); }
+    const climbs = log.filter((m) => /its probe answered/.test(m)).length;
+    assert.ok(climbs >= 2 && climbs <= 6, `${climbs} climbs in 700 ms (a fixed 20 ms probe would give about 30)`);
+    assert.ok(log.some((m) => /next probe in 0\.16 s$/.test(m)), log.join("\n"));
   } finally { f.stop(); globalThis.fetch = real; }
 });
