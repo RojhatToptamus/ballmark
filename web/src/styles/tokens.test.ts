@@ -1,5 +1,5 @@
 // Enforces DESIGN.md section 14: the role colors in tokens.css meet WCAG 2.2 AA contrast in both themes (including
-// the chart colors and the avatar kit colors), and components use tokens instead of literal colors, pixel values or
+// the chart colors and the player icon colors), and components use tokens instead of literal colors, pixel values or
 // durations.
 // It reads files with Node's fs, so it is type-checked with the Node configuration (tsconfig.node.json).
 import { readdirSync, readFileSync } from "node:fs";
@@ -90,7 +90,7 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ["--positive", "--fill-subtle", UI], ["--negative", "--fill-subtle", UI],
   ["--chart-text", "--surface-panel", TEXT], ["--chart-text", "--surface-page", TEXT], ["--chart-crosshair", "--surface-panel", UI], ["--chart-crosshair", "--surface-page", UI],
 ];
-const kits = Object.keys(light).filter((k) => /^--kit-\d+$/.test(k));
+const players = Object.keys(light).filter((k) => /^--player-\d+$/.test(k));
 
 describe("color tokens", () => {
   for (const [theme, vars] of [["light", light], ["dark", dark]] as const) {
@@ -115,17 +115,25 @@ describe("color tokens", () => {
     });
   }
 
-  it("has nine kit colors", () => expect(kits).toHaveLength(9));
-
-  it.each(kits)("white initials read on %s and on its pattern color", (kit) => {
-    expect(contrast(color(light, "--on-kit"), color(light, kit))).toBeGreaterThanOrEqual(TEXT);
-    expect(contrast(color(light, "--on-kit"), color(light, `${kit}-alt`))).toBeGreaterThanOrEqual(TEXT);
+  it("has six player colors in both themes", () => {
+    expect(players).toHaveLength(6);
+    for (const p of players) expect(dark[p]).not.toBe(light[p]);
   });
 
-  it.each(kits)("%s does not read as long or short (no green or red hue)", (kit) => {
-    const { h, c } = color(light, kit);
-    const nearGreen = h > 120 && h < 175, nearRed = h < 45 || h > 355;
-    expect(c < 0.03 || (!nearGreen && !nearRed)).toBe(true);
+  // A player icon is a disc whose cut-outs show the surface behind it (DESIGN.md 2.3): the disc must stand apart from
+  // every surface it sits on, at 20 px too, in both themes.
+  for (const [theme, vars] of [["light", light], ["dark", dark]] as const)
+    it.each(players)(`${theme}: %s stands at least 3:1 apart from the page, the panel and the overlay`, (p) => {
+      for (const surface of ["--surface-page", "--surface-panel", "--surface-overlay"])
+        expect(contrast(color(vars, p), color(vars, surface)), `${p} on ${surface}`).toBeGreaterThanOrEqual(UI);
+    });
+
+  it.each(players)("%s does not read as long, short or the brand (no green, red or tangerine hue)", (p) => {
+    for (const vars of [light, dark]) {
+      const { h } = color(vars, p);
+      const nearGreen = h > 120 && h < 175, nearRed = h < 45 || h > 355, nearBrand = h >= 40 && h <= 70;
+      expect(nearGreen || nearRed || nearBrand).toBe(false);
+    }
   });
 });
 
@@ -165,8 +173,8 @@ describe("components use tokens", () => {
 
   it.each(Object.keys(modules))("%s uses role tokens, not ramp steps", (file) => {
     const steps = rules(modules[file]).match(/var\(--gray-\d+\)/g) ?? [];
-    const kitsUsed = file.endsWith("Avatar.module.css") ? [] : (rules(modules[file]).match(/var\(--kit-[\w-]+\)/g) ?? []);
-    expect([...steps, ...kitsUsed]).toEqual([]);
+    const playersUsed = rules(modules[file]).match(/var\(--player-[\w-]+\)/g) ?? [];
+    expect([...steps, ...playersUsed]).toEqual([]);
   });
 
   it.each(Object.keys(sources))("%s has no literal colors or pixel values", (file) => {
