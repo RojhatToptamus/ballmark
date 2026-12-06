@@ -1,0 +1,46 @@
+Ballmark License
+
+Copyright (c) 2026 [OWNER'S LEGAL NAME]. All rights reserved.
+
+1. Scope
+
+This license applies to the code, documentation and other material in this repository that the copyright holder owns
+("Ballmark Code"). It does not apply to third-party components. Each third-party component stays under its own
+license. THIRD_PARTY.md lists them, and the licenses/ folder contains their license texts.
+
+2. What you may do
+
+You may, free of charge:
+
+a. view, read and inspect the Ballmark Code.
+b. build and run the Ballmark Code to evaluate this project as a submission to a hackathon.
+c. build and run the Ballmark Code on your own computer for personal, non-commercial testing.
+
+3. What you may not do
+
+Unless the copyright holder gives you written permission, you may not:
+
+a. use the Ballmark Code, or any part of it, for a commercial purpose.
+b. copy, publish, sublicense, sell or otherwise distribute the Ballmark Code, in source or compiled form.
+c. make, publish or offer a product or service that is based on, derived from or includes the Ballmark Code.
+
+4. GitHub
+
+If this repository is public on GitHub, GitHub's Terms of Service let GitHub users view and fork it on GitHub. This
+license does not limit those rights. A fork gives no right beyond section 2 of this license.
+
+5. No other rights
+
+The copyright holder grants no other right, by implication, estoppel or otherwise. This license does not change into
+an open-source license at a later date or after a period of time.
+
+6. No warranty
+
+THE BALLMARK CODE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT WILL THE COPYRIGHT HOLDER BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE BALLMARK CODE OR ITS USE.
+
+7. Permission
+
+To ask for written permission, contact the copyright holder through https://github.com/RojhatToptamus/ballmark.

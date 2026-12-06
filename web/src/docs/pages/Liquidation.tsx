@@ -1,6 +1,6 @@
 import { AdlDiagram } from "../diagrams/AdlDiagram";
 import { LevelsChart } from "../diagrams/LevelsChart";
-import { BEN, CEM, DEFICIT, FIXING } from "../scenario";
+import { BOB, CHARLIE, DEFICIT, FIXING } from "../scenario";
 import { D, DocPage, Figure, Formula, N, Note, Section, mark, usd } from "../parts";
 import s from "../docs.module.css";
 
@@ -29,7 +29,7 @@ export function Liquidation() {
           At 1x a long can never be liquidated: its equity always equals its value. A short loses as the mark rises, and the
           collateral it put up is its whole buffer.
         </p>
-        <Figure caption={`Ana, Ben and Cem from the Trading page. Cem can be liquidated above ${mark(CEM.liquidation!)}, and Cem's collateral is used up at ${mark(CEM.bankrupt!)}. Ben, with more collateral, is safe up to ${mark(BEN.liquidation!)}.`}>
+        <Figure caption={`Alice, Bob and Charlie from the Trading page. Charlie can be liquidated above ${mark(CHARLIE.liquidation!)}, and Charlie's collateral is used up at ${mark(CHARLIE.bankrupt!)}. Bob, with more collateral, is safe up to ${mark(BOB.liquidation!)}.`}>
           <LevelsChart />
         </Figure>
         <p>For a short opened at the entry price, liquidation starts where</p>
@@ -46,12 +46,12 @@ export function Liquidation() {
           opposite side loses the same number of units, split pro rata over all its positions. Those positions keep the profit
           they earned up to that mark.
         </p>
-        <Figure caption={`During the transfer fixing in the example, Cem's short is closed at ${mark(FIXING.at)}. Ana holds the whole long side, so Ana's long falls from 300 to 200 units.`}>
+        <Figure caption={`During the transfer fixing in the example, Charlie's short is closed at ${mark(FIXING.at)}. Alice holds the whole long side, so Alice's long falls from 300 to 200 units.`}>
           <AdlDiagram />
         </Figure>
         <p>
           ADL is why a winner can receive less than the full move: after the reduction, only the remaining units gain. In the
-          example Ana earns <N>{usd(FIXING.anaProfit)}</N> instead of <N>{usd(FIXING.anaFull)}</N>.{" "}
+          example Alice earns <N>{usd(FIXING.aliceProfit)}</N> instead of <N>{usd(FIXING.aliceFull)}</N>.{" "}
           <D to="/docs/transfer-fees#walk">The full fixing</D>
         </p>
       </Section>
@@ -79,9 +79,9 @@ export function Liquidation() {
           mode: new positions are refused, and winners are paid pro rata once every position is closed.
         </p>
         <p>
-          A test on a local validator shows the effect. Ana is long <N>60</N> and Cem long <N>40</N>. Ben is short <N>100</N>{" "}
-          with <N>{usd(DEFICIT.benEquity)}</N> of equity. The keeper is switched off, and the mark jumps from <N>5.00</N> to{" "}
-          <N>11.00</N>. Ben's loss is <N>{usd(DEFICIT.loss)}</N>, so <N>{usd(DEFICIT.uncovered)}</N> is uncovered:
+          A test on a local validator shows the effect. Alice is long <N>60</N> and Charlie long <N>40</N>. Bob is short <N>100</N>{" "}
+          with <N>{usd(DEFICIT.bobEquity)}</N> of equity. The keeper is switched off, and the mark jumps from <N>5.00</N> to{" "}
+          <N>11.00</N>. Bob's loss is <N>{usd(DEFICIT.loss)}</N>, so <N>{usd(DEFICIT.uncovered)}</N> is uncovered:
         </p>
         <div className={s.tableWrap}>
           <table className={s.table}>
@@ -94,14 +94,14 @@ export function Liquidation() {
             </thead>
             <tbody>
               <tr>
-                <td>Ana, long 60</td>
-                <td className={s.right}>{usd(DEFICIT.anaFull)}</td>
-                <td className={s.right}>{usd(DEFICIT.anaPaid)}</td>
+                <td>Alice, long 60</td>
+                <td className={s.right}>{usd(DEFICIT.aliceFull)}</td>
+                <td className={s.right}>{usd(DEFICIT.alicePaid)}</td>
               </tr>
               <tr>
-                <td>Cem, long 40</td>
-                <td className={s.right}>{usd(DEFICIT.cemFull)}</td>
-                <td className={s.right}>{usd(DEFICIT.cemPaid)}</td>
+                <td>Charlie, long 40</td>
+                <td className={s.right}>{usd(DEFICIT.charlieFull)}</td>
+                <td className={s.right}>{usd(DEFICIT.charliePaid)}</td>
               </tr>
             </tbody>
           </table>

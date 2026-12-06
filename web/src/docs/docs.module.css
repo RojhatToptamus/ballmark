@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: var(--w-docs-nav) minmax(0, var(--w-docs));
   gap: var(--space-12);
-  justify-content: center;
+  justify-content: start;
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 0 var(--gutter) var(--space-16);
@@ -223,6 +223,13 @@
   padding: var(--pad-panel);
   border-radius: var(--radius-xl);
   background: var(--surface-panel);
+}
+
+.figureWide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
 }
 
 .caption {

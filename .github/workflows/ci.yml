@@ -87,7 +87,7 @@ jobs:
           else
             files="$(git diff --name-only "$BASE...HEAD")"
             if echo "$files" | grep -Eq '^(src|scripts|tests|programs|evm|deploy)/|^package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tsconfig|^\.github/'; then chain=true; else chain=false; fi
-            if [ "$chain" = true ] || echo "$files" | grep -Eq '^web/'; then web=true; else web=false; fi
+            if [ "$chain" = true ] || echo "$files" | grep -Eq '^web/|^docs/diagrams/'; then web=true; else web=false; fi
             echo "chain=$chain" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"
           fi
           if [ -z "$REUSED" ] && echo "$files" | grep -Eq '^programs/(patches|oracle)/|^programs/check-proofs\.sh$'; then echo "proofs=true" >> "$GITHUB_OUTPUT"; else echo "proofs=false" >> "$GITHUB_OUTPUT"; fi
@@ -107,6 +107,7 @@ jobs:
         with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm diagrams:check
       - run: pnpm web:typecheck
       - run: pnpm test:unit
       - run: pnpm web:test
@@ -137,7 +138,9 @@ jobs:
 
   programs:
     needs: changes
-    if: needs.changes.outputs.chain == 'true' || needs.changes.outputs.web == 'true'
+    # Also on every push to main, when the suites are reused: caches are per branch, and pull requests read main's,
+    # so main must save the ELF cache of every program change. ci-ok needs this job only when the suites run.
+    if: needs.changes.outputs.chain == 'true' || needs.changes.outputs.web == 'true' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -148,6 +151,11 @@ jobs:
         with:
           path: programs/elf
           key: elf-v1-${{ hashFiles('programs/build.sh', 'programs/patches/**', 'programs/oracle/**', 'programs/SHA256SUMS') }}
+      - name: Swap space for the Lean build (lean-svm's proofs exceed the runner's memory)
+        if: steps.elf.outputs.cache-hit != 'true'
+        run: |
+          sudo fallocate -l 6G /mnt/lean-swap && sudo chmod 600 /mnt/lean-swap && sudo mkswap /mnt/lean-swap >/dev/null && sudo swapon /mnt/lean-swap
+          free -m
       - name: Build the programs (Lean), only when their inputs changed
         if: steps.elf.outputs.cache-hit != 'true'
         run: bash programs/build.sh

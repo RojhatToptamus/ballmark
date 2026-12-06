@@ -261,10 +261,10 @@ ol.steps {
   width: var(--control-xs);
   height: var(--control-xs);
   border-radius: var(--radius-full);
-  background: var(--fill);
-  color: var(--text-2);
+  background: var(--accent);
+  color: var(--on-solid);
   font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -306,74 +306,73 @@ ol.steps {
   font-weight: var(--weight-regular);
 }
 
-.wBallmark {
-  background: var(--fill);
+/* The network is a neutral chip (docs/design/diagrams.md): color stays for the fee path and for long and short. */
+.wBallmark,
+.wSepolia,
+.wWormhole,
+.wSolana {
+  background: var(--fill-active);
   color: var(--text-2);
 }
 
-.wSepolia,
-.wWormhole {
-  background: var(--accent-tint);
-  color: var(--accent);
-}
-
-.wSolana {
-  background: var(--long-tint);
-  color: var(--positive);
-}
-
-/* ---- architecture */
-.arch {
+/* ---- architecture: generated figures (docs/diagrams), one image per theme */
+.figImage {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.zone {
-  fill: var(--fill-subtle);
+.figDark {
+  display: none;
 }
 
-.zoneTitle {
-  fill: var(--text-3);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
+:global(:root[data-theme="dark"]) .figLight {
+  display: none;
 }
 
-.box {
-  fill: var(--surface-panel);
-  stroke: var(--line);
-  stroke-width: 1;
+:global(:root[data-theme="dark"]) .figDark {
+  display: block;
 }
 
-.boxTitle {
-  fill: var(--text);
-  font-size: var(--text-body);
-  font-weight: var(--weight-medium);
+/* Click to open a generated figure at full size, on the page color; any click or Esc closes it. */
+.zoomIn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
 }
 
-.boxSub {
-  fill: var(--text-3);
-  font-size: var(--text-caption);
+.zoomOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+  background: var(--surface-page);
+  animation: zoom-fade var(--dur-2) var(--ease-out);
 }
 
-.edge,
-.edgeDashed {
-  fill: none;
-  stroke: var(--icon);
-  stroke-width: 1.5;
+.zoomContent {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+  animation: zoom-fade var(--dur-2) var(--ease-out);
 }
 
-.edgeDashed {
-  stroke-dasharray: 4 4;
+.zoomContent:focus-visible {
+  outline: none;
 }
 
-.arrowHead {
-  fill: var(--icon);
+.zoomContent img {
+  max-width: none;
 }
 
-.edgeLabel {
-  fill: var(--text-2);
-  font-size: var(--text-caption);
+@keyframes zoom-fade {
+  from { opacity: 0; }
 }
 
 .archList {

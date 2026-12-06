@@ -178,6 +178,8 @@
   /* Documentation: the page list and the article column (text stays at --w-prose, figures use the column). */
   --w-docs-nav: 208px;
   --w-docs: 720px;
+  /* Generated diagrams (docs/diagrams): their drawn width. In the docs they grow into the space right of the column. */
+  --w-figure: 1160px;
   --w-field: 360px;
   --w-fact: 256px;
   --w-search: 280px;
