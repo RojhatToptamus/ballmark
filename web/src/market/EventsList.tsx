@@ -3,14 +3,13 @@
 import type { MarketEvent } from "@ballmark/sdk/api-types";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
-import { describeFailure } from "../lib/failure";
 import type { ReactNode } from "react";
 import { ago, DASH, fullTime, percentE6, shortAddress, units, usdc } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useEvents } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Loading } from "../ui/states";
+import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { Term } from "../ui/Tip";
 import { RAW_BASIS } from "./rawBasis";
 import { ListMore } from "./ListMore";
@@ -92,12 +91,12 @@ export function EventsList() {
   const events = useEvents();
   const { network, config } = useNetwork();
   const now = useNow(5_000);
-  if (!events.data) return events.isError ? <Failure title="Market events unavailable">{describeFailure(events.error)}</Failure> : <Loading />;
+  if (!events.data) return events.isError ? <Failure title="Market events unavailable" error={events.error} /> : <Loading />;
   const items = events.data.pages.flatMap((p) => p.items);
   if (items.length === 0) return <Empty title="No market events yet">The opening, liquidations, auto-deleveraging and transfer fixings appear here.</Empty>;
   return (
     <>
-      {events.isError && <Delayed>Not updated: {describeFailure(events.error)}</Delayed>}
+      <Stale error={events.isError ? events.error : null} />
       <div className={t.scroll}>
         <table role="table" className={`${t.table} ${t.stack}`}>
           <thead role="rowgroup">

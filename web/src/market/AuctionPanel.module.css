@@ -1,0 +1,87 @@
+/* The opening auction in the chart's place (DESIGN.md 10.5). It takes the height of its content: holding the chart's
+   height would leave an empty gap between the figures and the steps. The page changes shape once, when the market
+   opens and the chart replaces this view. The indicative price is the region's one display value. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.value {
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Without a price the line keeps the display height and says so in words, quietly. */
+.none {
+  color: var(--text-3);
+  font-size: var(--text-lead);
+  letter-spacing: normal;
+}
+
+.sub {
+  min-height: var(--leading-body);
+  color: var(--text-2);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.facts dt {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.facts dd {
+  font-variant-numeric: tabular-nums;
+}
+
+/* How it works follows the figures: what changes first, then what stays. */
+.how {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--fill-subtle);
+}
+
+.howTitle {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-6);
+  color: var(--text-2);
+  list-style: decimal;
+}
+
+.steps li::marker {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}

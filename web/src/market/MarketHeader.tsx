@@ -5,13 +5,12 @@ import { ORDER_FLAG } from "@ballmark/sdk";
 import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { useNow } from "../hooks/useNow";
 import { Avatar } from "../identity/Avatar";
-import { describeFailure } from "../lib/failure";
-import { ago, DASH, eurMillions, fullTime, integer, percentBps, percentE6, price, units, usdc, withSign } from "../lib/format";
+import { ago, fullTime, integer, percentBps, percentE6, units, usdc, withSign } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useBlockTime, useBook, useLiveMarketState } from "../network/queries";
 import { Eur, Num } from "../ui/Num";
-import { Delayed, Skeleton } from "../ui/states";
+import { Failure, Skeleton, Stale } from "../ui/states";
 import { Tag } from "../ui/Tag";
 import { Button } from "../ui/Button";
 import { ChevronDown } from "../ui/icons";
@@ -22,10 +21,11 @@ import s from "./MarketHeader.module.css";
 
 export function MarketHeader() {
   const { config } = useNetwork();
-  const { query: state, data: st, fromChain } = useLiveMarketState();
+  const { query: state, data: st } = useLiveMarketState();
   const c = config.data;
   const status = c && st ? marketStatus(st, c.market.params) : null;
   const player = c?.market.player;
+  const pre = st?.phase === "PRE_OPENING";
   const facts = player ? [player.club, player.position, player.fictional ? "Fictional player" : null].filter(Boolean).join(" · ") : null;
 
   return (
@@ -41,54 +41,23 @@ export function MarketHeader() {
             <p className={s.facts}>{facts ?? <Skeleton width="28ch" />}</p>
           </div>
         </div>
-        {st?.phase === "PRE_OPENING" && (
-          <div className={s.price}>
-            <OpeningHeadline />
-          </div>
-        )}
       </div>
 
-      {st && c ? <Stats state={st} config={c} /> : state.isError ? null : <StatsSkeleton />}
+      {/* Before the opening the chart region shows the auction (AuctionPanel): the header names the market only. */}
+      {pre ? null : st && c ? <Stats state={st} config={c} /> : state.isError ? null : <StatsSkeleton />}
 
       {/* A fee on its way (market open) or the walk. A paused oracle keeps its own note beside a fee on its way. */}
       {st && c && (st.phase.startsWith("FIXING_") || (st.phase === "OPEN" && st.activeClaimId !== null)) && (
         <FixingBanner state={st} maxMoveBps={c.market.params.maxMoveBps} />
       )}
-      {status?.note && !st?.phase.startsWith("FIXING_") && (
+      {status?.note && !pre && !st?.phase.startsWith("FIXING_") && (
         <p className={s.note} data-tone={status.tone}>
           {status.note}
         </p>
       )}
-      {st?.phase === "PRE_OPENING" && <AuctionLine />}
       {st?.phase === "OPEN" && <OpeningNote mark={st.markPrice} />}
-      {state.isError && (
-        <Delayed>
-          {!st && "Market state unavailable. "}
-          {describeFailure(state.error)}{" "}
-          {st && (fromChain ? "The mark, the band, open interest and the oracle age are read from the chain. The market phase is from the last successful read." : "The values shown are from the last successful read.")}
-        </Delayed>
-      )}
+      {st ? <Stale error={state.isError ? state.error : null} /> : state.isError && <Failure title="Market state unavailable" error={state.error} compact />}
     </div>
-  );
-}
-
-/** Before the opening the headline is the auction's indicative price; the market has no traded price yet. */
-function OpeningHeadline() {
-  const auction = useAuction();
-  const indicative = auction.data?.indicativePrice ?? null;
-  return (
-    <>
-      <p className={s.priceValue} title={indicative ? price(BigInt(indicative)) : undefined}>
-        {auction.isPending ? <Skeleton width="5ch" /> : <Num>{indicative ? eurMillions(BigInt(indicative)) : DASH}</Num>}
-      </p>
-      <p className={s.priceLine}>
-        <span className={s.priceLabel}>
-          <Term definition="The price at which the opening auction matches the most size now, from the resting orders. The operator opens the market at the auction price. Until then the market has no traded price.">
-            Indicative opening price
-          </Term>
-        </span>
-      </p>
-    </>
   );
 }
 
@@ -208,25 +177,6 @@ function OracleAge({ slot, ageSlots }: { slot: number; ageSlots: number }) {
     <time dateTime={new Date(time * 1000).toISOString()} title={fullTime(time * 1000)}>
       {ago(time * 1000, now)}
     </time>
-  );
-}
-
-/** Before the opening: how much the resting orders match at the indicative price. */
-function AuctionLine() {
-  const { data: auction, isPending } = useAuction();
-  // Held with a skeleton line while the auction loads, so the page below does not move when it arrives.
-  if (isPending) return <Skeleton width="min(56ch, 100%)" className={`${s.note} ${s.noteSkeleton}`} />;
-  if (!auction?.preOpening) return null;
-  return (
-    <p className={s.note}>
-      {auction.indicativePrice ? (
-        <>
-          At the indicative opening price, <Num>{units(BigInt(auction.matchedQty), "floor")}</Num> units of resting orders match.
-        </>
-      ) : (
-        "Bids and asks do not cross yet, so there is no indicative opening price."
-      )}
-    </p>
   );
 }
 

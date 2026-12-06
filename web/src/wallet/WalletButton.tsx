@@ -1,4 +1,4 @@
-// The navbar's wallet control (DESIGN.md 10.1). Disconnected: "Connect wallet". Connected: the short address, which
+// The navbar's wallet control (DESIGN.md 10.1). Disconnected: "Connect". Connected: the short address, which
 // opens the account menu with balances read from chain, the funds actions, the test faucet and the wallet settings.
 // Both states have the same width, so connecting moves nothing.
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -34,8 +34,9 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
 
   if (!publicKey || !wallet) {
     return (
-      <Button variant="primary" className={compact ? s.compact : s.wide} onClick={openConnect} loading={connecting} aria-label="Connect wallet">
-        {compact ? "Connect" : "Connect wallet"}
+      // One short word at every width; the accessible name keeps the object ("Connect wallet").
+      <Button variant="primary" className={compact ? undefined : s.connect} onClick={openConnect} loading={connecting} aria-label="Connect wallet">
+        Connect
       </Button>
     );
   }

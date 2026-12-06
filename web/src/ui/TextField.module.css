@@ -1,0 +1,94 @@
+/* Text field (DESIGN.md 0.6, 0.10). The same filled box as the amount field: fill at rest, hover one step darker,
+   focus the focus fill and the caret, no ring. An error is the one error style: a negative edge inside the box and a
+   message in place of the help line. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+}
+
+.box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .box:hover {
+    background: var(--fill-hover);
+  }
+}
+
+.box:has(.input:focus) {
+  background: var(--fill-focus);
+}
+
+.box[data-invalid] {
+  border-color: var(--negative);
+}
+
+.prefix {
+  flex: none;
+  color: var(--text-3);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(var(--control-md) - 2 * var(--hairline));
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-body);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+/* A shown value (a chosen file name): one line, cut with an ellipsis. */
+.display {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.help,
+.error {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.help {
+  color: var(--text-3);
+}
+
+.error {
+  color: var(--negative);
+}
+
+/* Touch screens: 16 px inputs, so the browser does not zoom on focus. */
+@media (pointer: coarse) {
+  .input {
+    font-size: var(--text-lead);
+  }
+}

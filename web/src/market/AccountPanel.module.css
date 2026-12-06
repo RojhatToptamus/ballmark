@@ -143,16 +143,8 @@
   transform: rotate(180deg);
 }
 
-/* The account block keeps one height while loading, without an account and loaded: three rows, the panel gap and
-   the disclosure row. */
-.reserve,
-.none {
+/* While the snapshot loads, the block holds the loaded block's height: three rows, the panel gap and the disclosure
+   row. Without collateral the steps take their own height: they appear only after the user acted (connected). */
+.reserve {
   min-height: calc(4 * var(--control-sm) + var(--space-2));
-}
-
-.none {
-  padding: var(--space-1) 0;
-  color: var(--text-3);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
 }

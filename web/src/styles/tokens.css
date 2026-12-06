@@ -7,16 +7,16 @@
 
   /* ---- neutral ramp, light. Private: components use the roles. */
   --gray-0: oklch(1 0 0);
-  --gray-1: oklch(0.972 0.003 255);
-  --gray-2: oklch(0.968 0.003 255);
-  --gray-3: oklch(0.955 0.004 255);
-  --gray-4: oklch(0.935 0.005 255);
-  --gray-5: oklch(0.915 0.006 255);
-  --gray-6: oklch(0.915 0.005 255);
+  --gray-1: oklch(0.965 0.004 255);
+  --gray-2: oklch(0.955 0.004 255);
+  --gray-3: oklch(0.940 0.005 255);
+  --gray-4: oklch(0.922 0.006 255);
+  --gray-5: oklch(0.905 0.007 255);
+  --gray-6: oklch(0.905 0.006 255);
   --gray-7: oklch(0.870 0.007 255);
   --gray-8: oklch(0.650 0.010 255);
   --gray-9: oklch(0.600 0.012 255);
-  --gray-10: oklch(0.520 0.013 255);
+  --gray-10: oklch(0.505 0.013 255);
   --gray-11: oklch(0.440 0.014 255);
   --gray-12: oklch(0.200 0.012 255);
 
@@ -31,10 +31,10 @@
   --fill-active: var(--gray-5);
   /* A focused field moves one step away from the surface behind it (DESIGN.md 0.5): darker in light, lighter in dark.
      It never takes the color of the page or a panel, so a focused field never disappears into its background. */
-  --fill-focus: oklch(0.945 0.005 255);
+  --fill-focus: oklch(0.930 0.006 255);
   /* Overlays for transparent controls (ghost buttons, rows, menu items). */
-  --surface-hover: oklch(0.200 0.012 255 / 0.045);
-  --surface-active: oklch(0.200 0.012 255 / 0.085);
+  --surface-hover: oklch(0.200 0.012 255 / 0.05);
+  --surface-active: oklch(0.200 0.012 255 / 0.09);
   /* Lines remain in four places only (0.5): the navbar edge, the tab indicator, a dark overlay's edge, a sticky
      dialog footer. */
   --line: var(--gray-6);
@@ -272,12 +272,12 @@
   color-scheme: dark;
 
   --gray-0: oklch(0.195 0.006 255);
-  --gray-1: oklch(0.160 0.005 255);
-  --gray-2: oklch(0.215 0.006 255);
-  --gray-3: oklch(0.240 0.007 255);
-  --gray-4: oklch(0.262 0.008 255);
-  --gray-5: oklch(0.285 0.009 255);
-  --gray-6: oklch(0.270 0.007 255);
+  --gray-1: oklch(0.150 0.005 255);
+  --gray-2: oklch(0.232 0.007 255);
+  --gray-3: oklch(0.270 0.008 255);
+  --gray-4: oklch(0.292 0.009 255);
+  --gray-5: oklch(0.315 0.010 255);
+  --gray-6: oklch(0.285 0.008 255);
   --gray-7: oklch(0.320 0.008 255);
   --gray-8: oklch(0.500 0.010 255);
   --gray-9: oklch(0.600 0.011 255);
@@ -285,9 +285,9 @@
   --gray-11: oklch(0.790 0.009 255);
   --gray-12: oklch(0.960 0.004 255);
 
-  --surface-raised: oklch(0.305 0.009 255);
-  --surface-overlay: oklch(0.235 0.007 255);
-  --fill-focus: oklch(0.275 0.008 255);
+  --surface-raised: oklch(0.310 0.010 255);
+  --surface-overlay: oklch(0.220 0.007 255);
+  --fill-focus: oklch(0.300 0.009 255);
   --surface-hover: oklch(0.960 0.004 255 / 0.05);
   --surface-active: oklch(0.960 0.004 255 / 0.09);
   --line-overlay: oklch(0.960 0.004 255 / 0.08);

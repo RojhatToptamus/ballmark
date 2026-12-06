@@ -5,10 +5,10 @@ in both themes, without a wallet and with a funded test wallet (one position, on
 entries). Layout shift was measured in Chrome (largest session window of `layout-shift` entries, as web-vitals
 computes CLS) for the first 5 seconds after load. The screenshots are local and are not committed.
 
-Each row names the problem, where it is, and the fix. Rows 1 to 11 are the owner's list. The rows after them are
+Each row names the problem, where it is, and the fix. Rows 1 to 11 are the reported problems. The rows after them are
 additional findings.
 
-## The owner's list
+## Reported problems
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
@@ -20,7 +20,7 @@ additional findings.
 | 6 | The primary button is a very dark green (`--brand-strong`, oklch 0.30 0.06 160, near #123a26) in light mode. It is used for "Connect wallet", "Propose a transfer", "Create trading account" and the skip link. Next to the Long button it reads as a second, heavier "buy" button. The book depth bars in dark mode are saturated and compete with the prices. | `ui/Button`, `app/AppShell`, `market/OrderBook` | Green and red only mean up and down (long and short). The primary button becomes ink: near-black in light mode, near-white in dark mode. Links, focus and selection use a blue accent. Depth bars use the low-chroma tints. Every color is a role token with measured contrast. |
 | 7 | `DESIGN.md` is a list of values more than a system. It has no neutral ramp (each gray is picked per use), no elevation scale, no z-index scale in the document, no motion tokens beyond three durations, and no component specs for states (hover, pressed, disabled, loading). The code has 290 raw pixel values in CSS modules. | `DESIGN.md`, all `*.module.css` | Rewrite `DESIGN.md` as a system: type scale, 4 px spacing scale, sizes, radius, elevation, a 12-step neutral ramp per theme, semantic roles, z-index layers, motion tokens, component specs and a glossary. Components use tokens only. A unit test fails on raw hex, `oklch()` or pixel values in CSS modules, and checks the contrast of the role pairs in both themes. |
 | 8 | Portfolio: the summary row repeats equity, withdrawable and P&L, and the account panel on the right repeats them again. The activity table has four loosely aligned columns, with slots and relative times mixed in one column, wide gaps, hashes as the only link, and no grouping by day. At 768 px the page scrolls 90 px sideways. | `pages/PortfolioPage`, `market/ActivityList`, `market/AccountPanel` | Redesign: one account overview (equity, withdrawable, P&L since deposit, wallet balances) with deposit and withdraw, then position, open orders and activity. Activity is grouped by day, each row has an icon-free type label, a one-line description, the signed amount in a right-aligned column, and the time. The transaction links to the explorer from its own column. Empty states say what will appear and what to do. |
-| 9 | There is no markets index. | `app/router` | A Markets page at `/` with a table on desktop and cards on mobile, with sort and search. It reads `GET /markets` (agreed with the lead during this work), which carries the indexer's 24-hour figures with known coverage. The 24 h change and the 24 h volume are shown only when indexed history covers the period. Otherwise the page shows "—" and the reason. |
+| 9 | There is no markets index. | `app/router` | A Markets page at `/` with a table on desktop and cards on mobile, with sort and search. It reads `GET /markets` (added to the API for this page), which carries the indexer's 24-hour figures with known coverage. The 24 h change and the 24 h volume are shown only when indexed history covers the period. Otherwise the page shows "—" and the reason. |
 | 10 | A market has no visual identity. | everywhere the player is named | A deterministic avatar: a football-kit pattern (plain, stripes, hoops, halves, sash or quarters) in two tones derived from the club name, with the player's initials. The market id breaks ties. No club logos and no photos. |
 | 11 | Labels, colors, spacing, radii and feedback are chosen per screen. Examples: three button heights, two input styles, section titles at 20 px on Portfolio and 14 px on the market page, captions at 12 and 13 px, gaps of 6, 10, 14 and 18 px that are not on the 4 px scale. | all CSS modules | One system in `DESIGN.md` and `styles/tokens.css`, and components built only from it. |
 
@@ -84,7 +84,7 @@ Status of the findings:
 
 ## Second round
 
-The owner's follow-up asked for no sideways jump from the scrollbar, a stronger Markets page (sparklines, search,
+A follow-up review asked for no sideways jump from the scrollbar, a stronger Markets page (sparklines, search,
 watchlist, one column grid), a new mark and a finer finish. The measurements below use classic 15 px scrollbars, as a
 mouse user sees them (headless Chrome draws overlay scrollbars that take no space). Each cell shows light / dark.
 
@@ -107,7 +107,7 @@ page).
 
 ## Round five: one system, less on screen
 
-The owner asked for one coherent system with the order book and the shared dropdown as the reference, fewer values
+This round aims at one coherent system with the order book and the shared dropdown as the reference, fewer values
 and fewer lines on every page, and nothing hidden that a safe decision needs. The rules are in DESIGN.md 8.3 (a local
 file). Per page, what was removed, what was moved and why:
 
@@ -182,8 +182,8 @@ file). Per page, what was removed, what was moved and why:
 
 ## Round six: review before the rebuild (4 December)
 
-The owner asked to stop fixing one thing at a time and to rethink the whole design. This review comes first. The
-foundations it leads to are in `DESIGN.md` (version 3, a proposal until the owner approves the system canvas).
+This round stops fixing one thing at a time and rethinks the whole design. This review comes first. The
+foundations it leads to are in `DESIGN.md` (version 3, at first a proposal shown on a system canvas).
 
 What I looked at:
 
@@ -248,7 +248,7 @@ rolling number, the dropdown and its phone sheet, and the order book's density.
 
 ## Round six: the rebuild on version 3 (4 December)
 
-The owner approved the version 3 system canvas. Every screen now uses the tokens and components of `DESIGN.md`
+Version 3 of the system was approved. Every screen now uses the tokens and components of `DESIGN.md`
 section 0. The token test enforces the system: AA contrast for every text pair in both themes, colors inside sRGB, no
 literal colors, lengths or durations in a module, and no token that `tokens.css` does not define.
 
@@ -287,3 +287,42 @@ literal colors, lengths or durations in a module, and no token that `tokens.css`
   its top line. The phone drawer is an overlay surface without a line under its links.
 - Menus and dialogs: the overlay surface; menu groups are separated by space instead of lines; dialog titles are
   16 px medium; dialogs have 20 px corners.
+
+## Round seven: review of the live site (6 December)
+
+A review of the live market page and the transfer proposal dialog found the problems below. Each problem was reproduced on the live
+site (devnet, signed out and with a fresh test wallet) and on a local validator with a market in the opening
+auction, at 1440 and 375 px in both themes, before any change. The captures are local and are not committed.
+
+| # | Problem | Root cause | Where else | Fix and reason |
+|---|---|---|---|---|
+| 1 | One outage of the market service showed the same message three times: in the market header, under the chart and in the order book. | Every region rendered its own `Delayed` note from its own failed query, and an outage fails every query at once. The header added a fourth sentence about values read from the chain. | The account panel, the tabs (position, orders, trades, activity, market events), the portfolio overview, the markets table, the transfers list, the transfer page, and the configuration message on the market page. | One notice in the app frame explains an outage of the market service or the RPC node (`network/outage.ts`). Regions keep their last values and say nothing more; a region with nothing to show has a short title only. A failure that belongs to one region (a decode error, a 404) is still explained in that region. The rule is DESIGN.md 0.8. Removing the inline notes also removes three layout shifts during an outage. |
+| 2 | Without a trading account, the Account card showed one line and then a large blank area. | The card reserved the height of a loaded account (four rows) for the no-account state, so that nothing moved when an account appeared. That state ends only by the user's own action, so the reservation protected against nothing (DESIGN.md 0.5, message lines). | The same "No trading account yet" text was repeated in the tabs. The phone's position summary showed "No open position" right above the tabs, which said it again. | The card shows the setup steps in their own height while the account has no collateral. The tabs show their plain empty states. The phone summary appears only with an open position. |
+| 3 | A new wallet saw a disabled "Create trading account" with a small faucet hint; the faucet sat at the bottom of another card. | The ticket knew only two setup steps (account, deposit). Getting funds was not a step: it was a reason under a disabled button, pointing elsewhere. | The phone trade bar offered Long and Short to a wallet that could not trade. The portfolio told the user to use "the ticket on a market page". | One hook (`market/setup.ts`) decides the next of four steps: connect, get test funds, create the trading account, deposit. The ticket's main button performs the step and its reason line says "Step n of 4". The account card shows the steps as a checklist, without a second button. On phones the trade bar is the step's button. The faucet appears as its own action once funds are no longer the next step. After the deposit the ticket trades; the position tab closes; the account card withdraws. |
+| 4 | "No resting orders" sat in the middle of a tall empty column. | The empty book replaced the whole table with a centered message, so the column lost its structure. | Empty states on the Transfers page, the transfer page and the portfolio without a wallet sat on the page tone, outside a panel. | The book keeps its header and middle row in every state; each empty side says "No buy orders" or "No sell orders" next to the middle row. During the opening auction the middle row says "Nothing fills before the opening". An empty book takes the height of those rows, so its panel ends under them instead of standing as a tall empty column. Orders arriving later grow it without moving anything, because the chart beside it is taller and nothing sits under it. Empty, loading and error states now sit inside their panels everywhere. |
+| 5 | Before the opening: a lone dash for the indicative price, two paragraphs, a Details menu and a flat chart line. | The header carried the auction (price, note, auction line) while the chart plotted the deployment's placeholder mark, a price nobody traded. | The chart's readout called the placeholder "Mark" with a 0.00% change. The markets index said "Pre-opening" and the header "Pre-opening auction" for the same state. | Before the opening the chart region shows the opening auction: the indicative opening price as the lead value (or "No price yet"), the matched size or "Bids and asks do not cross yet", the resting size on each side, and three short steps of how the opening works. The view takes its content's height: holding the chart's height left an empty gap between the figures and the steps. The page changes shape once, when the market opens. The header names the market and its state only. After the opening the chart starts at the opening; updates before it are not plotted. One term everywhere: "Opening auction". |
+| 6 | The proposal dialog looked amateur: a long introduction, the fee placeholder "75000000", unclear labels, a Link / Upload switch unlike other controls with a foreign focus ring, the browser's "Choose File", and uneven spacing. | The form used its own input styles, a segmented control for a choice that is really one field, and a native file input. Help lines existed for two of five fields. | The segmented control's keyboard ring sat outside the segment everywhere. In dark mode a segmented track inside a dialog had the dialog's own color and disappeared. | A shared `TextField` (label, filled box, one help or error line, fixed 8 px gaps, 24 px between fields). The fee has a € prefix and grouped digits while typing, and reads back as "€75.00m, +x% from the current mark". Labels say what to enter: Transfer fee, Published by, Official document, Proposed by, each with a help line that says why it is asked. Every field is required; "Proposed by", the one a user can doubt, says "Required" in its help line. One document field takes a link or, through an "Upload a file" button raised inside the field, a file; a chosen file shows its name, size and Remove. The introduction is one sentence. The segment's ring is drawn inside the segment. |
+| 7 | Copy, spacing and states drifted between screens. | No rule for errors, stale data, empty states or forms in DESIGN.md. | "Test funds have no value" said up to three times on one screen during setup; "Positions are 1x" in the ticket and again in the empty positions tab; "A proposal changes nothing" on the Transfers page and in its dialog; three "Connect a wallet" prompts on the market page without a wallet. | DESIGN.md 0.8 (errors and stale data), 0.9 (empty states and the first journey) and 0.10 (forms), applied to every screen above. Each repeated sentence now appears once per screen. |
+| 8 | The grey page, a grey header and a grey button on it: weak contrast and no hierarchy. | The navbar used the page tone (L 0.972) and its wallet button the fill (L 0.955): 1.04:1. Fills and surfaces were a few thousandths apart; in dark mode the overlay (L 0.235) was almost the fill (L 0.240). | Fields and segmented tracks in dialogs in dark mode; the "Upload a file" button inside a filled field. | The navbar keeps the page tone, and the connected wallet on it takes the panel surface (white in light mode), so it stands out. A white navbar was tried and dropped: it also showed the scrollbar gutter as a grey strip. The disconnected wallet button says "Connect". Light: page 0.965, panels 1.000, fills 0.940 / 0.922 / 0.905. Dark: page 0.150, panels 0.195, overlay 0.220, fills 0.270 / 0.292 / 0.315. A control inside a fill is raised. `tokens.test.ts` now checks that every fill state stands apart from the page, the panel and the overlay, and the panel from the page. |
+
+### Measured contrast after the change
+
+WCAG 2.2 contrast ratios, computed from the tokens in `tokens.css` (the same method as `tokens.test.ts`).
+
+| Pair | Light | Dark |
+|---|---|---|
+| `--text` on `--surface-panel` | 18.10 | 16.28 |
+| `--text-2` on `--surface-panel` | 7.76 | 9.46 |
+| `--text-3` on `--surface-panel` | 5.87 | 6.35 |
+| `--text-3` on `--surface-page` | 5.30 | 6.83 |
+| `--text` on `--fill` | 15.18 | 13.41 |
+| `--text-3` on `--fill` | 4.92 | 5.23 |
+| `--text-3` on `--fill-hover` | 4.66 | 4.87 |
+| `--on-ink` on `--ink` (primary button) | 18.10 | 17.16 |
+| `--positive` on `--positive-tint` (done step) | 4.60 | 7.93 |
+| `--fill` on `--surface-panel` (a secondary control on a panel) | 1.19 | 1.21 |
+| `--surface-panel` on `--surface-page` (the connected wallet on the navbar) | 1.11 | 1.08 |
+| `--fill` on `--surface-overlay` (a field in a dialog) | 1.19 | 1.15 |
+
+Every text pair meets AA (4.5:1). Fills are not 3:1 boundaries: every filled control is identified by its label or
+its placeholder, which meet AA, as in the references.

@@ -5,16 +5,14 @@ import type { Activity } from "@ballmark/sdk/api-types";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
 import { useNow } from "../hooks/useNow";
-import { describeFailure } from "../lib/failure";
 import { DASH, fullTime, shortAddress, units, usdc } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useActivity } from "../network/queries";
 import { External } from "../ui/icons";
 import { Eur, Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Loading } from "../ui/states";
+import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { InfoTip, Term } from "../ui/Tip";
-import { ConnectFirst } from "./ConnectFirst";
 import { ListMore } from "./ListMore";
 import { RAW_BASIS } from "./rawBasis";
 import t from "./table.module.css";
@@ -133,8 +131,9 @@ export function ActivityList() {
   const activity = useActivity(publicKey);
   const { network, config } = useNetwork();
   const now = useNow(60_000);
-  if (!publicKey) return <ConnectFirst what="your activity" />;
-  if (!activity.data) return activity.isError ? <Failure title="Activity unavailable">{describeFailure(activity.error)}</Failure> : <Loading />;
+  // Without a wallet the list is empty: the account panel and the ticket already ask to connect.
+  if (!publicKey) return <Empty title="No activity yet">Deposits, trades and withdrawals of this wallet appear here, each with its transaction.</Empty>;
+  if (!activity.data) return activity.isError ? <Failure title="Activity unavailable" error={activity.error} /> : <Loading />;
   const items = activity.data.pages.flatMap((p) => p.items);
   // With every page loaded and no account creation in it, the indexer did not see the start of this wallet.
   const incomplete = !activity.hasNextPage && !items.some((a) => a.type === "account_created");
@@ -162,7 +161,7 @@ export function ActivityList() {
 
   return (
     <>
-      {activity.isError && <Delayed>Not updated: {describeFailure(activity.error)}</Delayed>}
+      <Stale error={activity.isError ? activity.error : null} />
       <div className={t.scroll}>
         <table className={`${t.table} ${t.stack} ${t.list} ${s.table}`}>
           <thead>

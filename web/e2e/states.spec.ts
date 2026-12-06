@@ -5,29 +5,33 @@ import { gotoMarket } from "./wallet";
 // Blocked actions and failure states. Outages of the market service are simulated by intercepting its requests in
 // the browser; the chain and the guardian keep running.
 
-test("a wallet without SOL is told to get test funds before it creates an account", async ({ page }) => {
+test("a new wallet without funds gets the faucet as its next step, in the ticket and in the steps", async ({ page }) => {
   await gotoMarket(page);
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   const ticket = page.getByRole("complementary", { name: "Trade" });
-  await expect(ticket.getByRole("button", { name: "Create trading account" })).toBeDisabled();
-  const reason = ticket.getByText(/^Needs [\d.]+ SOL for rent and fees: use the faucet$/);
-  await expect(reason).toBeVisible();
-  // The ticket reserves one line for a reason that appears without input; this one must fit it.
-  expect((await reason.boundingBox())!.height, "the reason fits one line").toBeLessThanOrEqual(20);
+  await expect(ticket.getByRole("button", { name: "Get test funds" })).toBeEnabled();
+  const note = ticket.getByText(/^Step 2 of 4: /);
+  await expect(note).toBeVisible();
+  // The ticket reserves one line under its button; the step's note must fit it.
+  expect((await note.boundingBox())!.height, "the note fits one line").toBeLessThanOrEqual(20);
+  const steps = page.getByRole("list", { name: "Steps before your first trade" });
+  await expect(steps.locator('[aria-current="step"]')).toContainText("Get test funds");
+  // The faucet is offered once: the account panel does not repeat the ticket's button.
+  await expect(page.getByRole("button", { name: "Get test funds" })).toHaveCount(1);
 });
 
-test("when the market service stops answering, the last values stay and say they are delayed", async ({ page }) => {
+test("when the market service stops answering, one notice explains it and the last values stay", async ({ page }) => {
   await gotoMarket(page);
-  // Present once the book has loaded, whatever the deployment's orders are.
-  await expect(page.getByRole("table", { name: "Order book" }).or(page.getByText("No resting orders"))).toBeVisible();
+  await expect(page.getByRole("table", { name: "Order book" })).toBeVisible();
   await page.route("**/api/**", (route) => route.abort());
-  await expect(page.getByText(/^Not updated: The market service cannot be reached/)).toBeVisible();
+  // One problem, explained once: the frame's notice, and no region repeats it.
+  await expect(page.getByText(/^The market service is not answering\./)).toHaveCount(1);
+  await expect(page.getByText(/Not updated|cannot be reached/)).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Order book" })).toBeVisible();
   // The network control in the navbar turns into a warning.
   await expect(page.getByRole("button", { name: /test network\. (Market data is delayed|The market service does not answer|Market data is unavailable)\./ })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // The chain still answers, so the values the market account holds are read from it.
-  await expect(page.getByText(/The mark, the band, open interest and the oracle age are read from the chain\./)).toBeVisible();
 });
 
 test("a stale oracle shows the market as paused, not as open", async ({ page, request }) => {
@@ -58,7 +62,8 @@ test("without its configuration the market page says it is unavailable", async (
   await page.route("**/api/config", (route) => route.fulfill({ status: 503, body: "" }));
   await gotoMarket(page);
   await expect(page.getByRole("heading", { name: "Market unavailable" })).toBeVisible();
-  await expect(page.getByText(/The market service cannot be reached right now/)).toBeVisible();
+  // The cause is the outage, explained once by the frame's notice.
+  await expect(page.getByText(/^The market service is not answering\./)).toHaveCount(1);
 });
 
 test("while the network is not identified, no page renders and nothing can be signed", async ({ page, request }) => {

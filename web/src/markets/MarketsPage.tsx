@@ -6,7 +6,6 @@ import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { Avatar } from "../identity/Avatar";
-import { describeFailure } from "../lib/failure";
 import { changePercentE6, DASH, eurMillions, price, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
@@ -96,7 +95,9 @@ export function MarketsPage() {
       </header>
 
       {markets.isError && !markets.data ? (
-        <Failure title="Markets unavailable">{describeFailure(markets.error)}</Failure>
+        <div className={s.tablePanel}>
+          <Failure title="Markets unavailable" error={markets.error} compact />
+        </div>
       ) : (
         <>
           <div className={s.tablePanel}>

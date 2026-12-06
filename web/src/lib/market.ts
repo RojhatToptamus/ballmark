@@ -27,7 +27,7 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
   switch (s.phase) {
     case "PRE_OPENING":
       return {
-        ...base, label: "Pre-opening auction", tone: "neutral",
+        ...base, label: "Opening auction", tone: "neutral",
         note: "Orders can rest in the book. Trading starts when the operator opens the market at the auction price.",
         openBlocked: "Opens after the auction",
       };

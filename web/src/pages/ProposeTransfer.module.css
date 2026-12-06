@@ -1,75 +1,59 @@
+/* The proposal form (DESIGN.md 0.10): fields 24 px apart, each field's label, box and help line 8 px apart. */
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
 }
 
-.field {
+/* The player is fixed by the market: shown as a value, not as a field. */
+.player {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  gap: var(--space-1);
 }
 
-.label {
-  padding: 0;
-  color: var(--text-3);
+.playerLabel {
+  color: var(--text-2);
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
   font-weight: var(--weight-medium);
 }
 
-.value {
+.playerName {
   font-weight: var(--weight-medium);
 }
 
-.input {
-  height: var(--control-md);
-  padding: 0 var(--space-3);
-  border: var(--hairline) solid transparent;
-  border-radius: var(--radius-md);
-  background: var(--fill);
-  color: var(--text);
-  transition: background-color var(--dur-1) var(--ease);
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+.fileSize {
+  color: var(--text-3);
+}
+
+/* A button inside the 40 px field sits 4 px from its edge: its corners follow the field's (10 minus 4, DESIGN.md 0.4). */
+.endButton {
+  flex: none;
+  border-radius: var(--radius-xs);
+}
+
+/* Inside a filled field the field is the track: the button is raised out of it, like a segmented thumb (0.5). A
+   filled button would take the field's own color and disappear. */
+.endButton:not(:disabled) {
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .input:hover {
-    background: var(--fill-hover);
+  .endButton:not(:disabled):hover {
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: var(--shadow-overlay);
   }
-}
-
-.input:focus {
-  background: var(--fill-focus);
-}
-
-.input[aria-invalid="true"] {
-  border-color: var(--negative);
-}
-
-.file {
-  font-size: var(--text-body);
-}
-
-.note,
-.problem {
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
-}
-
-.note {
-  color: var(--text-3);
 }
 
 .problem {
   color: var(--negative);
-}
-
-@media (pointer: coarse) {
-  .input {
-    font-size: var(--text-lead);
-  }
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }

@@ -6,7 +6,6 @@ import type { MarkPoint, TransferClaimView } from "@ballmark/sdk/api-types";
 import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { useNow } from "../hooks/useNow";
-import { describeFailure } from "../lib/failure";
 import { absolute, changePercentE6, eurMillions, fullTime, integer, price } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
@@ -14,8 +13,9 @@ import { claimLabel } from "../pages/claims";
 import { AnimatedNumber } from "../ui/AnimatedNumber";
 import { Num } from "../ui/Num";
 import { Segmented } from "../ui/Segmented";
-import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Delayed, Empty, Failure, Skeleton, Stale } from "../ui/states";
 import { InfoTip } from "../ui/Tip";
+import { AuctionPanel } from "./AuctionPanel";
 import type { ChartMarker, Direction, Hover, Range } from "./MarkChart";
 import s from "./ChartPanel.module.css";
 
@@ -67,10 +67,14 @@ export function ChartPanel() {
   const bandWidth = state ? (Number(state.band.high) - Number(state.band.low)) / 1e6 : null;
   const [range, setRange] = useState<Range>("1D");
   const store = useMemo(hoverStore, []);
-  // Points without a block time cannot be placed on a time axis; one point per second (the last) is kept.
+  // Points without a block time cannot be placed on a time axis; one point per second (the last) is kept. Updates
+  // before the first opening carry the deployment's placeholder mark, which nobody traded: the line starts at the
+  // opening. When the indexed history does not reach back to the opening, every point is kept.
   const points = useMemo(() => {
+    const all = history.data?.points ?? [];
+    const opening = all.findIndex((p) => p.kind === "opening");
     const bySecond = new Map<number, Timed>();
-    for (const p of history.data?.points ?? []) if (p.blockTime !== null) bySecond.set(p.blockTime, p as Timed);
+    for (const p of opening > 0 ? all.slice(opening) : all) if (p.blockTime !== null) bySecond.set(p.blockTime, p as Timed);
     return [...bySecond.values()];
   }, [history.data]);
   const markers = useMemo(() => chartMarkers(points, fixings.data ?? []), [points, fixings.data]);
@@ -78,6 +82,7 @@ export function ChartPanel() {
   const onMarkerClick = useCallback((id: string) => id !== "opening" && navigate(`/transfers/${encodeURIComponent(id)}`), [navigate]);
 
   const empty = !history.data ? null : points.length === 0;
+  if (state?.phase === "PRE_OPENING") return <AuctionPanel />;
   // "Mark" is the price's label and sits beside the value (DESIGN.md 10.5).
   const markLabel = (
     <div className={s.heading}>
@@ -98,12 +103,10 @@ export function ChartPanel() {
             <MarkChart points={points} from={win.from} to={win.to} direction={win.direction} markers={markers} onMarkerClick={onMarkerClick} onHover={store.set} bandWidth={bandWidth} />
           </Suspense>
         ) : history.isError && !history.data ? (
-          <Failure title="Price history unavailable" fill>
-            {describeFailure(history.error)}
-          </Failure>
+          <Failure title="Price history unavailable" fill error={history.error} />
         ) : empty ? (
           <Empty title="No price history yet" fill>
-            {state?.phase === "PRE_OPENING" ? "The market opens with an auction. The chart starts at the opening price." : "Every point on this chart is a confirmed oracle update. None has been indexed yet."}
+            Every point on this chart is a confirmed oracle update. None has been indexed yet.
           </Empty>
         ) : (
           <div className={s.skeleton} aria-busy="true" />
@@ -113,7 +116,7 @@ export function ChartPanel() {
         <Segmented<Range> size="sm" variant="quiet" label="Time range" value={range} onChange={setRange} options={(["1H", "1D", "1W", "1M", "All"] as const).map((r) => ({ value: r, label: r }))} />
       </div>
       <div className={s.status}>
-        {history.data && history.isError && <Delayed>Not updated: {describeFailure(history.error)}</Delayed>}
+        {history.data && <Stale error={history.isError ? history.error : null} />}
         {history.data && !history.isError && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
       </div>
     </div>

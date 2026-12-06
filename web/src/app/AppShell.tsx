@@ -11,7 +11,9 @@ import { Lockup } from "../identity/Logo";
 import { apiAddressProblem } from "../lib/api";
 import { Button } from "../ui/Button";
 import { Close, MenuIcon } from "../ui/icons";
+import { OutageProvider, useOutage } from "../network/outage";
 import { RegionBoundary } from "../ui/RegionBoundary";
+import { Delayed } from "../ui/states";
 import { WalletButton } from "../wallet/WalletButton";
 import { CreditsLink } from "./Credits";
 import { NetworkControl } from "./NetworkControl";
@@ -33,6 +35,7 @@ export function AppShell() {
   const { pathname } = useLocation();
   const phone = useMediaQuery("(width < 48rem)");
   return (
+    <OutageProvider>
     <div className={s.shell}>
       <a href="#content" className={s.skip}>
         Skip to content
@@ -65,6 +68,9 @@ export function AppShell() {
             <Outlet />
           </RegionBoundary>
         ) : (
+          <>
+          {/* The documentation reads no market data, so only the gated pages explain an outage. */}
+          <OutageNotice />
           <PageGate apiProblem={apiAddressProblem}>
             <RegionBoundary key={pathname} name="This page">
               <div className={s.route}>
@@ -72,6 +78,7 @@ export function AppShell() {
               </div>
             </RegionBoundary>
           </PageGate>
+          </>
         )}
       </main>
       <footer className={s.footer}>
@@ -80,6 +87,25 @@ export function AppShell() {
           <FooterLinks />
         </div>
       </footer>
+    </div>
+    </OutageProvider>
+  );
+}
+
+/**
+ * The one explanation of an outage (DESIGN.md 0.8). Every region that reads from the market service or the RPC node
+ * fails at the same time; they keep their last values and leave the explanation to this notice.
+ */
+function OutageNotice() {
+  const outage = useOutage();
+  if (!outage) return null;
+  return (
+    <div className={s.outage}>
+      <Delayed>
+        {outage === "service"
+          ? "The market service is not answering. Market data shows its last update and refreshes when the service answers again."
+          : "The test network's RPC node is not answering. Balances and positions show their last update and refresh when it answers again."}
+      </Delayed>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 // One transfer claim: where it stands on its way from UMA through Wormhole to the mark, fee, source, the stored
 // official document with its SHA-256, the assertion on UMA, the execution on-chain and every step taken on it.
 import { Link, useParams } from "react-router";
-import { describeFailure } from "../lib/failure";
 import { DASH, eurMillions, fixed, fullTime, integer, shortAddress } from "../lib/format";
 import { lifecycle, stageSummary, type StepState } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
@@ -33,9 +32,13 @@ export function TransferPage() {
       </Link>
       {!c ? (
         claim.isError ? (
-          <Failure title="Transfer unavailable">{describeFailure(claim.error)}</Failure>
+          <div className={s.panel}>
+            <Failure title="Transfer unavailable" error={claim.error} compact />
+          </div>
         ) : (
-          <Loading />
+          <div className={s.panel}>
+            <Loading compact />
+          </div>
         )
       ) : (
         <>

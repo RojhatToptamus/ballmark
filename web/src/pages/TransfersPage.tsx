@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { FIXINGS_LIMIT } from "../lib/api";
-import { describeFailure } from "../lib/failure";
 import { absolute, eurMillions, fixed, fullTime } from "../lib/format";
 import t from "../market/table.module.css";
 import { useFixings } from "../network/queries";
@@ -24,7 +23,7 @@ export function TransfersPage() {
     <div className={s.page}>
       <PageHeader
         title="Transfers"
-        meta="A transfer fee that UMA's optimistic oracle settles as true moves the mark to the disclosed fee. A proposal changes nothing."
+        meta="Officially disclosed transfer fees. A fee moves the mark only after the operator submits it to UMA and nobody disputes it in time."
         actions={
           <Button variant="primary" onClick={() => setProposing(true)}>
             Propose a transfer
@@ -34,7 +33,9 @@ export function TransfersPage() {
       <ProposeTransferDialog open={proposing} onOpenChange={setProposing} />
       {claims ? (
         claims.length === 0 ? (
-          <Empty title="No transfers proposed yet">Proposals appear here with their documents and every decision on them.</Empty>
+          <div className={s.panel}>
+            <Empty title="No transfers proposed yet" compact>Proposals appear here with their documents and every decision on them.</Empty>
+          </div>
         ) : (
           <div className={`${t.scroll} ${s.tablePanel}`}>
             <table role="table" className={`${t.table} ${t.stack} ${t.list}`}>
@@ -82,9 +83,13 @@ export function TransfersPage() {
           </div>
         )
       ) : fixings.isError ? (
-        <Failure title="Transfers unavailable">{describeFailure(fixings.error)}</Failure>
+        <div className={s.panel}>
+          <Failure title="Transfers unavailable" error={fixings.error} compact />
+        </div>
       ) : (
-        <Loading />
+        <div className={s.panel}>
+          <Loading compact />
+        </div>
       )}
     </div>
   );

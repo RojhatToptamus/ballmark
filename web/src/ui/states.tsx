@@ -1,5 +1,7 @@
 // The non-data states of a region: loading (a skeleton of the final size), empty, error and delayed.
 import type { CSSProperties, ReactNode } from "react";
+import { describeFailure } from "../lib/failure";
+import { useExplained } from "../network/outage";
 import { Warning } from "./icons";
 import s from "./states.module.css";
 
@@ -34,12 +36,17 @@ export function Empty({ title, children, action, compact, fill }: StateProps & {
   );
 }
 
-/** A region whose data could not be read. */
-export function Failure({ title, children, compact, fill }: StateProps) {
+/**
+ * A region whose data could not be read. With `error`, the body is the cause, unless the app frame's outage notice
+ * already explains it: then the region shows its title only (DESIGN.md 0.8).
+ */
+export function Failure({ title, children, compact, fill, error }: StateProps & { error?: unknown }) {
+  const explained = useExplained(error);
+  const body = children ?? (error !== undefined && !explained ? describeFailure(error) : null);
   return (
-    <div className={cls(s.empty, s.failure, compact && s.compact, fill && s.fill)} role="status">
+    <div className={cls(s.empty, !explained && s.failure, compact && s.compact, fill && s.fill)} role={explained ? undefined : "status"}>
       <p className={s.emptyTitle}>{title}</p>
-      {children && <p className={s.emptyBody}>{children}</p>}
+      {body && <p className={s.emptyBody}>{body}</p>}
     </div>
   );
 }
@@ -51,6 +58,20 @@ export function Delayed({ children }: { children: ReactNode }) {
       <Warning />
       <span>{children}</span>
     </p>
+  );
+}
+
+/**
+ * Values kept from the last read while refreshing fails. Nothing when the refresh did not fail or when the app frame's
+ * outage notice explains the failure; otherwise one line with the cause.
+ */
+export function Stale({ error, what = "Not updated" }: { error: unknown; what?: string }) {
+  const explained = useExplained(error);
+  if (!error || explained) return null;
+  return (
+    <Delayed>
+      {what}: {describeFailure(error)}
+    </Delayed>
   );
 }
 

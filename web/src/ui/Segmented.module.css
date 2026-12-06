@@ -112,3 +112,8 @@
   font-weight: var(--weight-medium);
   box-shadow: none;
 }
+
+/* The keyboard ring sits inside the segment: an outside ring would cross the track's edge and the next segment. */
+.option:focus-visible {
+  outline-offset: calc(-1 * var(--rule));
+}

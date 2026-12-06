@@ -1,0 +1,81 @@
+/* The first journey's checklist (DESIGN.md 0.9): a numbered marker, the step's title, and one line of detail on the
+   next step only. Done steps are quiet with a check; the next step is ink; later steps are quiet. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--control-xs);
+}
+
+.marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  border-radius: var(--radius-full);
+  background: var(--fill);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.step[data-state="next"] .marker {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.step[data-state="done"] .marker {
+  background: var(--positive-tint);
+  color: var(--positive);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-top: var(--space-1);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+/* The marker is 24 px and the title line 20 px: the 4 px top padding would push the title down, so it is pulled back
+   to share the marker's center. */
+.title {
+  margin-top: calc(-1 * var(--inset));
+  color: var(--text-3);
+}
+
+.step[data-state="next"] .title {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.step[data-state="done"] .title {
+  color: var(--text-2);
+}
+
+.detail {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
