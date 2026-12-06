@@ -152,6 +152,13 @@ const HEADER_FAULTS = `(() => {
   const avatar = header && header.querySelector("svg");
   const facts = header && header.querySelector("dl");
   if (avatar && facts && overlap(avatar.getBoundingClientRect(), facts.getBoundingClientRect())) faults.push("the figures overlap the avatar");
+  // Inside the facts row: no figure is wider than its box, and no two facts (or a fact and the Details button) overlap.
+  if (facts) {
+    for (const dd of facts.querySelectorAll("dd")) if (dd.scrollWidth > dd.clientWidth + 1) faults.push("figure overflows its box: " + dd.textContent.trim() + " needs " + dd.scrollWidth + " of " + dd.clientWidth + " px");
+    const row = facts.parentElement;
+    const items = [...facts.children, ...[...row.children].filter((e) => e !== facts)].map((e) => ({ text: e.textContent.trim(), r: e.getBoundingClientRect() })).filter((e) => e.r.width > 0);
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (overlap(items[i].r, items[j].r)) faults.push("facts overlap: " + items[i].text + " / " + items[j].text);
+  }
   return faults;
 })()`;
 
@@ -166,7 +173,7 @@ test("the player's name stays readable and the header's parts never overlap, fro
   const page0 = await browser.newPage();
   const config = (await (await page0.request.get("/api/config")).json()) as PublicConfig;
   await page0.close();
-  for (const width of [1440, 1366, 1280, 1180, 1024, 900, 768, 375]) {
+  for (const width of [1440, 1366, 1280, 1180, 1024, 900, 768, 390, 375]) {
     const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 } });
     const page = await context.newPage();
     await page.goto(`/markets/${config.market.id}`);
