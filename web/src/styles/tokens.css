@@ -76,14 +76,15 @@
   /* The Ballmark mark only (DESIGN.md 2.1): a fresh tangerine, never a state or a price color in the interface. */
   --brand: oklch(0.72 0.18 52);
 
-  /* ---- player colors (DESIGN.md 2.3): one per player icon. Vivid, never green or red (up and down) and never the
-     brand's tangerine; each stands at least 3:1 apart from the page, the panel and the overlay. */
-  --player-1: oklch(0.585 0.100 185);
-  --player-2: oklch(0.585 0.105 220);
-  --player-3: oklch(0.585 0.190 255);
-  --player-4: oklch(0.585 0.190 285);
-  --player-5: oklch(0.585 0.190 315);
-  --player-6: oklch(0.585 0.190 345);
+  /* ---- player colors (DESIGN.md 2.3): one per player icon, spread around the hue circle (amber, teal, sky, indigo,
+     magenta, raspberry). Never green or red (up and down) and never the brand's tangerine; each stands at least 3:1
+     apart from the page, the panel and the overlay. */
+  --player-1: oklch(0.640 0.135 75);
+  --player-2: oklch(0.585 0.105 180);
+  --player-3: oklch(0.585 0.110 228);
+  --player-4: oklch(0.560 0.190 268);
+  --player-5: oklch(0.585 0.190 318);
+  --player-6: oklch(0.585 0.190 352);
 
   /* ---- chart (read at run time by the chart and passed to Lightweight Charts). The line and its fill take the
      direction color (--positive, --negative, --text-2); these are the rest. */
@@ -306,12 +307,12 @@
   --on-solid: oklch(0.165 0.020 255);
   --brand: oklch(0.76 0.16 55);
 
-  --player-1: oklch(0.700 0.120 185);
-  --player-2: oklch(0.700 0.125 220);
-  --player-3: oklch(0.700 0.155 255);
-  --player-4: oklch(0.700 0.160 285);
-  --player-5: oklch(0.700 0.190 315);
-  --player-6: oklch(0.700 0.190 345);
+  --player-1: oklch(0.780 0.160 75);
+  --player-2: oklch(0.700 0.125 180);
+  --player-3: oklch(0.700 0.135 228);
+  --player-4: oklch(0.680 0.165 268);
+  --player-5: oklch(0.700 0.190 318);
+  --player-6: oklch(0.700 0.190 352);
 
   --chart-fill-opacity: 0.20;
 
