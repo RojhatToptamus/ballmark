@@ -23,7 +23,7 @@ describe("describeTransaction", () => {
   });
   it("reads a limit order's side, size, price and slot", () => {
     const s = describeTransaction(message(placeOrderIxs(chain, owner, { book: Keypair.generate().publicKey }, { side: "ask", price: 5_020_000n, qty: 5_000_000n, index: 2, flags: 0 })), chain)!;
-    expect(s.title).toBe("Place a sell order for 5 units at €5.02m");
+    expect(s.title).toBe("Place a sell order for 5 units at $5.02m");
     expect(s.rows[0].value).toMatch(/^3 of 8/);
   });
   it("reads a cancellation", () => {

@@ -6,13 +6,13 @@ export function Num({ children, className }: { children: string; className?: str
 }
 
 /**
- * A price in running text: "€9.99m", with the exact six-decimal value on hover. Price columns headed "(€m)" use four
+ * A price in running text: "$9.99m", with the exact six-decimal value on hover. Price columns headed "($m)" use four
  * decimals instead, and the exact mark appears in the Mark stat and the ticket.
  */
 export function Eur({ value }: { value: bigint }) {
   return (
-    <span className="num" title={`${exact(value)} (€m)`}>
-      {`€${fixed(value, 2)}m`}
+    <span className="num" title={`${exact(value)} ($m)`}>
+      {`$${fixed(value, 2)}m`}
     </span>
   );
 }

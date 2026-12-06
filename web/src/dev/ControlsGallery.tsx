@@ -4,7 +4,7 @@ import { useState } from "react";
 import { WatchStar } from "../markets/WatchStar";
 import ms from "../markets/MarketsPage.module.css";
 import ts from "../market/Ticket.module.css";
-import { eurMillions } from "../lib/format";
+import { priceMillions } from "../lib/format";
 import { AmountInput } from "../ui/AmountInput";
 import { AnimatedNumber } from "../ui/AnimatedNumber";
 import { Button } from "../ui/Button";
@@ -22,12 +22,12 @@ const Shot = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 );
 
-/** A live value for e2e/number.spec.ts: Rise and Fall change it by EUR 10,000, as a mark update would. */
+/** A live value for e2e/number.spec.ts: Rise and Fall change it by 10,000 of transfer fee (0.01 of the mark), as a mark update would. */
 function NumberDemo() {
   const [v, setV] = useState(23_950_000n);
   return (
-    <section className={s.numberDemo} data-testid="number-demo" data-text={eurMillions(v)}>
-      <span className={s.number} data-testid="number"><AnimatedNumber text={eurMillions(v)} value={v} indicator /></span>
+    <section className={s.numberDemo} data-testid="number-demo" data-text={priceMillions(v)}>
+      <span className={s.number} data-testid="number"><AnimatedNumber text={priceMillions(v)} value={v} indicator /></span>
       <span data-testid="after">after</span>
       <button type="button" data-testid="rise" onClick={() => setV((x) => x + 10_000n)}>Rise</button>
       <button type="button" data-testid="fall" onClick={() => setV((x) => x - 10_000n)}>Fall</button>
@@ -72,7 +72,7 @@ export function ControlsGallery() {
       <Shot name="input"><AmountInput id="g-amount" label="Amount" value="" onChange={() => {}} /></Shot>
       <Shot name="table row">
         <table className={ms.table} style={{ display: "table", width: "100%" }}>
-          <tbody><tr className={ms.row}><td><a href="#row" className={ms.name}>Row that opens a market</a></td><td className={ms.numeric}>€7.48m</td></tr></tbody>
+          <tbody><tr className={ms.row}><td><a href="#row" className={ms.name}>Row that opens a market</a></td><td className={ms.numeric}>$7.48m</td></tr></tbody>
         </table>
       </Shot>
       <Shot name="card">

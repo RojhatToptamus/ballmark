@@ -2,7 +2,7 @@
 // no traded price yet: the mark is the deployment's placeholder, so plotting it would show a price nobody traded. The
 // lead value is the indicative opening price from GET /auction, then the resting size on each side, then how the
 // opening works. Every figure comes from the auction answer; nothing is estimated.
-import { eurMillions, price, units } from "../lib/format";
+import { priceMillions, price, units } from "../lib/format";
 import { useAuction } from "../network/queries";
 import { Num } from "../ui/Num";
 import { Failure, Skeleton } from "../ui/states";
@@ -21,8 +21,8 @@ export function AuctionPanel() {
             Indicative opening price
           </Term>
         </p>
-        <p className={s.value} data-testid="indicative" title={indicative ? `${price(indicative)} (€m)` : undefined}>
-          {!a ? auction.isError ? <span className={s.none}>Not available</span> : <Skeleton width="6ch" /> : indicative ? <Num>{eurMillions(indicative)}</Num> : <span className={s.none}>No price yet</span>}
+        <p className={s.value} data-testid="indicative" title={indicative ? `${price(indicative)} ($m)` : undefined}>
+          {!a ? auction.isError ? <span className={s.none}>Not available</span> : <Skeleton width="6ch" /> : indicative ? <Num>{priceMillions(indicative)}</Num> : <span className={s.none}>No price yet</span>}
         </p>
         <p className={s.sub}>
           {!a ? (auction.isError ? null : <Skeleton width="28ch" />) : indicative ? (

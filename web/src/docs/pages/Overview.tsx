@@ -9,8 +9,8 @@ export function Overview() {
     >
       <Section id="what-you-trade" title="What you trade">
         <p>
-          Each player has one market. Its price, the <strong>mark</strong>, is in millions of euros of transfer fee: a mark of{" "}
-          <N>5.00</N> means <N>€5 million</N>. One unit of a position is worth the mark in test USDC.
+          Each player has one market. Its price, the <strong>mark</strong>, is in millions of dollars of transfer fee: a mark of{" "}
+          <N>5.00</N> means <N>$5 million</N>. One unit of a position is worth the mark in test USDC.
         </p>
         <p>
           A long gains when the mark rises and a short gains when it falls. Positions are 1x: a long of <N>300</N> units at{" "}

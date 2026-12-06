@@ -21,9 +21,9 @@ const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
 function wholeEuros(text: string): { ok: true; value: bigint } | { ok: false; reason: string } {
   const parsed = parseAmount(text, 0);
-  if (!parsed.ok) return parsed.reason.startsWith("Use at most") ? { ok: false, reason: "Enter the fee in whole euros." } : parsed;
-  const euros = parsed.value / 1_000_000n;
-  return euros > 0n ? { ok: true, value: euros } : { ok: false, reason: "The fee must be above zero." };
+  if (!parsed.ok) return parsed.reason.startsWith("Use at most") ? { ok: false, reason: "Enter the fee in whole dollars." } : parsed;
+  const whole = parsed.value / 1_000_000n;
+  return whole > 0n ? { ok: true, value: whole } : { ok: false, reason: "The fee must be above zero." };
 }
 
 function readBase64(file: File): Promise<string> {
@@ -134,7 +134,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
           id={field("fee")}
           inputRef={feeInput}
           label="Transfer fee"
-          prefix="€"
+          prefix="$"
           inputMode="numeric"
           autoComplete="off"
           placeholder="75,000,000"

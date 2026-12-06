@@ -1,7 +1,7 @@
 import { ORDER_FLAG } from "@ballmark/sdk";
 import type { AuctionState, BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
-import { eurMillions, price, units } from "../src/lib/format";
+import { priceMillions, price, units } from "../src/lib/format";
 import { operator, signIn } from "./operator";
 import { gotoMarket, limitOrder, onboard, ticketOf } from "./wallet";
 
@@ -44,11 +44,11 @@ test("before the opening orders rest and trading waits; the market opens at the 
   // Before the opening the chart region shows the auction: the indicative price and the matched size.
   await expect(buyer.getByText(`${units(BigInt(auction.matchedQty), "floor")} units of resting orders match at this price.`)).toBeVisible({ timeout: 30_000 });
   await expect(buyer.getByText("Indicative opening price", { exact: true })).toBeVisible();
-  await expect(buyer.getByTestId("indicative")).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice!))} (€m)`);
+  await expect(buyer.getByTestId("indicative")).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice!))} ($m)`);
 
   // The operator opens the market from the operator page.
   await signIn(buyer);
-  await buyer.getByRole("button", { name: `Open the market at ${eurMillions(BigInt(auction.indicativePrice!))}` }).click();
+  await buyer.getByRole("button", { name: `Open the market at ${priceMillions(BigInt(auction.indicativePrice!))}` }).click();
   await buyer.getByRole("dialog", { name: "Open the market?" }).getByRole("button", { name: "Open the market" }).click();
   await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });
 
@@ -64,7 +64,7 @@ test("before the opening orders rest and trading waits; the market opens at the 
 
   await gotoMarket(buyer);
   await expect(buyer.getByRole("button", { name: "About the mark" })).toBeVisible();
-  await expect(buyer.getByTestId("mark")).toHaveAttribute("title", `${price(BigInt(after.markPrice))} (€m)`);
+  await expect(buyer.getByTestId("mark")).toHaveAttribute("title", `${price(BigInt(after.markPrice))} ($m)`);
   await expect(buyer.getByRole("main").getByText("Open", { exact: true })).toBeVisible();
   // Auction orders do not fill by themselves; the page says how many units can be taken at the opening price.
   const book = (await (await request.get("/api/book")).json()) as BookSnapshot;

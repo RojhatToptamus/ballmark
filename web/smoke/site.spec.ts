@@ -62,7 +62,7 @@ test("the markets index lists the market and opens its page with price, book and
     // its absence) and the resting size on each side. The placeholder mark is not drawn, so there is no chart.
     const auction = (await (await request.get("/api/auction")).json()) as AuctionState;
     const indicative = page.getByTestId("indicative");
-    if (auction.indicativePrice) await expect(indicative).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice))} (€m)`);
+    if (auction.indicativePrice) await expect(indicative).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice))} ($m)`);
     else await expect(indicative).toHaveText("No price yet");
     const facts = page.getByRole("region", { name: "Price chart" });
     await expect(facts.getByText("Bids resting", { exact: true })).toBeVisible();

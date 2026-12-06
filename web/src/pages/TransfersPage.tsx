@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { FIXINGS_LIMIT } from "../lib/api";
-import { absolute, eurMillions, fixed, fullTime } from "../lib/format";
+import { absolute, priceMillions, fixed, fullTime } from "../lib/format";
 import t from "../market/table.module.css";
 import { useFixings } from "../network/queries";
 import { Button } from "../ui/Button";
@@ -60,8 +60,8 @@ export function TransfersPage() {
                           {c.player}
                         </Link>
                       </td>
-                      <td role="cell" data-label="Fee" data-slot="value" className={t.num} title={`€${fixed(fee * 1_000_000n, 0)}`}>
-                        <Num>{eurMillions(fee)}</Num>
+                      <td role="cell" data-label="Fee" data-slot="value" className={t.num} title={`$${fixed(fee * 1_000_000n, 0)}`}>
+                        <Num>{priceMillions(fee)}</Num>
                       </td>
                       <td role="cell" data-label="Source" data-slot="detail" className={t.muted}>
                         {c.source}

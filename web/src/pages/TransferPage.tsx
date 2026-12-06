@@ -1,7 +1,7 @@
 // One transfer claim: where it stands on its way from UMA through Wormhole to the mark, fee, source, the stored
 // official document with its SHA-256, the assertion on UMA, the execution on-chain and every step taken on it.
 import { Link, useParams } from "react-router";
-import { DASH, eurMillions, fixed, fullTime, integer, shortAddress } from "../lib/format";
+import { DASH, priceMillions, fixed, fullTime, integer, shortAddress } from "../lib/format";
 import { lifecycle, stageSummary, type StepState } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
 import { useNetwork } from "../network/NetworkProvider";
@@ -43,7 +43,7 @@ export function TransferPage() {
       ) : (
         <>
           <PageHeader
-            title={`${c.player}, ${eurMillions(BigInt(c.feeEur))}`}
+            title={`${c.player}, ${priceMillions(BigInt(c.feeEur))}`}
             meta={stageSummary(c, now).text}
             actions={<ClaimStatusText status={c.status} />}
           />
@@ -73,7 +73,7 @@ export function TransferPage() {
               <div className={s.fact}>
                 <dt>Fixed fee</dt>
                 <dd>
-                  €{fixed(BigInt(c.feeEur) * 1_000_000n, 0)}{" "}
+                  ${fixed(BigInt(c.feeEur) * 1_000_000n, 0)}{" "}
                   <span className={s.muted}>
                     (target mark <Eur value={BigInt(c.feeEur)} />)
                   </span>

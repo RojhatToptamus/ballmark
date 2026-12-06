@@ -6,7 +6,7 @@ import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { Avatar } from "../identity/Avatar";
-import { changePercentE6, DASH, eurMillions, price, units, usdc } from "../lib/format";
+import { changePercentE6, DASH, priceMillions, price, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useLiveMarketState } from "../network/queries";
@@ -261,8 +261,8 @@ function Row({ m, now, spark, watched, onWatch }: ItemProps) {
       <td className={s.sparkCell}>
         <Sparkline series={pre ? NOT_OPEN : spark} />
       </td>
-      <td className={s.numeric} title={pre ? "No traded price before the opening" : `${price(mark)} (€m)`}>
-        {pre ? DASH : <AnimatedNumber className={s.strong} text={eurMillions(mark)} value={mark} />}
+      <td className={s.numeric} title={pre ? "No traded price before the opening" : `${price(mark)} ($m)`}>
+        {pre ? DASH : <AnimatedNumber className={s.strong} text={priceMillions(mark)} value={mark} />}
       </td>
       <td className={s.numeric}>
         <ChangeCell v={change24h(m, now)} />
@@ -303,7 +303,7 @@ function Card({ m, now, spark, watched, onWatch }: ItemProps) {
         <Sparkline size="lg" series={pre ? NOT_OPEN : spark} />
       </div>
       <div className={s.cardPrice}>
-        <span className={s.cardMark}>{pre ? DASH : <Num>{eurMillions(mark)}</Num>}</span>
+        <span className={s.cardMark}>{pre ? DASH : <Num>{priceMillions(mark)}</Num>}</span>
         <ChangeCell v={change24h(m, now)} />
       </div>
       <dl className={s.cardStats}>

@@ -21,7 +21,7 @@ export function TransferFees() {
           trading. The binding wording is the claim text in Ballmark's contract on Sepolia, which every assertion uses.
         </p>
         <p>
-          A fee converts directly into a mark: <N>€10,000,000</N> is a mark of <N>10.00</N>.
+          A fee converts directly into a mark: <N>$10,000,000</N> is a mark of <N>10.00</N>.
         </p>
       </Section>
 
@@ -57,7 +57,7 @@ export function TransferFees() {
           moves the mark at most 3% toward the fee. After each step the keeper settles positions and liquidates those below their
           maintenance margin. From <N>5.00</N> to <N>10.00</N> this takes {WALK.length - 1} updates.
         </p>
-        <Figure caption={`A fee of €10 million arrives while the mark is 5.00. Ben (short 200) loses ${usd(FIXING.benLoss)} and stays open. Cem (short 100) passes the liquidation level at update ${FIXING.step}.`}>
+        <Figure caption={`A fee of $10 million arrives while the mark is 5.00. Ben (short 200) loses ${usd(FIXING.benLoss)} and stays open. Cem (short 100) passes the liquidation level at update ${FIXING.step}.`}>
           <WalkChart />
         </Figure>
         <ol>

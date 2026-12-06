@@ -1,6 +1,6 @@
 // The mark chart (TradingView Lightweight Charts), loaded on demand: it exists only when there is history. A step line,
 // because the mark holds its value until the next oracle update; colored by direction over the visible window; a soft
-// fill that fades out; almost no grid; quiet axis labels in the app's € format. The visible range is fitted to the
+// fill that fades out; almost no grid; quiet axis labels in the app's $ format. The visible range is fitted to the
 // real data (no empty stretch). The crosshair is a thin vertical line with a dot on the line; the readout above the
 // plot (ChartPanel) follows it. Markers for the opening and transfers are buttons with tooltips over the plot.
 // Attribution for the library is in the app footer and the credits (its license), so the logo is off.
@@ -28,7 +28,7 @@ const local = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFor
 const LINE_WIDTH = 2.5 as LineWidth;
 const DIRECTION_TOKEN: Record<Direction, `--${string}`> = { up: "--positive", down: "--negative", flat: "--text-2" };
 
-/** Decimals that tell neighboring ticks apart, at least two: "€23.95m", "€7.485m". */
+/** Decimals that tell neighboring ticks apart, at least two: "$23.95m", "$7.485m". */
 function tickDecimals(prices: number[]): number {
   const step = prices.length > 1 ? Math.abs(prices[1] - prices[0]) : 1;
   return Math.min(4, Math.max(2, Math.ceil(-Math.log10(step || 1))));
@@ -43,7 +43,7 @@ interface Props {
   markers: ChartMarker[];
   onMarkerClick: (id: string) => void;
   onHover: (h: Hover | null) => void;
-  /** Width of the current trade band in €m: the smallest price range the scale shows. */
+  /** Width of the current trade band in $m: the smallest price range the scale shows. */
   bandWidth: number | null;
 }
 
@@ -92,10 +92,10 @@ export default function MarkChart({ points, from, to, direction, markers, onMark
       },
       localization: {
         locale: "en-GB",
-        priceFormatter: (p: number) => `€${p.toFixed(2)}m`,
+        priceFormatter: (p: number) => `$${p.toFixed(2)}m`,
         tickmarksPriceFormatter: (prices: number[]) => {
           const d = tickDecimals(prices);
-          return prices.map((p) => `€${p.toFixed(d)}m`);
+          return prices.map((p) => `$${p.toFixed(d)}m`);
         },
       },
     });

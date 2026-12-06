@@ -1,4 +1,4 @@
-// Display formatting. Amounts arrive as E6 fixed-point bigints (prices: 1.000000 = EUR 1 million of transfer
+// Display formatting. Amounts arrive as E6 fixed-point bigints (prices: 1.000000 = 1 million of transfer
 // fee; quantities in units; test USDC with 6 decimals) and stay bigints until they become text.
 
 /** Shown for a value that is not known. A known zero is shown as a number. */
@@ -44,8 +44,8 @@ export const inputValue = (v: bigint, decimals = 6) => trimZeros(fixed(v, decima
 /** Full-precision price: "5.000091". */
 export const price = (v: bigint, decimals = 6) => fixed(v, decimals);
 
-/** Headline price as a transfer fee: "€5.00m". */
-export const eurMillions = (v: bigint) => `€${fixed(v, 2)}m`;
+/** Headline price as a transfer fee: "$5.00m". */
+export const priceMillions = (v: bigint) => `$${fixed(v, 2)}m`;
 
 /** Test USDC with two decimals: "1,997.96". */
 export const usdc = (v: bigint, rounding: Rounding = "nearest") => fixed(v, 2, rounding);

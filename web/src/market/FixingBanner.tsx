@@ -4,7 +4,7 @@
 // parameters.
 import type { MarketState } from "@ballmark/sdk/api-types";
 import { Link } from "react-router";
-import { eurMillions, integer, percentBps, percentE6 } from "../lib/format";
+import { priceMillions, integer, percentBps, percentE6 } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { pendingStage, stageSummary, transferStage } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
@@ -38,7 +38,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
             <>
               {": "}
               <Link to={`/transfers/${encodeURIComponent(claim.id)}`}>
-                {claim.player}, {eurMillions(fee)}
+                {claim.player}, {priceMillions(fee)}
               </Link>
             </>
           )}
