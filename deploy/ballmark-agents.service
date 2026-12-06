@@ -3,28 +3,25 @@
 #
 # What the unit enforces (an allow list):
 # - Environment: the release's non-secret tuning (production.env), the RPC endpoint (the SOLANA_RPC_URL line of
-#   guardian.env, copied at every start by a root step into /run, which is memory only), and the optional
+#   guardian.env, which ballmark-agents-setup.service copies into /run, memory only), and the optional
 #   /opt/ballmark/agents.env, which wins. guardian.env itself is not loaded and not readable by the agents.
+# - This unit has no root step: systemd builds the sandbox below for every step of a unit, also for "+" steps, so
+#   the preparation is in ballmark-agents-setup.service.
 # - Files: guardian.env, the key folder and the backups are inaccessible. Of the data folder the agents see only
 #   their own folder (read and write) and the maker's key file (read only); the guardian's stores are not visible.
 [Unit]
 Description=Ballmark agents (test market maker and activity bots)
-After=ballmark-guardian.service
+After=ballmark-guardian.service ballmark-agents-setup.service
 Wants=ballmark-guardian.service
+Requires=ballmark-agents-setup.service
 StartLimitIntervalSec=0
 
 [Service]
 User=ballmark
 WorkingDirectory=/opt/ballmark/current
 Environment=BALLMARK_DATA=/opt/ballmark/data
-RuntimeDirectory=ballmark-agents
-RuntimeDirectoryMode=0700
-# root steps, outside the sandbox: the agents' own folder, and the one line of guardian.env they need. The line is
-# copied verbatim, so systemd parses it as for the guardian. Without it the agents use the public endpoint.
-ExecStartPre=+/usr/bin/install -d -o ballmark -g ballmark -m 700 /opt/ballmark/data/agents
-ExecStartPre=+/bin/sh -c 'grep -E "^SOLANA_RPC_URL=" /opt/ballmark/guardian.env > /run/ballmark-agents/rpc.env || true; chown ballmark: /run/ballmark-agents/rpc.env; chmod 600 /run/ballmark-agents/rpc.env'
 EnvironmentFile=/opt/ballmark/current/deploy/production.env
-EnvironmentFile=-/run/ballmark-agents/rpc.env
+EnvironmentFile=-/run/ballmark-agents-env/rpc.env
 EnvironmentFile=-/opt/ballmark/agents.env
 ExecStart=/usr/bin/node --import tsx agents/src/main.ts
 Restart=always

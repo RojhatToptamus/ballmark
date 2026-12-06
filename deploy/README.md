@@ -11,6 +11,7 @@ keeps its state in SQLite and JSON files in one data directory.
 | `Caddyfile` | TLS, the web app, and `/api` to the guardian |
 | `ballmark-guardian.service` | The guardian, one market |
 | `ballmark-agents.service` | The test market maker and two activity bots (`agents/README.md`) |
+| `ballmark-agents-setup.service` | One-shot, without a sandbox: creates the agents' state folder and copies the RPC line of `guardian.env` into memory for them. The agents unit requires it |
 | `guardian.env.example`, `agents.env.example` | The environment of the services. The agents get only `agents.env` (the RPC endpoint), never `guardian.env` |
 | `production.env` | Non-secret tuning shipped with each release; `guardian.env` is loaded after it |
 | `services.json` | The services of a release and their health URLs, for the deploy tool |
@@ -78,7 +79,7 @@ Run these steps as root on the server. Each step depends on the one before it.
    `sudo DOMAIN=<domain> MIGRATE_ID=<14 digits>-000000000000 SA_USER=<OS Login user of the deploy account> bash deploy/install-host.sh`.
    From then on, merges into `main` deploy (see "Automatic deployment").
 
-8. Agents, optional: `systemctl enable --now ballmark-agents`. They fund themselves from the public faucet
+8. Agents, optional: `systemctl enable --now ballmark-agents-setup ballmark-agents`. They fund themselves from the public faucet
    (`agents/README.md`).
 
 ## Automatic deployment
