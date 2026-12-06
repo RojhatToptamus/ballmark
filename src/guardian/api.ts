@@ -8,7 +8,7 @@ import fs from "fs";
 import { PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS, READ_RPC } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
@@ -132,9 +132,9 @@ export type ApiServer = http.Server & { drain(deadline: number): Promise<boolean
 
 export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   const cfg = chainConfigOf(g.d);
-  // API reads use their own connection with its own request budget (RPC_MAX_RPS), so that keeper and oracle
-  // transactions never wait behind them. It only reads; the admin key it holds signs nothing here.
-  const reads = new Chain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
+  // API reads use their own connection with its own request budget (RPC_MAX_RPS), on READ_RPC_URL when it is set, so
+  // that keeper and oracle transactions never wait behind them. It only reads; the admin key it holds signs nothing here.
+  const reads = new Chain(READ_RPC ?? g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
   reads.keepLog = false;
   /** Every sign-in and operator action goes to the guardian log and the store; no API route serves them. */
   const audit = (e: AuditEntry) => {

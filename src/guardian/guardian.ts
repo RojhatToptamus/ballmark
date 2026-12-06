@@ -24,7 +24,7 @@ import { Client, type UserView } from "../client.ts";
 import { Deployment, type OracleSetup } from "../deployment.ts";
 import * as O from "../oracle/programs.ts";
 import * as L from "../percolator/index.ts";
-import { CLUSTER, E6, GUARDIAN } from "../config.ts";
+import { CLUSTER, E6, GUARDIAN, READ_RPC } from "../config.ts";
 import type { AuctionState, MarketEvent, MarketPhase, MarketState, OracleUpdateKind } from "../sdk/api-types.ts";
 import { portfolioFilters } from "../sdk/accounts.ts";
 import { TxFailure } from "../sdk/errors.ts";
@@ -109,9 +109,12 @@ export class Guardian {
     this.dataDir = dataDir;
     this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
-    // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
-    // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
-    const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
+    // The indexer has its own connection, without web3.js's automatic HTTP 429 retries: on a public endpoint those
+    // retries keep the getTransaction budget used up; the indexer pauses. On the guardian's endpoint it shares the
+    // request spacing of `chain`; on READ_RPC_URL it has its own (RPC_MAX_RPS, as every Chain).
+    const indexerConn = READ_RPC
+      ? new Connection(READ_RPC, { commitment: "confirmed", fetch: new Chain(READ_RPC, chain.payer).fetch, disableRetryOnRateLimit: true })
+      : new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
     this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs, { oracleProgram: d.oracle.oracleProgram });
     oracle.onChange((c, what) => void this.claimChanged(c, what).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
