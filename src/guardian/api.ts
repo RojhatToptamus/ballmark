@@ -8,7 +8,7 @@ import fs from "fs";
 import { PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
+import { CLUSTER, DATA, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, AuthSession, BookSnapshot, Health, MarketSummary, OpsHealth, OpsProblem, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
@@ -19,8 +19,9 @@ import { addressKey, Faucet } from "./faucet.ts";
 import { claimView } from "./transfer-oracle.ts";
 import { RequestError } from "./request-error.ts";
 import * as L from "../percolator/index.ts";
-import { indexedFigures } from "./markets.ts";
+import { indexedFigures, simulatedFigures } from "./markets.ts";
 import { opsProblems, opsText } from "./ops.ts";
+import { operatorAccountsReader } from "./operator-accounts.ts";
 import { Auth, type AuditEntry, type Operator, requireSameOrigin } from "./auth.ts";
 
 /** `operator` is the account from operatorFromEnv; null (localnet only) refuses every operator action. */
@@ -184,6 +185,7 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
       },
       oiCapUsdc: GUARDIAN.oiCapUsd.toString(),
       faucet: await o.faucet.info(),
+      operatorAccounts: operatorAccounts(),
       ...(g.d.oracle ? { oracle: {
         oracleProgram: g.d.oracle.oracleProgram.toBase58(), feedProgram: g.d.oracle.feedProgram.toBase58(), feed: g.d.oracle.feed.toBase58(),
         wormholeProgram: g.d.oracle.wormhole.toBase58(), emitterChain: g.d.oracle.emitterChain,
@@ -210,14 +212,19 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     return mine.length < PROPOSALS.perIpPerHour ? 0 : Math.ceil((mine[mine.length - PROPOSALS.perIpPerHour].at + 3_600_000 - now) / 1000);
   };
   const state = cached(1_000, () => g.marketState(reads.conn));
+  /** The operator's disclosed accounts (operator-accounts.ts), read again when the file changes. */
+  const operatorAccounts = operatorAccountsReader(DATA);
+
   /** GET /markets: this deployment's market, read on the API's own connection; the 24-hour figures from the store. */
   const markets = cached(1_000, async (): Promise<MarketSummary[]> => {
     const { context, value } = await reads.conn.getAccountInfoAndContext(g.d.market, "confirmed");
     if (!value) throw new Error(`market account ${g.d.market.toBase58()} not found`);
     const mk = L.parseMarket(value.data), asOfSlot = context.slot;
-    const figures = indexedFigures(g.store, { now: Math.floor(Date.now() / 1000), createdAt: Math.floor(Date.parse(g.d.createdAt) / 1000), indexedThrough: g.indexer.health.lastSlot, asOfSlot });
+    const now = Math.floor(Date.now() / 1000);
+    const figures = indexedFigures(g.store, { now, createdAt: Math.floor(Date.parse(g.d.createdAt) / 1000), indexedThrough: g.indexer.health.lastSlot, asOfSlot });
+    const simulated24h = simulatedFigures(g.store, now, new Set(operatorAccounts().map((a) => a.wallet)), figures.volume24hUsdc !== null);
     return [{ id: g.d.marketId.toString(), address: g.d.market.toBase58(), player: g.d.player, phase: g.phase(mk, L.deficitMode(value.data)),
-      markPrice: mk.markPrice.toString(), oiLong: mk.oiLong.toString(), maxOi: mk.maxOi.toString(), ...figures, asOfSlot }];
+      markPrice: mk.markPrice.toString(), oiLong: mk.oiLong.toString(), maxOi: mk.maxOi.toString(), ...figures, simulated24h, asOfSlot }];
   });
   const cachedHealth = cached(1_000, health);
 
