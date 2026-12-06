@@ -61,7 +61,7 @@ export function ChartPanel() {
   const history = useMarkHistory();
   const fixings = useFixings();
   const lag = useHealth().data?.indexer.lagSlots ?? null;
-  const { network } = useNetwork();
+  const { network, config } = useNetwork();
   const navigate = useNavigate();
   const state = useMarketState().data;
   const bandWidth = state ? (Number(state.band.high) - Number(state.band.low)) / 1e6 : null;
@@ -82,6 +82,8 @@ export function ChartPanel() {
   const onMarkerClick = useCallback((id: string) => id !== "opening" && navigate(`/transfers/${encodeURIComponent(id)}`), [navigate]);
 
   const empty = !history.data ? null : points.length === 0;
+  // the operator runs activity bots here (GET /config operatorAccounts): said once, under the chart
+  const bots = (config.data?.operatorAccounts ?? []).some((a) => a.role === "activity-bot");
   if (state?.phase === "PRE_OPENING") return <AuctionPanel />;
   // "Mark" is the price's label and sits beside the value (DESIGN.md 10.5).
   const markLabel = (
@@ -118,6 +120,7 @@ export function ChartPanel() {
       <div className={s.status}>
         {history.data && <Stale error={history.isError ? history.error : null} />}
         {history.data && !history.isError && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
+        {bots && <p className={s.note}>Simulated activity: the operator's test bots also trade on this market. Their fills are marked in Trades.</p>}
       </div>
     </div>
   );

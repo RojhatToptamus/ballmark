@@ -204,6 +204,9 @@ function CardState({ m }: { m: MarketSummary }) {
 
 function Identity({ m, size }: { m: MarketSummary; size: "md" | "lg" }) {
   const facts = [m.player.club, m.player.position].filter(Boolean).join(" · ");
+  // the operator runs activity bots on this deployment's market (GET /config operatorAccounts)
+  const { config } = useNetwork();
+  const bots = (config.data?.operatorAccounts ?? []).some((a) => a.role === "activity-bot") && config.data?.market.id === m.id;
   return (
     <span className={s.identity}>
       <Avatar club={m.player.club} player={m.player.name} marketId={m.id} size={size} />
@@ -214,6 +217,7 @@ function Identity({ m, size }: { m: MarketSummary; size: "md" | "lg" }) {
         <span className={s.facts}>
           {facts}
           {m.player.fictional && <>{facts ? " · " : ""}Fictional</>}
+          {bots && <>{facts || m.player.fictional ? " · " : ""}Simulated activity</>}
         </span>
       </span>
     </span>
