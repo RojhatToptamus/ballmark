@@ -1,37 +1,60 @@
 # Ballmark
 
-Ballmark is a market on the transfer values of football players. You go long or short on a player at 1x. When the
-player is transferred for an officially disclosed fee, every open position is re-priced to that fee, and trading
-continues.
+Ballmark is a market on the transfer value of a football player. You take a long or short position on a player at 1x.
+Between transfers, the price comes only from trades in the market. When the player moves for an officially disclosed
+fee, the price walks to that fee, and open positions gain or lose with it. The market then stays open for the next
+transfer.
 
-Ballmark runs on Solana devnet with test USDC. Transfer fees are confirmed on UMA's Optimistic Oracle on Ethereum
-Sepolia and carried to Solana by Wormhole.
-
-- App: <https://ballmark.fun>
+- App: <https://ballmark.fun> (Solana devnet, test USDC)
 - Documentation: <https://ballmark.fun/docs>
 
 This is a test deployment. Test USDC has no value, and the live market is for a fictional player. The programs are not
 audited and not formally verified. One operator runs the off-chain service and holds the admin key of the market.
 
-<!-- Screenshot: the market page (docs/images/market.png), added when the USD prices are live. -->
+<!-- Screenshot: the market page (docs/images/market.png). -->
 
-## What Ballmark does
+## The problem
 
-Each player has one market. Its price, the mark, is in millions of the transfer fee: a mark of 5.00 means a fee of
-5 million. One unit of a position is worth the mark in test USDC. A long gains when the mark rises, and a short gains
-when it falls.
+Transfer fees are the one hard number in a footballer's value. Clubs, agents, journalists and fans argue about what a
+player is worth, but no market tracks that value from one transfer to the next. The usual market designs do not fit:
 
-<!-- Price unit and market count: keep them in this paragraph only. -->
-The live deployment has one market. Its mark and its oracle are in euros: the UMA claim states the fee in euros, and a
-mark of 5.00 means EUR 5 million.
+- A perpetual future follows an external index through funding payments. A player has no spot price, and estimated
+  valuations from websites or models are opinions that their publisher can change.
+- A prediction market settles one question, such as "Will the player move this summer?", and then ends. It does not
+  carry a view on the player's value from one transfer to the next.
+
+Ballmark is for people who follow the transfer market and have a view on what a player will be sold for. It gives them
+one market per player for the whole career, priced by its own trades and anchored to official fees.
+
+## How Ballmark prices a player
+
+The price of a market is the mark. It is in millions of the transfer fee: a mark of 5.00 means a fee of 5 million. One
+unit of a position is worth the mark in test USDC. A long gains when the mark rises, and a short gains when it falls.
+Positions are 1x: a long of 300 units at 5.00 needs 1,500 test USDC of collateral.
+
+<!-- Live deployment: market count, currency and test accounts. Keep them in this paragraph only. -->
+The live deployment has one market, for a fictional player. Its mark and its oracle are in euros: the UMA claim states
+the fee in euros, and a mark of 5.00 means EUR 5 million. The operator runs a test market maker and two activity bots
+on it.
 
 Only two sources move the mark:
 
-1. Trades in the market. Between transfers, the mark slowly follows the prices at which people trade.
-2. Official transfer fees. A disclosed fee is confirmed on UMA, carried to Solana by Wormhole, and the mark walks to it.
-   Every position gains or loses `quantity × (fee − mark)`. Positions with enough collateral stay open.
+1. Trades. Between transfers, the mark follows the average premium at which new positions trade against the mark. It
+   moves slowly, and a price-impact fee makes the side that pushes the price pay about as much as the move can earn.
+2. Official transfer fees. A disclosed fee is asserted on UMA's Optimistic Oracle, carried to Solana by Wormhole, and
+   then the mark walks to it.
 
-Ballmark never uses estimated valuations from websites or models.
+The walk to a fee is the fixing. During a fixing:
+
+- The market is closed to new positions. Holders can still close.
+- The mark moves toward the fee by at most 3% per oracle update. Each position gains or loses with every step, so a
+  position held through the whole walk gains or loses `quantity × (fee − mark)`.
+- A position whose equity falls below its maintenance margin (20% of its value) is liquidated at the mark of that
+  step. The opposite side then shrinks pro rata (auto-deleveraging, ADL). Those holders keep the profit earned so far
+  but not the profit of the later steps on the part that was closed.
+
+When the mark reaches the fee, the market opens again at the new price. Positions with enough collateral stay open.
+At all times, profits are paid only from the losers' collateral. There is no insurance fund.
 
 | | Typical perpetual future | Typical prediction market | Ballmark |
 |---|---|---|---|
@@ -39,10 +62,6 @@ Ballmark never uses estimated valuations from websites or models.
 | Leverage | Usually available | None: you pay the share price | 1x only |
 | Expiry | No fixed expiry | Ends when the event resolves | No fixed expiry. A transfer re-prices positions and trading continues |
 | Payout | Profit and loss as the price moves | A fixed amount per share for the winning outcome | Profit and loss as the mark moves, paid from the collateral of the other side |
-
-A football player has no spot price that an index can follow. The only hard number is the transfer fee, and it appears a
-few times in a career. A prediction market on one transfer ends at that transfer. Ballmark keeps one market open for the
-whole career and uses each official fee to re-price it.
 
 ## Why Solana
 
@@ -53,7 +72,7 @@ whole career and uses each official fee to re-price it.
   minute, and every two slots while the mark walks to a fee. The keeper settles and liquidates positions after each mark
   move. On Solana a slot is about 400 ms, and the base fee is 5,000 lamports (0.000005 SOL) per signature.
 - Wormhole has a core program on Solana that verifies the signatures of the Wormhole guardians. A fee that UMA
-  confirms on Ethereum reaches the Solana program unchanged, whoever relays it.
+  settles on Ethereum reaches the Solana program unchanged, whoever relays it.
 
 ## How it works
 
@@ -98,25 +117,29 @@ On Solana, four programs run the market:
 
 - The Percolator core holds the collateral and keeps the accounts of the market.
 - The LimitMatcher holds the personal order books.
-- The EwmaOracle computes every mark update. Its program address is the oracle authority of the market, so no key can
-  set the mark. Anybody can send its crank.
+- The EwmaOracle computes every mark update. The oracle authority of the market is the program's own address, so no
+  key signs a mark update. Anybody can send its crank. The admin key can still replace the oracle authority (see
+  [Known limitations](#known-limitations)).
 - FixingFeed holds the price that the EwmaOracle walks toward. It accepts a fee only from a Wormhole message that the
   TransferFeeOracle contract of the market sent.
 
 A transfer fee takes this path:
 
 1. Anybody proposes a fee with the official disclosure document. A proposal changes nothing.
-2. The TransferFeeOracle contract asserts the fee on UMA with a bond. Anybody can also assert directly on the contract.
-3. During the challenge period, anybody can dispute the assertion with an equal bond. A dispute goes to UMA's vote.
-4. If UMA settles the assertion as true, the contract publishes the fee as a Wormhole message.
-5. The signed message is posted on Solana, and FixingFeed takes the fee.
-6. The market closes to new positions. The mark walks to the fee by at most 3% per update. The keeper liquidates
-   positions that fall below their maintenance margin on the way.
-7. When the mark reaches the fee, the market opens again at the new price.
+2. The TransferFeeOracle contract asserts the fee on UMA with a bond and a fixed claim text. Anybody can also assert
+   directly on the contract.
+3. UMA does not check the fee itself. During the challenge period (300 seconds on the live market), anybody can
+   dispute the assertion with an equal bond. A disputed assertion waits for the vote of UMA's token holders.
+4. If nobody disputes, or the vote confirms the fee, UMA settles the assertion as true. The contract then publishes
+   the fee as a Wormhole message.
+5. The Wormhole guardians sign the message. It is posted on Solana, and FixingFeed takes the fee.
+6. The fixing runs as described in [How Ballmark prices a player](#how-ballmark-prices-a-player). The guardian
+   cranks every two slots, and its keeper liquidates positions below their maintenance margin.
 
 The guardian is the off-chain service of the operator. It sends the cranks and runs the keeper, the relay and the
-opening auction. It also indexes the history and serves the HTTP API and a test faucet. The relay cannot change what it relays,
-and anybody can do each relay step in its place.
+opening auction. It also indexes the history and serves the HTTP API and a test faucet. The relay cannot change the
+fee, because the Wormhole message carries it. Anybody can do each relay step, each crank and each liquidation in its
+place.
 
 The documentation explains each part in detail: [Trading](https://ballmark.fun/docs/trading),
 [Liquidation and losses](https://ballmark.fun/docs/liquidation), [Transfer fees](https://ballmark.fun/docs/transfer-fees)
@@ -136,10 +159,10 @@ You need a Solana wallet set to devnet, or none: the app can create a test walle
 
 [Get started](https://ballmark.fun/docs/get-started) has the same steps with the common errors.
 
-The market has a test market maker and two activity bots that the operator runs. They are ordinary clients with test
-funds and no special rights. The app labels their wallets and leaves their trades out of the 24-hour volume.
+The operator's test market maker and activity bots are ordinary clients with test funds and no special rights. Any
+user can run the same code ([`agents/`](agents/)). The app labels their wallets and leaves their trades out of the 24-hour volume.
 
-<!-- Screenshot: the order ticket on a phone (docs/images/mobile.png), added when the USD prices are live. -->
+<!-- Screenshot: the order ticket on a phone (docs/images/mobile.png). -->
 
 ## Deployment
 
@@ -168,7 +191,7 @@ The bytes of the four deployed programs match [`programs/SHA256SUMS`](programs/S
 `pnpm build:programs` reproduces them from the pinned sources. The app reads the current addresses and risk parameters
 from <https://ballmark.fun/api/config>.
 
-## A verified fee, transaction by transaction
+## A transfer fee from UMA to Solana, transaction by transaction
 
 The end-to-end test ran on devnet and Sepolia on 5 December 2026, with its own market and a test contract with a
 120-second challenge period. A fee of EUR 10 million moved the mark from 5 to 10 in 24 oracle updates. One short
@@ -182,7 +205,7 @@ matched.
 | Fee published as a Wormhole message | Sepolia | [`0xd91b3757…9cee61c2`](https://sepolia.etherscan.io/tx/0xd91b3757121f0b36d6ad647596c562d422702a081faae9d5ecf01bca9cee61c2) |
 | Message signed by the Wormhole guardians | Wormhole | [VAA `10002/…2ad30e8a…/0`](https://wormholescan.io/#/tx/0xd91b3757121f0b36d6ad647596c562d422702a081faae9d5ecf01bca9cee61c2?network=Testnet) |
 | Signed message posted to the Wormhole core on Solana | devnet | [`3R5oZSQo…DomJFQs`](https://explorer.solana.com/tx/3R5oZSQoEaojRGCixZHRRb3NaWqM33SczYc9C5gD72oYseMmxiuVoLMnsZjntytQk72pEjnijhmRwHvVJDomJFQs?cluster=devnet) |
-| Verified fee taken by FixingFeed | devnet | [`59hT1B5u…Lt2KdLtDz`](https://explorer.solana.com/tx/59hT1B5uxHqZn5xyob72vQsU8uxvMaP6QfihgFhEod2aBLPVcrhYGNPdZeomEExmL8jeG5Tw8wkUr43NKrKgLtDz?cluster=devnet) |
+| Fee taken by FixingFeed | devnet | [`59hT1B5u…Lt2KdLtDz`](https://explorer.solana.com/tx/59hT1B5uxHqZn5xyob72vQsU8uxvMaP6QfihgFhEod2aBLPVcrhYGNPdZeomEExmL8jeG5Tw8wkUr43NKrKgLtDz?cluster=devnet) |
 | Liquidation during the walk, with auto-deleveraging | devnet | [`Dq4MMAGy…NuMvCJ3d`](https://explorer.solana.com/tx/Dq4MMAGykJXfEjR4W2aBuktQ5RQMzwgsuHuATAAG8F3amoxyXftfijR5h1XQfGqC6aPK7TSBLfp9x7NnuMvCJ3d?cluster=devnet) |
 | Mark at the fee: the walk ends | devnet | [`5or5RLdF…ffXW1wG2`](https://explorer.solana.com/tx/5or5RLdFyz7GCnTgG3R8Sq2LtmT3nCUqZaXMs3zc55usUSn3YhNJNfV6YyQFobC1dhJKYtfJGN56pE1vffXW1wG2?cluster=devnet) |
 
@@ -200,6 +223,7 @@ Ballmark builds on these existing projects:
 | [Percolator](https://github.com/aeyakovenko/percolator-lean) core | Collateral, trades, margin, liquidation, auto-deleveraging, deficit mode, wind-down | Patch 0001: a slower wind-down by strangers, reopen of an empty market, an adjustable open-interest cap, a price-impact fee, and a stricter role check |
 | Percolator LimitMatcher | Personal order books | Patch 0001: an ownership check on fills |
 | Percolator EwmaOracle | Mark updates from the trade premium and from a price feed | Patch 0002: one check also accepts the price-impact fee of the patched core |
+| [percolator-cli](https://github.com/aeyakovenko/percolator-cli) | Account layouts, parsers and instruction builders of the core (three files in `src/percolator/`) | Nothing. The files are copied unmodified |
 | [lean-svm](https://github.com/aeyakovenko/lean-svm) | Compiles the Lean programs to sBPF | Nothing |
 | [UMA Optimistic Oracle V3](https://docs.uma.xyz/) | Assertions, challenge period, disputes and the vote | Nothing. Ballmark uses UMA's deployment on Sepolia |
 | [Wormhole](https://github.com/wormhole-foundation/wormhole) | Messages from Sepolia to Solana | Nothing. Ballmark uses Wormhole's deployments |
@@ -209,6 +233,8 @@ status.
 
 Ballmark wrote these parts during the hackathon:
 
+- The market design: one perpetual market per player, priced by its own trades and re-priced to official transfer fees
+  by a fixing on-chain.
 - FixingFeed, a Solana program in Lean ([`programs/oracle/FixingFeed.lean`](programs/oracle/FixingFeed.lean)).
 - TransferFeeOracle, a Solidity contract that asserts fees on UMA and publishes them to Wormhole
   ([`evm/src/TransferFeeOracle.sol`](evm/src/TransferFeeOracle.sol)).
@@ -279,9 +305,9 @@ pnpm test:e2e
 ```
 
 The test deploys the programs, creates a market and starts the guardian. It also starts an Anvil fork of Sepolia
-and takes a fee from the UMA assertion to the end of the walk. On an Apple-silicon laptop it took about 4 minutes. It writes its report to `results/e2e-localnet.md`. On the local run, three parts are simulated:
-the test moves the clock of the fork past the challenge period, a mock decides UMA's vote, and one test key signs for
-the Wormhole guardians.
+and takes a fee from the UMA assertion to the end of the walk. On an Apple-silicon laptop it took about 4 minutes. It
+writes its report to `results/e2e-localnet.md`. The local run simulates three parts. The test moves the clock
+of the fork past the challenge period, a mock decides UMA's vote, and one test key signs for the Wormhole guardians.
 
 To use the web app on the local validator, start a demo market and the development server:
 
@@ -294,8 +320,29 @@ pnpm demo:localnet --price 5000000
 pnpm web:dev
 ```
 
-[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) describes the other test suites, the HTTP API, the SDK, the operator
-account and a deployment on devnet. [`deploy/README.md`](deploy/README.md) describes hosting on one server.
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) describes the HTTP API, the SDK, the operator account and a deployment
+on devnet. [`deploy/README.md`](deploy/README.md) describes hosting on one server.
+
+### Tests
+
+Every test sends real transactions and reads every number from chain.
+
+| Command | What it covers |
+|---|---|
+| `pnpm test:unit`, `pnpm web:test` | The SDK, the guardian, the agents and the web app, without a validator |
+| `pnpm test:e2e` | Opening auction, trading, a fee from UMA through Wormhole, the walk, liquidation and ADL |
+| `pnpm test:programs` | The patched programs: roles, both liquidation modes, the price-impact fee and the ownership check on fills |
+| `pnpm test:deficit`, `pnpm test:recovery` | Deficit mode, the reset of the market and guardian restarts during it |
+| `pnpm test:oracle-recovery` | A guardian restart at each step of a fee's path |
+| `pnpm test:wallet` | Two wallets that use only the SDK, as the web app does |
+| `pnpm web:e2e` | The web app in a browser (Playwright) against a local market |
+
+CI runs these suites on each pull request that changes the code. It also rebuilds the programs, compares their
+checksums and checks the upstream proofs when their inputs change. A merge to `main` deploys only after CI passes. The
+deployment then checks the live site from outside and rolls back if a check fails.
+
+`pnpm test:e2e` also ran once on devnet and Sepolia (55 of 55 checks), as shown in
+[the transaction table above](#a-transfer-fee-from-uma-to-solana-transaction-by-transaction).
 
 ## Known limitations
 
@@ -306,8 +353,8 @@ These problems are open. Each one blocks use with real money.
 - Slow price discovery. The mark follows trades slowly, and the price-impact fee makes the side that moves the price
   pay about the profit that the move creates.
 - Wash trading is made expensive, not prevented.
-- Trust in the operator. The admin key can replace the oracle authority, close the market to new positions, start a
-  wind-down and upgrade all four programs.
+- Trust in the operator. The admin key can replace the oracle authority and upgrade all four programs. It also sets
+  the opening price of an empty market, closes the market to new positions and can start a wind-down.
 - Trust in UMA and Wormhole. A false fee that nobody disputes in the challenge period moves the mark. The Wormhole
   guardians can sign a message that the contract never sent.
 - The challenge period is public. Traders see the coming fee before the mark moves.
