@@ -71,12 +71,17 @@ export interface PublicConfig {
   /** Accounts the operator runs on this market (a test market maker, activity bots), disclosed so that their fills can be
    *  labeled. Absent from older guardians. */
   operatorAccounts?: OperatorAccount[];
+  /** Self-service transfer fees: on a demo market the guardian submits proposals to UMA itself. */
+  transfers?: TransferRulesInfo;
   /** Where verified transfer fees come from (docs/ORACLE.md). Absent from guardians before the on-chain oracle. */
   oracle?: OracleInfo;
 }
 
 /** An account the operator runs, with what it is for. Written by the operator's agents to BALLMARK_DATA/agents/operator-accounts.json. */
 export interface OperatorAccount { wallet: Base58; label: string; role: "market-maker" | "activity-bot"; purpose: string }
+/** `autoSubmit`: proposals go to UMA without an operator decision, if the fee is between `minFeeBps` and `maxFeeBps`
+ *  of the mark (10,000 = the mark), no other fee is on its way, and `cooldownSeconds` have passed since the last fixing. */
+export interface TransferRulesInfo { autoSubmit: boolean; minFeeBps: number; maxFeeBps: number; cooldownSeconds: number }
 
 /** The on-chain oracle of the market and the EVM contract its feed accepts fees from. Addresses only. */
 export interface OracleInfo {

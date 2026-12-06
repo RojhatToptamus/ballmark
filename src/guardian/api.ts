@@ -2,13 +2,13 @@
 // transfer claims and the opening need the operator's session (src/guardian/auth.ts). The faucet is a rate-limited
 // test facility. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
 import { getAddress } from "ethers";
-import { redactUrls } from "../redact.ts";
+import { errorText, redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
 import { PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, AuthSession, BookSnapshot, Health, MarketSummary, OpsHealth, OpsProblem, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
@@ -22,6 +22,7 @@ import * as L from "../percolator/index.ts";
 import { indexedFigures, simulatedFigures } from "./markets.ts";
 import { opsProblems, opsText } from "./ops.ts";
 import { operatorAccountsReader } from "./operator-accounts.ts";
+import { autoSubmits, demoTransferProblem } from "./demo-transfers.ts";
 import { Auth, type AuditEntry, type Operator, requireSameOrigin } from "./auth.ts";
 
 /** `operator` is the account from operatorFromEnv; null (localnet only) refuses every operator action. */
@@ -186,6 +187,8 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
       oiCapUsdc: GUARDIAN.oiCapUsd.toString(),
       faucet: await o.faucet.info(),
       operatorAccounts: operatorAccounts(),
+      transfers: { autoSubmit: autoSubmits(DEMO_TRANSFERS, g.d.player.fictional), minFeeBps: Number(DEMO_TRANSFERS.minFactorBps),
+        maxFeeBps: Number(DEMO_TRANSFERS.maxFactorBps), cooldownSeconds: DEMO_TRANSFERS.cooldownSeconds },
       ...(g.d.oracle ? { oracle: {
         oracleProgram: g.d.oracle.oracleProgram.toBase58(), feedProgram: g.d.oracle.feedProgram.toBase58(), feed: g.d.oracle.feed.toBase58(),
         wormholeProgram: g.d.oracle.wormhole.toBase58(), emitterChain: g.d.oracle.emitterChain,
@@ -204,6 +207,8 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   const auction = cached(2_000, (): Promise<AuctionState> => g.auction(rc));
   /** Accepted proposals of the last hour, by client (an IPv6 client by its /64 network). Kept in memory only. */
   const proposals: { at: number; client: string }[] = [];
+  /** An automatic submission to UMA (demo market) is running: the next proposal waits for it. */
+  let autoSubmitting = false;
   const proposalWait = (ip: string): number => {
     const now = Date.now(), client = addressKey(ip);
     while (proposals.length && now - proposals[0].at >= 3_600_000) proposals.shift();
@@ -310,8 +315,23 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
       if (post && seg.length === 1) {
         const wait = proposalWait(clientAddress(req));
         if (wait > 0) throw new RequestError(`proposal limit for this address reached; try again in ${wait} s`, 429, { retryAfterSeconds: wait });
-        const claim = await g.oracle.propose(await readJson(req) as unknown as ProposalInput);
+        const input = await readJson(req) as unknown as ProposalInput;
+        const auto = autoSubmits(DEMO_TRANSFERS, g.d.player.fictional);
+        if (auto) {
+          const mark = L.parseMarket((await reads.conn.getAccountInfo(g.d.market, "confirmed"))!.data).markPrice;
+          const fee = typeof input?.feeEur === "string" && /^\d{1,19}$/.test(input.feeEur) ? BigInt(input.feeEur) : null;
+          const problem = fee === null ? null // the proposal's own validation explains a malformed fee
+            : demoTransferProblem({ fee, mark, opened: g.state.opened, fictional: true, claims: g.oracle.list(), submitting: autoSubmitting, nowMs: Date.now() }, DEMO_TRANSFERS);
+          if (problem) throw new RequestError(problem, 409);
+        }
+        let claim = await g.oracle.propose(input);
         proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
+        if (auto) {
+          autoSubmitting = true;
+          try { claim = await g.oracle.decide(claim.id, "REVIEW", "automatic submission (demo market)"); }
+          catch (e) { void g.record({ type: "guardian", level: "warning" }, null, `The automatic submission of transfer claim ${claim.id} to UMA failed and can be repeated by the operator: ${redactUrls(errorText(e))}`).catch(() => {}); }
+          finally { autoSubmitting = false; }
+        }
         return reply(201, claimView(claim));
       }
       const claim = g.oracle.get(seg[1] ?? "");

@@ -158,6 +158,14 @@ export const OPS = {
   maxDeliverySeconds: 900,
 };
 
+/** Self-service transfer fees on a market of a fictional player (src/guardian/demo-transfers.ts). The operator turns the
+ *  feature on and off on the operator page (stored in the guardian's store); these are its fixed limits. */
+export const DEMO_TRANSFERS = {
+  minFactorBps: envInt("DEMO_FEE_MIN_BPS", 5_000),   // 0.5 times the mark
+  maxFactorBps: envInt("DEMO_FEE_MAX_BPS", 20_000),  // 2 times the mark
+  cooldownSeconds: Number(envInt("DEMO_FEE_COOLDOWN_SECONDS", 1_800)),
+};
+
 /** Test-token faucet (POST /faucet). A test facility: it mints worthless test USDC from the admin key. */
 export const FAUCET = {
   enabled: process.env.FAUCET_ENABLED ? process.env.FAUCET_ENABLED === "1" : CLUSTER !== "custom",

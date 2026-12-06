@@ -3,7 +3,7 @@
 import type {
   Activity, AuctionState, AuthSession, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
   FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleInfo, OracleUpdateKind,
-  OperatorAccount, Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
+  OperatorAccount, Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView, TransferRulesInfo,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, evmAddress, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
@@ -124,6 +124,7 @@ const config = object<PublicConfig>({
   oiCapUsdc: u64,
   faucet: object<FaucetInfo>({ enabled: bool, usdc: u64, solLamports: u64, cooldownSeconds: int }),
   operatorAccounts: optional(array(object<OperatorAccount>({ wallet: base58, label: str, role: literal({ "market-maker": true, "activity-bot": true }), purpose: str }))),
+  transfers: optional(object<TransferRulesInfo>({ autoSubmit: bool, minFeeBps: int, maxFeeBps: int, cooldownSeconds: int })),
   oracle: optional(object<OracleInfo>({
     oracleProgram: base58, feedProgram: base58, feed: base58, wormholeProgram: base58, emitterChain: int,
     transferFeeOracle: evmAddress,
