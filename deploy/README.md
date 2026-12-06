@@ -90,7 +90,7 @@ Blockchain programs and markets are never deployed or upgraded by this: that sta
 |---|---|---|
 | 1 | GitHub Actions (`.github/workflows/ci.yml`) | On the merged revision: typecheck, unit and web tests, the chain suites on a local validator with a Sepolia fork, the browser tests. The job `ci-ok` passes only if every job passed. The web app is built here and packed with the commit into `ballmark-<time>-<sha>.tgz`. |
 | 2 | `deploy` job | Signs in to Google Cloud with Workload Identity Federation (no stored key), copies the release over SSH through IAP with OS Login, and runs `ballmark-deploy stage`: checksum, unpack into `releases/<id>`, `pnpm install`, and the release's configuration check (`GUARDIAN_CHECK_CONFIG=1`) with the server's `guardian.env`. A release whose guardian would not start on this server is refused here. The running release is not touched. |
-| 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, market maker restart, the checks below. Any failure switches back at once. |
+| 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, the background services of `deploy/services.json` (the agents) started and checked, the checks below. Any failure switches back at once. |
 | 4 | `deploy` job | Checks from outside (`ballmark-deploy check --remote`) and browser smoke tests (`web/smoke`) against the public site. Pass: `confirm`. Fail: `rollback`. |
 | 5 | `ballmark-deploy-auto.timer` (every minute) | A release on trial that is not confirmed within 20 minutes (workflow cancelled, runner lost) is checked again and confirmed or rolled back. A switch that was interrupted (killed process, VM restart) is rolled back. A deployment deferred in step 3 is applied as soon as the market is quiet, with the same checks and rollback. A freshly staged release is left to its workflow; one left staged for 30 minutes is applied. |
 
@@ -162,7 +162,7 @@ request.
 
 ### Recovery and monitoring
 
-- systemd restarts the guardian, the market maker and Caddy after any crash, without a limit, and starts them at boot.
+- systemd restarts the guardian, the agents and Caddy after any crash, without a limit, and starts them at boot.
 - Google Cloud Monitoring checks `/`, `/api/health` and `/deploy-status.json` every 5 minutes from several regions and
   sends an email when one fails from more than one region.
 - `/api/health/ops` answers 503 when the operator must act (admin SOL below 2, relay ETH below 0.01, a stale oracle, a
