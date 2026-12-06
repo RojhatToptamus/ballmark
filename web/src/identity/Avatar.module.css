@@ -1,3 +1,5 @@
+/* Player icon (DESIGN.md 2.3): a disc with cut-outs, no ring. Each player color stands at least 3:1 apart from the
+   page, the panel and the overlay in both themes (tokens.test.ts), so the disc needs no outline. */
 .avatar {
   display: block;
   flex: none;
@@ -9,16 +11,3 @@
 .md { width: var(--avatar-md); height: var(--avatar-md); }
 .lg { width: var(--avatar-lg); height: var(--avatar-lg); }
 .xl { width: var(--avatar-xl); height: var(--avatar-xl); }
-
-.ring {
-  fill: none;
-  stroke: var(--avatar-ring);
-  stroke-width: 1;
-}
-
-.initials {
-  fill: var(--on-kit);
-  font-family: var(--font);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-display);
-}
