@@ -395,18 +395,23 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
 /** The opening auction's indicative result and the action that opens the market at that price. */
 function Opening() {
   const auction = useAuction();
+  const state = useMarketState().data;
   const after = useAfterDecision();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<null | "auction" | "mark">(null);
   const open = useMutation({
-    mutationFn: () => api.openMarket(),
+    mutationFn: (atMark: boolean) => api.openMarket(atMark),
     onSuccess: () => {
-      setConfirming(false);
+      setConfirming(null);
       after.done();
     },
     onError: after.failed,
   });
   const x = auction.data;
   const priceE6 = x?.indicativePrice ? BigInt(x.indicativePrice) : null;
+  // Without crossing orders the operator can open at the current mark: the listing price of a new market, or the
+  // last mark after a deficit reset.
+  const markE6 = state && state.phase === "PRE_OPENING" ? BigInt(state.markPrice) : null;
+  const target = confirming === "mark" ? markE6 : priceE6;
 
   return (
     <section className={s.section} aria-labelledby="opening-title">
@@ -425,9 +430,14 @@ function Opening() {
             </Fact>
           </dl>
           <div className={s.row}>
-            <Button variant="primary" disabled={priceE6 === null} onClick={() => setConfirming(true)}>
+            <Button variant="primary" disabled={priceE6 === null} onClick={() => setConfirming("auction")}>
               {priceE6 !== null ? `Open the market at ${eurMillions(priceE6)}` : "Open the market"}
             </Button>
+            {priceE6 === null && markE6 !== null && (
+              <Button variant="secondary" onClick={() => setConfirming("mark")}>
+                {`Open at the current mark, ${eurMillions(markE6)}`}
+              </Button>
+            )}
           </div>
         </>
       ) : auction.isError ? (
@@ -436,14 +446,19 @@ function Opening() {
         <Loading />
       )}
       <Dialog
-        open={confirming}
-        onOpenChange={(o) => !open.isPending && setConfirming(o)}
+        open={confirming !== null}
+        onOpenChange={(o) => !open.isPending && !o && setConfirming(null)}
         title="Open the market?"
-        description="Opening sets the mark to the auction price and cannot be undone. Auction orders are not filled automatically: traders take the orders within the trade band after the opening."
+        description={
+          confirming === "mark"
+            ? "No resting orders cross. Opening at the current mark keeps the price as it is and allows new positions. It cannot be undone."
+            : "Opening sets the mark to the auction price and cannot be undone. Auction orders are not filled automatically: traders take the orders within the trade band after the opening."
+        }
       >
-        {priceE6 !== null && (
+        {target !== null && (
           <p className={a.warning}>
-            The mark becomes <Eur value={priceE6} />. If the books change first, the guardian (the operator's service) opens at the clearing price at that moment.
+            The mark {confirming === "mark" ? "stays at" : "becomes"} <Eur value={target} />.
+            {confirming === "auction" && " If the books change first, the guardian (the operator's service) opens at the clearing price at that moment."}
           </p>
         )}
         {open.isError && (
@@ -452,10 +467,10 @@ function Opening() {
           </p>
         )}
         <div className={a.actions}>
-          <Button variant="secondary" onClick={() => setConfirming(false)} disabled={open.isPending}>
+          <Button variant="secondary" onClick={() => setConfirming(null)} disabled={open.isPending}>
             Cancel
           </Button>
-          <Button variant="primary" loading={open.isPending} onClick={() => open.mutate()}>
+          <Button variant="primary" loading={open.isPending} onClick={() => open.mutate(confirming === "mark")}>
             Open the market
           </Button>
         </div>

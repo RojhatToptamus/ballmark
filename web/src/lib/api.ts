@@ -242,7 +242,7 @@ export const api = {
   logout: () => request("/auth/logout", authSession, { body: {} }),
   /** Operator decisions; the guardian checks the session. */
   decide: (id: string, decision: Decision, input: DecisionInput) => request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input }),
-  openMarket: () => request("/admin/open", marketState, { body: {} }),
+  openMarket: (atMark = false) => request("/admin/open", marketState, { body: atMark ? { atMark: true } : {} }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };
