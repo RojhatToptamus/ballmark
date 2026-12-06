@@ -7,11 +7,16 @@ transfer.
 
 - App: <https://ballmark.fun> (Solana devnet, test USDC)
 - Documentation: <https://ballmark.fun/docs>
+- Demo video: [placeholder, link to follow before the merge]
 
 This is a test deployment. Test USDC has no value, and the live market is for a fictional player. The programs are not
 audited and not formally verified. One operator runs the off-chain service and holds the admin key of the market.
 
-<!-- Screenshot: the market page (docs/images/market.png). -->
+<!-- Draft screenshots from the live app on 6 December 2026. Replace them when the USD prices are live. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/market-dark.png">
+  <img alt="The market page: the mark, its chart, the order book and the order ticket" src="docs/images/market-light.png">
+</picture>
 
 ## The problem
 
@@ -162,7 +167,10 @@ You need a Solana wallet set to devnet, or none: the app can create a test walle
 The operator's test market maker and activity bots are ordinary clients with test funds and no special rights. Any
 user can run the same code ([`agents/`](agents/)). The app labels their wallets and leaves their trades out of the 24-hour volume.
 
-<!-- Screenshot: the order ticket on a phone (docs/images/mobile.png). -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png">
+  <img alt="The market page on a phone" src="docs/images/phone-light.png" width="300">
+</picture>
 
 ## Deployment
 
@@ -231,7 +239,8 @@ Ballmark builds on these existing projects:
 [`programs/README.md`](programs/README.md) lists every change of the patches, the authorities they give, and the proof
 status.
 
-Ballmark wrote these parts during the hackathon:
+Ballmark wrote these parts during the hackathon (1 to 8 December 2026). [Placeholder: the owner confirms before the
+merge whether any part existed earlier.]
 
 - The market design: one perpetual market per player, priced by its own trades and re-priced to official transfer fees
   by a fixing on-chain.
