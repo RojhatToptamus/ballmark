@@ -118,7 +118,20 @@ after the new guardian is ready, and the previous release's hashed assets stay a
 | `/usr/local/lib/ballmark/ballmark-deploy.mjs`, `/usr/local/sbin/ballmark-deploy` | the deploy tool | never: installed by hand with `install-host.sh` |
 
 A release may bring new systemd unit files or a new Caddyfile in `deploy/`: the switch validates and installs them and a
-rollback puts the previous ones back. A change to `ballmark-deploy.mjs` itself takes effect only after
+rollback puts the previous ones back.
+
+### Background services and settings
+
+- `deploy/services.json` lists the services a release runs besides the guardian, each with an optional loopback health
+  URL. At a switch, the tool installs their unit files, enables and restarts them after the guardian is ready, waits
+  until each stays up and its health answers `ok`, and stops and disables the services of the previous release that the
+  new one no longer lists. A rollback reverses this. A release without the file runs the market maker (`ballmark-mm`).
+- The market maker check stays relative: it is critical only if the maker quoted before the switch. A health URL that
+  reports `marketMaker: { quoting, expected }` replaces the reading of the order book.
+- `deploy/production.env` holds non-secret settings (for example tick and poll intervals) and travels with the release.
+  The units load it first, then `/opt/ballmark/guardian.env`, whose values win. Secrets stay in `guardian.env` on the
+  server; to move a setting into the repository, remove it from `guardian.env` once. The configuration check at staging
+  loads both files in the same order. A change to `ballmark-deploy.mjs` itself takes effect only after
 `sudo bash deploy/install-host.sh` on the server.
 
 ### State written by a newer release
