@@ -1,7 +1,8 @@
 // Operations health (GET /health/ops): what the operator must act on before the market stops working. The uptime
-// check alerts on the HTTP status alone: 200 while nothing needs attention, 503 with the problems otherwise.
+// check alerts on the HTTP status alone: 200 while nothing needs attention, 503 otherwise. The route is public, so it
+// names problem categories only: no amounts, addresses or claim identifiers.
 // GET /health (the guardian's own liveness, used by deployments) is separate and does not depend on these figures.
-import type { ClaimStatus } from "../sdk/api-types.ts";
+import type { ClaimStatus, OpsProblem } from "../sdk/api-types.ts";
 
 export interface OpsInput {
   /** Lamports of the admin key, which pays cranks, keeper transactions and faucet SOL. */
@@ -10,24 +11,30 @@ export interface OpsInput {
   relayWei: bigint | null;
   oracleAgeSlots: number;
   /** The claim that is furthest along, with the seconds since its assertion (null: no assertion yet). */
-  claim: { id: string; status: ClaimStatus; secondsSinceAssertion: number | null; delivered: boolean } | null;
+  claim: { status: ClaimStatus; secondsSinceAssertion: number | null; delivered: boolean } | null;
 }
 export interface OpsThresholds { minAdminLamports: bigint; minRelayWei: bigint; maxOracleAgeSlots: number; maxReviewSeconds: number; maxDeliverySeconds: number }
 
-const sol = (l: bigint) => (Number(l) / 1e9).toFixed(3), eth = (w: bigint) => (Number(w) / 1e18).toFixed(4);
+const TEXT: Record<OpsProblem, string> = {
+  guardian_sol_low: "The guardian's SOL balance is below its alert level.",
+  relay_eth_low: "The relay's ETH balance is below its alert level.",
+  oracle_stale: "The oracle has not been updated within its alert time.",
+  claim_review_long: "A transfer claim has been under review longer than its alert time.",
+  claim_delivery_late: "A verified transfer fee has not reached the market within its alert time.",
+  figures_unavailable: "The operations figures could not be read.",
+};
+export const opsText = (p: OpsProblem) => TEXT[p];
 
-/** The problems an operator must act on, in plain words; empty when there are none. */
-export function opsProblems(i: OpsInput, t: OpsThresholds): string[] {
-  const out: string[] = [];
-  if (i.adminLamports < t.minAdminLamports) out.push(`admin key holds ${sol(i.adminLamports)} SOL, below ${sol(t.minAdminLamports)} SOL`);
-  if (i.relayWei !== null && i.relayWei < t.minRelayWei) out.push(`relay account holds ${eth(i.relayWei)} ETH, below ${eth(t.minRelayWei)} ETH`);
-  if (i.oracleAgeSlots > t.maxOracleAgeSlots) out.push(`no oracle update for ${i.oracleAgeSlots} slots (limit ${t.maxOracleAgeSlots})`);
+/** The problem categories an operator must act on; empty when there are none. */
+export function opsProblems(i: OpsInput, t: OpsThresholds): OpsProblem[] {
+  const out: OpsProblem[] = [];
+  if (i.adminLamports < t.minAdminLamports) out.push("guardian_sol_low");
+  if (i.relayWei !== null && i.relayWei < t.minRelayWei) out.push("relay_eth_low");
+  if (i.oracleAgeSlots > t.maxOracleAgeSlots) out.push("oracle_stale");
   const c = i.claim;
   if (c?.secondsSinceAssertion != null) {
-    if (c.status === "UNDER_REVIEW" && c.secondsSinceAssertion > t.maxReviewSeconds)
-      out.push(`transfer claim ${c.id} is under review for ${Math.round(c.secondsSinceAssertion / 60)} minutes (disputed, or not settled)`);
-    if (c.status === "APPROVED" && !c.delivered && c.secondsSinceAssertion > t.maxReviewSeconds + t.maxDeliverySeconds)
-      out.push(`transfer claim ${c.id} is verified but not delivered to the market`);
+    if (c.status === "UNDER_REVIEW" && c.secondsSinceAssertion > t.maxReviewSeconds) out.push("claim_review_long");
+    if (c.status === "APPROVED" && !c.delivered && c.secondsSinceAssertion > t.maxReviewSeconds + t.maxDeliverySeconds) out.push("claim_delivery_late");
   }
   return out;
 }

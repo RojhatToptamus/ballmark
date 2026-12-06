@@ -10,7 +10,7 @@ import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
 import { CLUSTER, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { AuctionState, AuthSession, BookSnapshot, Health, MarketSummary, OpsHealth, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, AuthSession, BookSnapshot, Health, MarketSummary, OpsHealth, OpsProblem, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -20,7 +20,7 @@ import { claimView } from "./transfer-oracle.ts";
 import { RequestError } from "./request-error.ts";
 import * as L from "../percolator/index.ts";
 import { indexedFigures } from "./markets.ts";
-import { opsProblems } from "./ops.ts";
+import { opsProblems, opsText } from "./ops.ts";
 import { Auth, type AuditEntry, type Operator, requireSameOrigin } from "./auth.ts";
 
 /** `operator` is the account from operatorFromEnv; null (localnet only) refuses every operator action. */
@@ -224,17 +224,19 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   /** GET /health/ops, cached for a minute: two balance reads (Solana, EVM) and the market account. */
   const ops = cached(60_000, async (): Promise<OpsHealth> => {
     const c = g.oracle.active();
-    const claim = c ? { id: c.id, status: c.status, secondsSinceAssertion: c.uma ? Math.max(0, Math.floor(Date.now() / 1000) - c.uma.assertedAt) : null, delivered: c.uma?.delivered ?? false } : null;
+    const claim = c ? { status: c.status, secondsSinceAssertion: c.uma ? Math.max(0, Math.floor(Date.now() / 1000) - c.uma.assertedAt) : null, delivered: c.uma?.delivered ?? false } : null;
+    let codes: OpsProblem[];
     try {
       const [lamports, relayWei, info, slot] = await Promise.all([reads.conn.getBalance(g.admin.publicKey, "confirmed"), g.oracle.relayBalance?.() ?? null,
         reads.conn.getAccountInfo(g.d.market, "confirmed"), reads.conn.getSlot("confirmed")]);
       if (!info) throw new Error("market account not found");
       const age = Math.max(0, slot - Number(L.parseMarket(info.data).lastOracleSlot));
-      const problems = opsProblems({ adminLamports: BigInt(lamports), relayWei, oracleAgeSlots: age, claim }, OPS);
-      return { ok: problems.length === 0, problems, adminLamports: String(lamports), relayWei: relayWei === null ? null : String(relayWei), oracleAgeSlots: age, claim };
+      codes = opsProblems({ adminLamports: BigInt(lamports), relayWei, oracleAgeSlots: age, claim }, OPS);
     } catch (e) {
-      return { ok: false, problems: [`the operations figures could not be read: ${redactUrls((e as Error).message)}`], adminLamports: "0", relayWei: null, oracleAgeSlots: 0, claim };
+      console.error(`[api] operations figures: ${redactUrls((e as Error).message)}`);
+      codes = ["figures_unavailable"];
     }
+    return { ok: codes.length === 0, problems: codes.map((code) => ({ code, message: opsText(code) })) };
   });
 
   /** The derived addresses only (one RPC call); the getProgramAccounts scan for accounts at other addresses is left

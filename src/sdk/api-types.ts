@@ -37,15 +37,11 @@ export interface Health {
 
 // ---------------------------------------------------------------- GET /health/ops  (200 when ok, 503 otherwise)
 
-/** What the operator must act on: low balances, a stale oracle, a stuck transfer claim. Amounts as integer strings. */
+/** What the operator must act on, by category only (the route is public): no amounts, addresses or identifiers. */
+export type OpsProblem = "guardian_sol_low" | "relay_eth_low" | "oracle_stale" | "claim_review_long" | "claim_delivery_late" | "figures_unavailable";
 export interface OpsHealth {
   ok: boolean;
-  problems: string[];
-  adminLamports: string;
-  /** Wei of the relay's EVM account; null without an EVM connection. */
-  relayWei: string | null;
-  oracleAgeSlots: number;
-  claim: { id: string; status: ClaimStatus; secondsSinceAssertion: number | null; delivered: boolean } | null;
+  problems: { code: OpsProblem; message: string }[];
 }
 
 // ---------------------------------------------------------------- GET /config
