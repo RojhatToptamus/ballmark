@@ -68,9 +68,15 @@ export interface PublicConfig {
   /** Nominal open-interest cap in test USDC. The guardian sets maxOi (units) = cap / mark. */
   oiCapUsdc: U64;
   faucet: FaucetInfo;
+  /** Accounts the operator runs on this market (a test market maker, activity bots), disclosed so that their fills can be
+   *  labeled. Absent from older guardians. */
+  operatorAccounts?: OperatorAccount[];
   /** Where verified transfer fees come from (docs/ORACLE.md). Absent from guardians before the on-chain oracle. */
   oracle?: OracleInfo;
 }
+
+/** An account the operator runs, with what it is for. Written by the operator's agents to BALLMARK_DATA/agents/operator-accounts.json. */
+export interface OperatorAccount { wallet: Base58; label: string; role: "market-maker" | "activity-bot"; purpose: string }
 
 /** The on-chain oracle of the market and the EVM contract its feed accepts fees from. Addresses only. */
 export interface OracleInfo {
@@ -129,6 +135,10 @@ export interface MarketSummary {
   /** sum of qty × price / 1e6 of indexed trades in the last 24 h; null when coverage is incomplete */
   volume24hUsdc: U64 | null;
   trades24h: number | null;
+  /** The part of the 24-hour volume and trades in which both sides are disclosed operator accounts (simulated
+   *  activity, see PublicConfig.operatorAccounts). Users' activity is the total minus this. null when the total is null;
+   *  absent from older guardians. */
+  simulated24h?: { volumeUsdc: U64; trades: number } | null;
   /** The mark over the last 24 h for a sparkline, oldest first, at most 48 points (`t` unix seconds, `p` price): the
    *  last indexed mark of each 30-minute bucket (buckets without a mark are left out), after a starting point when
    *  there is room: the opening for a market younger than 24 h, or the mark at the window's start. Marks before the
@@ -368,6 +378,9 @@ export interface AuctionState {
   askQty: U64;
   /** Set once the market has opened. */
   openingPrice: U64 | null;
+  /** The operator may open at the current mark now (no crossing orders; a fictional market, or a reopening after a
+   *  deficit reset). Absent from older guardians. */
+  atMarkAllowed?: boolean;
 }
 
 // ---------------------------------------------------------------- POST /faucet

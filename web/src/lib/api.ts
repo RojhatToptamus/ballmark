@@ -3,7 +3,7 @@
 import type {
   Activity, AuctionState, AuthSession, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
   FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleInfo, OracleUpdateKind,
-  Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
+  OperatorAccount, Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, evmAddress, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
@@ -121,6 +121,7 @@ const config = object<PublicConfig>({
   }),
   oiCapUsdc: u64,
   faucet: object<FaucetInfo>({ enabled: bool, usdc: u64, solLamports: u64, cooldownSeconds: int }),
+  operatorAccounts: optional(array(object<OperatorAccount>({ wallet: base58, label: str, role: literal({ "market-maker": true, "activity-bot": true }), purpose: str }))),
   oracle: optional(object<OracleInfo>({
     oracleProgram: base58, feedProgram: base58, feed: base58, wormholeProgram: base58, emitterChain: int,
     transferFeeOracle: evmAddress,
@@ -130,7 +131,8 @@ const config = object<PublicConfig>({
 const marketSummary = object<MarketSummary>({
   id: u64, address: base58, player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str), fictional: bool }), phase,
   markPrice: u64, oiLong: u64, maxOi: u64, mark24hAgo: nullable(u64), opening: nullable(object<NonNullable<MarketSummary["opening"]>>({ price: u64, blockTime: int })),
-  volume24hUsdc: nullable(u64), trades24h: nullable(int), mark24h: nullable(array(object<{ t: number; p: string }>({ t: int, p: u64 }))), indexedSince: nullable(int), asOfSlot: int,
+  volume24hUsdc: nullable(u64), trades24h: nullable(int),
+  simulated24h: optional(nullable(object<{ volumeUsdc: string; trades: number }>({ volumeUsdc: u64, trades: int }))), mark24h: nullable(array(object<{ t: number; p: string }>({ t: int, p: u64 }))), indexedSince: nullable(int), asOfSlot: int,
 });
 
 const authSession = object<AuthSession>({ signedIn: bool, username: optional(str), expiresAt: optional(isoDate) });
@@ -208,7 +210,7 @@ const marketEvent = tagged<MarketEvent>({
   guardian: object<EventVariant<"guardian">>({ ...eventBase, type: literal({ guardian: true }), level: literal({ info: true, warning: true }) }),
 });
 
-const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullable(u64), matchedQty: u64, bidQty: u64, askQty: u64, openingPrice: nullable(u64) });
+const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullable(u64), matchedQty: u64, bidQty: u64, askQty: u64, openingPrice: nullable(u64), atMarkAllowed: optional(bool) });
 
 // ---------------------------------------------------------------- endpoints
 

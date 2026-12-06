@@ -410,7 +410,7 @@ function Opening() {
   const priceE6 = x?.indicativePrice ? BigInt(x.indicativePrice) : null;
   // Without crossing orders the operator can open at the current mark: the listing price of a new market, or the
   // last mark after a deficit reset.
-  const markE6 = state && state.phase === "PRE_OPENING" ? BigInt(state.markPrice) : null;
+  const markE6 = state && state.phase === "PRE_OPENING" && x?.atMarkAllowed ? BigInt(state.markPrice) : null;
   const target = confirming === "mark" ? markE6 : priceE6;
 
   return (

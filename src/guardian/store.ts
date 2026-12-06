@@ -155,6 +155,12 @@ export class Store {
     const undated = this.db.prepare("SELECT 1 FROM trades WHERE json_extract(json, '$.blockTime') IS NULL AND slot > ? LIMIT 1").get(known.s ?? -1) !== undefined;
     return { trades: rows.map((r) => ({ qty: BigInt(r.qty), price: BigInt(r.price) })), undated };
   }
+  /** Fills after `time` (unix seconds) with the owners of both sides, for the split between users and operator accounts. */
+  tradePartiesAfter(time: number): { qty: bigint; price: bigint; taker: string | null; maker: string | null }[] {
+    const rows = this.db.prepare(`SELECT json_extract(json, '$.qty') AS qty, json_extract(json, '$.price') AS price, json_extract(json, '$.taker.owner') AS taker,
+      json_extract(json, '$.maker.owner') AS maker FROM trades WHERE json_extract(json, '$.blockTime') > ?`).all(time) as { qty: string; price: string; taker: string | null; maker: string | null }[];
+    return rows.map((r) => ({ qty: BigInt(r.qty), price: BigInt(r.price), taker: r.taker, maker: r.maker }));
+  }
   /** Time (unix seconds) of the latest gap in the indexed history: a range of transactions the node no longer had,
    *  or a transaction that could not be indexed. null when there is none. */
   lastGapTime(): number | null {

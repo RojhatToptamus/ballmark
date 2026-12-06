@@ -30,6 +30,14 @@ function markSeries(store: Store, start: number, now: number, opening: { price: 
   return points;
 }
 
+/** The part of the last 24 hours' fills in which both sides are operator accounts (simulated activity), or null when
+ *  the 24-hour volume itself is not known. The users' part is the total minus this. */
+export function simulatedFigures(store: Store, now: number, operators: ReadonlySet<string>, totalKnown: boolean): { volumeUsdc: string; trades: number } | null {
+  if (!totalKnown) return null;
+  const own = store.tradePartiesAfter(now - DAY_SECONDS).filter((t) => t.taker !== null && t.maker !== null && operators.has(t.taker) && operators.has(t.maker));
+  return { volumeUsdc: (own.reduce((s, t) => s + t.qty * t.price, 0n) / 1_000_000n).toString(), trades: own.length };
+}
+
 /**
  * `now`: unix seconds. `createdAt`: unix seconds at which the deployment was created. `indexedThrough`: the slot
  * through which the indexer has listed every transaction (null: not yet). `asOfSlot`: the slot of the chain read.
