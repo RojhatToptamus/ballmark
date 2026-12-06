@@ -15,7 +15,7 @@ test("the markets index lists the deployment's market and opens it", async ({ pa
   await expect(page.getByRole("searchbox", { name: "Search markets" })).toHaveValue("");
   await page.getByRole("searchbox", { name: "Search markets" }).fill(config.market.player.name.split(" ")[0]);
   await table.getByRole("link", { name: config.market.player.name }).click();
-  await expect(page).toHaveURL(new RegExp(`/markets/${config.market.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/markets/${config.market.slug}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
 });
 

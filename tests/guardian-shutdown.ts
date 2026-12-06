@@ -75,7 +75,7 @@ const claims = async () => (await call("GET", "/fixings")).body as TransferClaim
 const events = async () => ((await call("GET", "/events?limit=500")).body as Page<MarketEvent>).items;
 /** A request sent during a stop must not be served: the connection is refused or the answer is 503. */
 const refused = async () => fetch(`${API}/state`).then((x) => x.status === 503, () => true);
-const proposal = (n: number) => ({ player: "Shutdown Player", feeEur: String(10_000_000 + n), source: "TEST (fictional disclosure)", proposer: "test", documentUrl: `http://127.0.0.1:${docPort}/doc-${n}.txt` });
+const proposal = (n: number) => ({ player: "Shutdown Player", feeUsd: String(10_000_000 + n), source: "TEST (fictional disclosure)", proposer: "test", documentUrl: `http://127.0.0.1:${docPort}/doc-${n}.txt` });
 
 const WALLET = Q(5000);
 const alice = await c.createUser("alice", WALLET), bob = await c.createUser("bob", WALLET);
@@ -135,7 +135,7 @@ check(heldResult.status === 201 && exit4.code === 0 && exit4.ms >= 1_500 && /sto
 docDelayMs = 0;
 await startGuardian();
 const kept = await claims();
-check(kept.length === 1 && kept[0].status === "PROPOSED" && kept[0].feeEur === "10000004", "guardian process 5 has the proposal from the request that finished during the stop");
+check(kept.length === 1 && kept[0].status === "PROPOSED" && kept[0].feeUsd === "10000004", "guardian process 5 has the proposal from the request that finished during the stop");
 
 // ------------------------------------------------------------------ 5
 out("\n## 5. A second SIGTERM during a stop");

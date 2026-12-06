@@ -1,10 +1,12 @@
 /* The network as a quiet status (DESIGN.md 10.1): a dot and the name, a ghost control with no box at rest. The dot
    is green when live, amber when delayed, red when offline; an alert also names the state in words, so color is never
-   the only signal. A minimum width fits the names, so the name arriving moves nothing. */
+   the only signal. The control has the width of its widest state, "Delayed" and a name, from the first paint. The dot
+   and the name stay at its right edge and the state's word appears before them, so neither the name arriving nor a
+   warning appearing moves anything. */
 .trigger {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   min-width: var(--w-network);
   gap: var(--space-2);
   height: var(--control-md);
@@ -51,6 +53,12 @@
 
 .state {
   color: var(--text-3);
+}
+
+/* The placeholder of the dot and the name: a short static bar, centered on the text line. */
+.trigger .nameSkeleton {
+  height: var(--space-3);
+  vertical-align: middle;
 }
 
 .panel {
@@ -105,8 +113,9 @@
   color: var(--warning);
 }
 
-/* Phones: the dot and the name; the state's words are in the panel and the label. */
-@media (width < 48rem) {
+/* Phones and tablets: the dot and the name; the state's words are in the panel and the label. The navbar has no room
+   for the wide slot there. */
+@media (width < 64rem) {
   .trigger {
     min-width: var(--w-network-compact);
     padding: 0 var(--space-2);

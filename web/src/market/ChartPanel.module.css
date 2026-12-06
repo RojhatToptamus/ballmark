@@ -64,6 +64,13 @@
 .down { color: var(--negative); }
 .flat { color: var(--text-2); }
 
+/* Room for the widest usual change ("−10.00%"): a sign, four digits, the point and the percent sign. Tabular digits are
+   1ch wide, so a shorter value such as 0.00% leaves the time after it in place. */
+.change {
+  display: inline-block;
+  min-width: 7ch;
+}
+
 .span {
   color: var(--text-3);
 }

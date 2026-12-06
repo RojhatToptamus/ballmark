@@ -17,6 +17,7 @@ downloads or bundles. A file that is not named here is Ballmark Code.
 | `programs/patches/0001-ballmark-core-and-limitmatcher.patch` | A patch against `Percolator/Program.lean` and `Percolator/LimitMatcher.lean` of [percolator-lean](https://github.com/aeyakovenko/percolator-lean) at commit `9431d6216fa59b9db422c14d8bc6898253835937` | Context lines from upstream: Apache-2.0, text in [`licenses/percolator-lean.LICENSE.txt`](licenses/percolator-lean.LICENSE.txt). Ballmark's changes: Ballmark Code | Yes, see below |
 | `programs/patches/0002-ewma-oracle-impact-fee-budget.patch` | A patch against `Percolator/EwmaOracle.lean` of percolator-lean at commit `9a1eedf4285f593803e10bd2cf5faa428c255b71` | As patch 0001 | Yes, see below |
 | `programs/proofs/c1-proof-repairs.patch` | A patch against `Percolator/HandlerProofs.lean` and `Percolator/LivenessProofs.lean` of percolator-lean at commit `9431d6216fa59b9db422c14d8bc6898253835937` | As patch 0001 | Yes, see below |
+| `docs/diagrams/kit/inter-diagrams.woff2`, and the same font embedded in every SVG file in `docs/diagrams/out/` | The Inter font by The Inter Project Authors, from `@fontsource-variable/inter` | OFL-1.1, text in [`docs/diagrams/kit/inter-LICENSE.txt`](docs/diagrams/kit/inter-LICENSE.txt) | Yes, a subset: Latin characters, weights 400 to 600 |
 
 ## Modified Apache-2.0 code
 

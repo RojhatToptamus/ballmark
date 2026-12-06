@@ -48,7 +48,7 @@ async function measure(page: Page, url: string): Promise<{ cls: number; overflow
 
 const pages = async (page: Page) => {
   const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  return ["/", `/markets/${config.market.id}`, "/portfolio", "/transfers", "/admin", ...DOCS];
+  return ["/", `/markets/${config.market.slug}`, "/portfolio", "/transfers", "/admin", ...DOCS];
 };
 
 /** The seven documentation pages (web/src/docs/nav.ts). */
@@ -110,7 +110,7 @@ test("no layout shift and no sideways scroll with a funded wallet", async ({ bro
 test("opening and closing a dialog moves nothing on the page", async ({ page }) => {
   await page.addInitScript({ content: CLASSIC_SCROLLBARS });
   const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  for (const url of ["/", `/markets/${config.market.id}`, "/portfolio"]) {
+  for (const url of ["/", `/markets/${config.market.slug}`, "/portfolio"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const edges = () =>
@@ -127,6 +127,83 @@ test("opening and closing a dialog moves nothing on the page", async ({ page }) 
     expect(await edges(), `${url} after the dialog closed`).toBe(before);
   }
 });
+
+// The navbar while the network and the wallet load (DESIGN.md 10.1): every item keeps its box, within 1 px, from the
+// first paint until the network is known, the wallet has reconnected and the network control shows a warning. The
+// configuration and the RPC node answer late, and the market service reports a problem, so the network control
+// goes from its placeholder to "Delayed". Records the boxes of the logo, the links and the right-hand controls on every
+// frame; runs in the page as text (no DOM types here).
+const NAVBAR_FRAMES = `
+window.__navbar = [];
+const snap = () => {
+  const inner = document.querySelector("body header > div");
+  if (inner && inner.lastElementChild && inner.lastElementChild.children.length) {
+    const items = [inner.firstElementChild, ...inner.querySelectorAll("nav a"), ...inner.lastElementChild.children].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { label: (e.getAttribute("aria-label") || e.textContent || "").trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    window.__navbar.push(items);
+  }
+  if (window.__navbar.length < 2000) requestAnimationFrame(snap);
+};
+requestAnimationFrame(snap);`;
+
+const NAVBAR_DRIFT = `(() => {
+  const frames = window.__navbar, last = frames[frames.length - 1];
+  let max = 0, worst = "";
+  for (const items of frames) {
+    if (items.length !== last.length) return { frames: frames.length, max: Infinity, worst: "the navbar had " + items.length + " items, then " + last.length, first: items.map((i) => i.label) };
+    items.forEach((it, i) => {
+      const f = last[i];
+      const d = Math.max(Math.abs(it.left - f.left), Math.abs(it.right - f.right), Math.abs(it.top - f.top), Math.abs(it.bottom - f.bottom));
+      if (d > max) { max = d; worst = it.label + " → " + f.label + ": left " + it.left.toFixed(1) + " → " + f.left.toFixed(1) + ", right " + it.right.toFixed(1) + " → " + f.right.toFixed(1); }
+    });
+  }
+  return { frames: frames.length, max, worst, first: frames[0].map((i) => i.label) };
+})()`;
+
+for (const width of [1440, 375]) {
+  for (const wallet of [false, true]) {
+    test(`the navbar does not move while the network${wallet ? " and the wallet load" : " loads"} at ${width} px`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 } });
+      const page = await context.newPage();
+      const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
+      const walletButton = page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ });
+      if (wallet) {
+        // A test wallet connected on an earlier visit: no funds are needed, only its stored key.
+        await page.goto("/docs");
+        await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+        await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+        await expect(walletButton).toBeVisible();
+      }
+      const late = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      await context.route("**/api/config", async (route) => { await late(1_500); await route.continue(); });
+      // RPC calls are POST requests; the app's own files load at full speed even if the node shares the origin.
+      await context.route(`${new URL(config.rpcUrl, page.url() || "http://localhost").origin}/**`, async (route) => {
+        if (route.request().method() === "POST") await late(400);
+        await route.continue();
+      });
+      await context.route("**/api/health", async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, json: { ...(await res.json()), ok: false } });
+      });
+      await page.addInitScript({ content: NAVBAR_FRAMES });
+      await page.goto("/");
+      const network = page.getByRole("button", { name: /, test network\. The market service reports a problem\. Connection details$/ });
+      await expect(network).toBeVisible();
+      if (width >= 1024) await expect(network).toContainText("Delayed");
+      await expect(wallet ? walletButton : page.getByRole("button", { name: "Connect wallet", exact: true })).toBeVisible();
+      await page.waitForTimeout(500);
+      const drift = (await page.evaluate(NAVBAR_DRIFT)) as { frames: number; max: number; worst: string; first: string[] };
+      test.info().annotations.push({ type: "navbar drift", description: `${width} px${wallet ? ", wallet" : ""}: ${drift.max.toFixed(2)} px over ${drift.frames} frames` });
+      expect(drift.max, `largest move: ${drift.worst}`).toBeLessThanOrEqual(1);
+      // The first frame shows the loading state, so the test measured the change from it.
+      expect(drift.first.join(" | "), "the first frame shows the network loading").toContain("Connecting to the market service");
+      if (wallet) expect(drift.first.join(" | "), "the first frame holds the wallet's place").toContain("Reconnecting your wallet");
+      await context.close();
+    });
+  }
+}
 
 test("the skip link is the first stop and moves focus to the page", async ({ page }) => {
   await page.goto("/");
@@ -152,6 +229,13 @@ const HEADER_FAULTS = `(() => {
   const avatar = header && header.querySelector("svg");
   const facts = header && header.querySelector("dl");
   if (avatar && facts && overlap(avatar.getBoundingClientRect(), facts.getBoundingClientRect())) faults.push("the figures overlap the avatar");
+  // Inside the facts row: no figure is wider than its box, and no two facts (or a fact and the Details button) overlap.
+  if (facts) {
+    for (const dd of facts.querySelectorAll("dd")) if (dd.scrollWidth > dd.clientWidth + 1) faults.push("figure overflows its box: " + dd.textContent.trim() + " needs " + dd.scrollWidth + " of " + dd.clientWidth + " px");
+    const row = facts.parentElement;
+    const items = [...facts.children, ...[...row.children].filter((e) => e !== facts)].map((e) => ({ text: e.textContent.trim(), r: e.getBoundingClientRect() })).filter((e) => e.r.width > 0);
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (overlap(items[i].r, items[j].r)) faults.push("facts overlap: " + items[i].text + " / " + items[j].text);
+  }
   return faults;
 })()`;
 
@@ -166,10 +250,10 @@ test("the player's name stays readable and the header's parts never overlap, fro
   const page0 = await browser.newPage();
   const config = (await (await page0.request.get("/api/config")).json()) as PublicConfig;
   await page0.close();
-  for (const width of [1440, 1366, 1280, 1180, 1024, 900, 768, 375]) {
+  for (const width of [1440, 1366, 1280, 1180, 1024, 900, 768, 390, 375]) {
     const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 } });
     const page = await context.newPage();
-    await page.goto(`/markets/${config.market.id}`);
+    await page.goto(`/markets/${config.market.slug}`);
     await expect(page.locator("main h1")).toHaveText(config.market.player.name);
     await expect(page.locator("main dl").first()).toBeVisible();
     expect(await page.evaluate(HEADER_FAULTS), `market header at ${width} px`).toEqual([]);

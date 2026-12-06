@@ -43,7 +43,7 @@ test("the markets index lists the market and opens its page with price, book and
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Markets");
   await page.getByRole("table").getByRole("link", { name: config.market.player.name }).click();
-  await expect(page).toHaveURL(new RegExp(`/markets/${config.market.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/markets/${config.market.slug}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
   if (state.phase === "PRE_OPENING") await expect(page.getByText("Indicative opening price", { exact: true })).toBeVisible();
   else await expect(page.getByRole("button", { name: "About the mark" })).toBeVisible();
@@ -62,7 +62,7 @@ test("the markets index lists the market and opens its page with price, book and
     // its absence) and the resting size on each side. The placeholder mark is not drawn, so there is no chart.
     const auction = (await (await request.get("/api/auction")).json()) as AuctionState;
     const indicative = page.getByTestId("indicative");
-    if (auction.indicativePrice) await expect(indicative).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice))} (€m)`);
+    if (auction.indicativePrice) await expect(indicative).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice))} ($m)`);
     else await expect(indicative).toHaveText("No price yet");
     const facts = page.getByRole("region", { name: "Price chart" });
     await expect(facts.getByText("Bids resting", { exact: true })).toBeVisible();
@@ -89,7 +89,7 @@ test("the transfers page, the documentation and an unknown route render", async 
 test("a test wallet connects without funds; nothing is sent", async ({ page, request }) => {
   const errors = watchErrors(page);
   const config = (await (await request.get("/api/config")).json()) as PublicConfig;
-  await page.goto(`/markets/${config.market.id}`);
+  await page.goto(`/markets/${config.market.slug}`);
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();

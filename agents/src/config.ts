@@ -34,6 +34,10 @@ export const MAKER_DEFAULTS: MakerConfig = {
   spreadBps: 100, levels: 4, levelStepBps: 50, levelNotionalUsdc: 500, inventoryCapUsdc: 8_000, dailyLossUsdc: 5_000,
   requoteBps: 25, resizeBps: 500, collateralTargetUsdc: 50_000,
 };
+/** The two makers of a market interleave their levels (A at 0.5%, 1.1%, 1.7%, 2.3% from the mark; B at 0.8%, 1.4%,
+ *  2.0%, 2.6%), so the book shows 8 levels a side. Each collateral target covers its cap plus twice its larger side. */
+export const MAKER_A_DEFAULTS: MakerConfig = { ...MAKER_DEFAULTS, spreadBps: 50, levelStepBps: 60, inventoryCapUsdc: 5_000, dailyLossUsdc: 2_500, collateralTargetUsdc: 15_000 };
+export const MAKER_B_DEFAULTS: MakerConfig = { ...MAKER_A_DEFAULTS, spreadBps: 80, levelNotionalUsdc: 1_000, collateralTargetUsdc: 20_000 };
 export const BOT_DEFAULTS: BotConfig = {
   minGapMin: 8, maxGapMin: 20, holdMin: 30, holdMax: 120, sizeMinBps: 100, sizeMaxBps: 500, minUsdc: 50, maxUsdc: 500,
   takeWithinBps: 150, dailyLossUsdc: 1_000, collateralTargetUsdc: 1_000,

@@ -2,7 +2,7 @@
 // these types. Change them only together, in one commit.
 //
 // Conventions:
-//  - Integer amounts are decimal strings in E6 fixed point: prices (1.000000 = EUR 1 million of transfer fee),
+//  - Integer amounts are decimal strings in E6 fixed point: prices (1.000000 = USD 1 million of transfer fee),
 //    position quantities (units) and test-USDC amounts (6 decimals). Never JavaScript numbers.
 //  - Public keys and signatures are base58 strings.
 //  - Slots are numbers. `blockTime` is Unix seconds as reported by the cluster, null when it is not known.
@@ -58,6 +58,8 @@ export interface PublicConfig {
   mintDecimals: number;
   vault: Base58;
   market: {
+    /** The market's key in app URLs and API routes (MarketSummary.slug). */
+    slug: string;
     address: Base58;
     id: U64;
     /** Public key of the guardian's oracle authority. */
@@ -141,6 +143,8 @@ export interface FaucetInfo { enabled: boolean; usdc: U64; solLamports: U64; coo
  *  at `asOfSlot`; the other fields come from the guardian's indexed history and are null when that history is not
  *  complete for them (never partial sums). */
 export interface MarketSummary {
+  /** The market's key in app URLs (/markets/<slug>) and in the API's market routes (/m/<slug>/state and so on). */
+  slug: string;
   id: U64; address: Base58; player: PlayerInfo; phase: MarketPhase;
   markPrice: U64; oiLong: U64; maxOi: U64;
   /** last indexed mark at or before now − 24 h; null when the index does not cover that time */
@@ -168,10 +172,11 @@ export interface MarketSummary {
 
 /** FIXING_CARRYING: a verified transfer fee is in the market's feed and the mark is walking to it; new positions are
  *  off. FIXING_UNDER_REVIEW and FIXING_APPROVED are not used any more: while an assertion waits on UMA the market is
- *  OPEN (see `activeClaimId`). */
+ *  OPEN (see `activeClaimId`). RETIRED: the operator retired the test market: new positions are off for good, and
+ *  holders can still close their positions and withdraw. */
 export type MarketPhase =
   | "PRE_OPENING" | "OPEN" | "FIXING_UNDER_REVIEW" | "FIXING_APPROVED" | "FIXING_CARRYING" | "DEFICIT"
-  | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED";
+  | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED" | "RETIRED";
 
 export interface MarketState {
   slot: number;
@@ -319,7 +324,7 @@ export type MarketEvent = EventBase & (
   /** `qtyKind` as in the activity entry. */
   | { type: "liquidation"; owner: Base58; portfolio: Base58; qty: U64; qtyKind: "units" | "raw"; fee: U64; shortfall: U64; markPrice: U64 }
   | { type: "adl"; side: Side; closedQty: U64; indexBefore: U64; indexAfter: U64 }
-  | { type: "fixing"; claimId: string; status: ClaimStatus; feeEur: U64 }
+  | { type: "fixing"; claimId: string; status: ClaimStatus; feeUsd: U64 }
   | { type: "deficit"; stage: "started" | "wind_down" | "reset_done" }
   | { type: "guardian"; level: "info" | "warning" }
 );
@@ -332,8 +337,8 @@ export type ClaimStatus = "PROPOSED" | "UNDER_REVIEW" | "APPROVED" | "CARRYING" 
 export interface TransferClaimView {
   id: string;
   player: string;
-  /** Fixed, guaranteed fee in whole euros, without VAT and contingent bonuses. Equals the target mark in E6. */
-  feeEur: U64;
+  /** Fixed, guaranteed fee in whole US dollars, without VAT and contingent bonuses. Equals the target mark in E6. */
+  feeUsd: U64;
   /** Where the filing was published, e.g. "KAP", "CMVM", "Borsa Italiana". */
   source: string;
   proposer: string;
@@ -353,7 +358,7 @@ export interface TransferClaimView {
 /** POST /fixings (anyone). A proposal alone changes nothing on-chain. */
 export interface ProposalInput {
   player: string;
-  feeEur: U64;
+  feeUsd: U64;
   source: string;
   proposer: string;
   documentUrl?: string;

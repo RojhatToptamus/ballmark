@@ -16,6 +16,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
+import { MarketSelect } from "../markets/MarketSelect";
 import { PageHeader } from "../ui/PageHeader";
 import { Empty, Skeleton, Stale } from "../ui/states";
 import { Term } from "../ui/Tip";
@@ -28,7 +29,7 @@ export function PortfolioPage() {
   const { openConnect } = useWalletUi();
   return (
     <div className={s.page}>
-      <PageHeader title="Portfolio" />
+      <PageHeader title="Portfolio" actions={<MarketSelect />} />
       {publicKey ? (
         <>
           <Overview />
@@ -144,7 +145,7 @@ function Overview() {
       </div>
       {setup.next !== "ready" && setup.next !== null && setup.next !== "funds" && config.data && (
         <p className={s.note}>
-          Next step: {setup.next === "account" ? "create your trading account" : "deposit test USDC"} on the <Link to={`/markets/${config.data.market.id}`}>market page</Link>.
+          Next step: {setup.next === "account" ? "create your trading account" : "deposit test USDC"} on the <Link to={`/markets/${config.data.market.slug}`}>market page</Link>.
         </p>
       )}
     </section>

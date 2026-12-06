@@ -8,7 +8,7 @@ const uma = (over: Partial<NonNullable<TransferClaimView["uma"]>> = {}): NonNull
   txHash: `0x${"cd".repeat(32)}`, block: 100, disputed: false, wormholeSequence: null, delivered: false, ...over,
 });
 const claim = (over: Partial<TransferClaimView>): TransferClaimView => ({
-  id: "c1", player: "Test Player", feeEur: "10000000", source: "TEST", proposer: "p", proposedAt: new Date(T0 - 60_000).toISOString(),
+  id: "c1", player: "Test Player", feeUsd: "10000000", source: "TEST", proposer: "p", proposedAt: new Date(T0 - 60_000).toISOString(),
   document: { url: null, sha256: "00", bytes: 1, contentType: "text/plain", fetchedAt: new Date(T0 - 60_000).toISOString() },
   status: "PROPOSED", history: [{ at: new Date(T0 - 60_000).toISOString(), status: "PROPOSED", by: "p" }], execution: null, uma: null, ...over,
 });

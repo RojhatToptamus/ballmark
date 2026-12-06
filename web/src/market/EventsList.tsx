@@ -8,7 +8,7 @@ import { ago, DASH, fullTime, percentE6, shortAddress, units, usdc } from "../li
 import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useEvents } from "../network/queries";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
 import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { Term } from "../ui/Tip";
 import { RAW_BASIS } from "./rawBasis";
@@ -25,7 +25,7 @@ const qty = (v: string) => units(BigInt(v), "floor");
 function sentence(e: MarketEvent): ReactNode {
   switch (e.type) {
     case "market_opened":
-      return <>The market opened at <Eur value={BigInt(e.price)} />. The opening auction matched <Num>{qty(e.matchedQty)}</Num> units.</>;
+      return <>The market opened at <Price value={BigInt(e.price)} />. The opening auction matched <Num>{qty(e.matchedQty)}</Num> units.</>;
     case "oi_cap_changed":
       return e.maxOi === "1" ? "New positions turned off: the open-interest cap is at its minimum of 0.000001 units." : <>Open-interest cap set to <Num>{qty(e.maxOi)}</Num> units.</>;
     case "liquidation":
@@ -40,7 +40,7 @@ function sentence(e: MarketEvent): ReactNode {
               A position of <Num>{qty(e.qty)}</Num> units
             </>
           )}{" "}
-          was liquidated at the mark of <Eur value={BigInt(e.markPrice)} />. Liquidation fee <Num>{usdc(BigInt(e.fee))}</Num> USDC
+          was liquidated at the mark of <Price value={BigInt(e.markPrice)} />. Liquidation fee <Num>{usdc(BigInt(e.fee))}</Num> USDC
           {e.shortfall !== "0" && <>, uncovered loss <Num>{usdc(BigInt(e.shortfall))}</Num> USDC</>}.
         </>
       );
@@ -53,7 +53,7 @@ function sentence(e: MarketEvent): ReactNode {
       );
     }
     case "fixing": {
-      const fee = <Eur value={BigInt(e.feeEur)} />;
+      const fee = <Price value={BigInt(e.feeUsd)} />;
       switch (e.status) {
         case "PROPOSED": return <>Transfer of {fee} proposed. It has no effect: only a fee that UMA settles as true moves the mark.</>;
         case "UNDER_REVIEW": return <>Transfer of {fee} asserted on UMA. It can be disputed there; the market trades as usual.</>;

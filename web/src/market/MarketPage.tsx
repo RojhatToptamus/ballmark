@@ -3,7 +3,7 @@
 // a Chart | Book | Trades switch, the position summary, the tabs and the account; the ticket opens as a bottom sheet
 // from a sticky trade bar.
 import { useWallet } from "@solana/wallet-adapter-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { describeFailure } from "../lib/failure";
@@ -12,7 +12,8 @@ import { marketStatus } from "../lib/market";
 import { entryPrice, positionPnl } from "../lib/pnl";
 import { useNetwork } from "../network/NetworkProvider";
 import { useExplained } from "../network/outage";
-import { useLiveMarketState, useUserSnapshot, useWalletHistory } from "../network/queries";
+import { useAuction, useBook, useFixing, useLiveMarketState, useUserSnapshot, useWalletHistory } from "../network/queries";
+import { useMarkets } from "../markets/useMarkets";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Num } from "../ui/Num";
@@ -39,30 +40,42 @@ import s from "./MarketPage.module.css";
 type Panel = "chart" | "book" | "trades";
 
 export function MarketPage() {
-  const { config } = useNetwork();
-  const { marketId } = useParams();
+  const { config, market, selectMarket } = useNetwork();
+  const { slug = null } = useParams();
   const mobile = useMediaQuery("(width < 48rem)");
   const [panel, setPanel] = useState<Panel>("chart");
   const [side, setSide] = useState<TicketSide>("long");
   const [sheet, setSheet] = useState(false);
   const marketState = useLiveMarketState();
   const explained = useExplained(config.error);
+  // The header's own data: the opening note needs the auction and the book, the transfer banner the claim. Their
+  // first answers are part of the page's first render, so a note never pushes the chart down when it arrives.
+  const auction = useAuction();
+  const book = useBook();
+  const claimId = marketState.data?.activeClaimId ?? null;
+  const claim = useFixing(claimId ?? "", claimId !== null);
+  const markets = useMarkets();
+  const known = markets.data?.some((m) => m.slug === slug) ?? false;
+  // The page selects its market for the whole app: reads, transactions and the signing prompt use it.
+  useEffect(() => { if (known) selectMarket(slug); }, [known, slug, selectMarket]);
 
-  if (config.isError && !config.data)
-    return <PageMessage title="Market unavailable">The market's configuration could not be read.{explained ? "" : ` ${describeFailure(config.error)}`}</PageMessage>;
-  // One deployment serves one market. Another id is not a market this app can show.
-  if (config.data && marketId !== config.data.market.id)
+  if (markets.data && !known)
     return (
       <PageMessage title="Market not found" action={<Link to="/">Go to markets</Link>}>
-        This deployment has no market with the id {marketId}.
+        There is no market {slug}.
       </PageMessage>
     );
+  const failure = markets.isError && !markets.data ? markets.error : config.isError && !config.data && market === slug ? config.error : null;
+  if (failure) return <PageMessage title="Market unavailable">The market's configuration could not be read.{explained ? "" : ` ${describeFailure(failure)}`}</PageMessage>;
+  // the selected market's configuration first: the page's notes and controls depend on it
+  if (market !== slug || !config.data) return <MarketPageSkeleton />;
 
-  // The page's layout depends on the market phase (pre-opening has a limit-only ticket, an auction line and fewer
-  // stats). It renders once the phase is known, all at once, so nothing moves when it arrives.
+  // The page's layout depends on the market phase (pre-opening has a limit-only ticket, the auction view and fewer
+  // stats). It renders once the phase and the header's data are known, all at once, so nothing moves when they arrive.
   // isFetched, not isError: a failed query that retries when the page mounts is pending again, and the page must not
   // fall back to the skeleton (and unmount itself) on every retry.
   if (!marketState.data && !marketState.query.isFetched) return <MarketPageSkeleton />;
+  if (!auction.isFetched || !book.isFetched || (claimId !== null && !claim.isFetched)) return <MarketPageSkeleton />;
 
   const openSheet = (next: TicketSide) => {
     setSide(next);

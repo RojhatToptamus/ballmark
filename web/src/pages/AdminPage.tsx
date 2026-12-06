@@ -8,13 +8,14 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { api, ApiFailure, type Decision } from "../lib/api";
 import { describeFailure, describeRefusal } from "../lib/failure";
-import { changePercentE6, eurMillions, fullTime, integer, MINUS, percentBps, units } from "../lib/format";
+import { changePercentE6, usdMillions, fullTime, integer, MINUS, percentBps, units } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useFixings, useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
+import { MarketSelect } from "../markets/MarketSelect";
 import { PageHeader } from "../ui/PageHeader";
 import { Empty, Failure, Loading, Skeleton } from "../ui/states";
 import a from "./AdminPage.module.css";
@@ -144,11 +145,14 @@ function OperatorView() {
     <div className={s.page}>
       <PageHeader
         title="Operator"
-        meta="Review transfer proposals, open the market and control the operator's agents."
+        meta="Review transfer proposals, open or retire the selected market and control the operator's agents."
         actions={
-          <Button size="sm" loading={logout.isPending} onClick={() => logout.mutate()}>
-            Sign out
-          </Button>
+          <>
+            <MarketSelect />
+            <Button size="sm" loading={logout.isPending} onClick={() => logout.mutate()}>
+              Sign out
+            </Button>
+          </>
         }
       />
 
@@ -181,6 +185,8 @@ function OperatorView() {
 
           <DemoTransfersSection />
 
+          {(phase === "PRE_OPENING" || phase === "OPEN") && <Retire />}
+
           <AgentsSection />
         </>
       )}
@@ -193,7 +199,7 @@ function OperatorView() {
  * its status allows. Every decision opens a confirmation that says what it does.
  */
 function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
-  const { config } = useNetwork();
+  const { config, market } = useNetwork();
   const state = useMarketState().data;
   const others = useFixings().data?.find((x) => x.id !== c.id && (x.status === "UNDER_REVIEW" || x.status === "APPROVED" || x.status === "CARRYING"));
   const after = useAfterDecision();
@@ -201,7 +207,7 @@ function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState<Decision | null>(null);
   const decide = useMutation<TransferClaimView, unknown, Decision>({
-    mutationFn: (d) => api.decide(c.id, d, { note: note.trim() || undefined }),
+    mutationFn: (d) => api.decide(market, c.id, d, { note: note.trim() || undefined }),
     onSuccess: () => {
       setNote("");
       setConfirming(null);
@@ -210,7 +216,7 @@ function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
     onError: after.failed,
   });
 
-  const fee = BigInt(c.feeEur);
+  const fee = BigInt(c.feeUsd);
   const mark = state ? BigInt(state.markPrice) : null;
   const bps = config.data?.market.params.maxMoveBps;
   const busy = decide.isPending;
@@ -227,16 +233,16 @@ function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
     <article className={a.review} aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`} className={a.claimTitle}>
         <Link to={`/transfers/${encodeURIComponent(c.id)}`}>
-          {c.player}, {eurMillions(fee)}
+          {c.player}, {usdMillions(fee)}
         </Link>
       </h3>
       <ClaimStatusText status={c.status} />
       <div className={a.body}>
         <dl className={s.facts}>
           <Fact label="Target mark (fee)">
-            <Eur value={fee} />
+            <Price value={fee} />
           </Fact>
-          <Fact label="Current mark">{mark !== null ? <Eur value={mark} /> : <Skeleton width="7ch" />}</Fact>
+          <Fact label="Current mark">{mark !== null ? <Price value={mark} /> : <Skeleton width="7ch" />}</Fact>
           <Fact label="Move">{mark !== null ? <Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num> : <Skeleton width="6ch" />}</Fact>
           <Fact label="Source">{c.source}</Fact>
           <Fact label="Proposed by">{c.proposer}</Fact>
@@ -333,16 +339,16 @@ function SubmitSummary({ fee, mark, maxMoveBps, oi }: { fee: bigint; mark: bigin
       <dl className={a.summary}>
         <dt>Target mark (fee)</dt>
         <dd>
-          <Eur value={fee} />
+          <Price value={fee} />
         </dd>
         <dt>Current mark</dt>
         <dd>
-          <Eur value={mark} />
+          <Price value={mark} />
         </dd>
         <dt>Move</dt>
         <dd>
           {up ? "+" : fee < mark ? MINUS : ""}
-          <Eur value={up ? fee - mark : mark - fee} /> (<Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num>)
+          <Price value={up ? fee - mark : mark - fee} /> (<Num>{changePercentE6(((fee - mark) * 1_000_000n) / mark)}</Num>)
         </dd>
         <dt>Oracle updates</dt>
         <dd>
@@ -379,7 +385,7 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
     <>
       <label htmlFor={id} className={a.check}>
         <input id={id} type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-        I compared the official document with the claimed fee of {eurMillions(fee)}.
+        I compared the official document with the claimed fee of {usdMillions(fee)}.
       </label>
       {error && (
         <p className={a.problem} role="alert">
@@ -391,7 +397,7 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
           Cancel
         </Button>
         <Button variant="primary" disabled={!checked} loading={busy} onClick={onSubmit}>
-          Assert {eurMillions(fee)} on UMA
+          Assert {usdMillions(fee)} on UMA
         </Button>
       </div>
     </>
@@ -400,12 +406,13 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
 
 /** The opening auction's indicative result and the action that opens the market at that price. */
 function Opening() {
+  const { market } = useNetwork();
   const auction = useAuction();
   const state = useMarketState().data;
   const after = useAfterDecision();
   const [confirming, setConfirming] = useState<null | "auction" | "mark">(null);
   const open = useMutation({
-    mutationFn: (atMark: boolean) => api.openMarket(atMark),
+    mutationFn: (atMark: boolean) => api.openMarket(market, atMark),
     onSuccess: () => {
       setConfirming(null);
       after.done();
@@ -427,7 +434,7 @@ function Opening() {
       {x ? (
         <>
           <dl className={s.facts}>
-            <Fact label="Indicative price">{priceE6 !== null ? <Eur value={priceE6} /> : "Bids and asks do not cross yet"}</Fact>
+            <Fact label="Indicative price">{priceE6 !== null ? <Price value={priceE6} /> : "Bids and asks do not cross yet"}</Fact>
             <Fact label="Matched at that price">
               <Num>{units(BigInt(x.matchedQty), "floor")}</Num> units
             </Fact>
@@ -437,11 +444,11 @@ function Opening() {
           </dl>
           <div className={s.row}>
             <Button variant="primary" disabled={priceE6 === null} onClick={() => setConfirming("auction")}>
-              {priceE6 !== null ? `Open the market at ${eurMillions(priceE6)}` : "Open the market"}
+              {priceE6 !== null ? `Open the market at ${usdMillions(priceE6)}` : "Open the market"}
             </Button>
             {priceE6 === null && markE6 !== null && (
               <Button variant="secondary" onClick={() => setConfirming("mark")}>
-                {`Open at the current mark, ${eurMillions(markE6)}`}
+                {`Open at the current mark, ${usdMillions(markE6)}`}
               </Button>
             )}
           </div>
@@ -463,7 +470,7 @@ function Opening() {
       >
         {target !== null && (
           <p className={a.warning}>
-            The mark {confirming === "mark" ? "stays at" : "becomes"} <Eur value={target} />.
+            The mark {confirming === "mark" ? "stays at" : "becomes"} <Price value={target} />.
             {confirming === "auction" && " If the books change first, the guardian (the operator's service) opens at the clearing price at that moment."}
           </p>
         )}
@@ -480,6 +487,45 @@ function Opening() {
             Open the market
           </Button>
         </div>
+      </Dialog>
+    </section>
+  );
+}
+
+/** Retires the selected test market (fictional players only; the guardian refuses others): new positions stop for
+ *  good and the market leaves the list. No position is closed by it. */
+function Retire() {
+  const { market, config } = useNetwork();
+  const after = useAfterDecision();
+  const [confirming, setConfirming] = useState(false);
+  const retire = useMutation({
+    mutationFn: () => api.retireMarket(market),
+    onSuccess: () => {
+      setConfirming(false);
+      after.done();
+    },
+    onError: after.failed,
+  });
+  const c = config.data;
+  if (!c?.market.player.fictional) return null;
+  return (
+    <section className={s.section} aria-labelledby="retire-title">
+      <h2 id="retire-title" className={s.sectionTitle}>
+        Retire this test market
+      </h2>
+      <p className={a.hint}>For a test market that is replaced. It leaves the markets list and takes no new positions. Open positions stay with their holders, who can close them and withdraw.</p>
+      <div className={s.row}>
+        <Button variant="secondary" onClick={() => setConfirming(true)}>
+          Retire {c.market.player.name} ({c.market.slug})
+        </Button>
+      </div>
+      <Dialog
+        open={confirming}
+        onOpenChange={(o) => !retire.isPending && !o && setConfirming(false)}
+        title={`Retire ${c.market.player.name} (${c.market.slug})?`}
+        description="New positions stop for good and the market leaves the markets list. No position is closed: holders close their own and withdraw their collateral, and the guardian keeps the oracle fresh. The operator's agents cancel their quotes; an agent that holds a position rests one reduce-only order at the mark, so that holders on the other side can close. This cannot be undone."
+      >
+        <Confirm busy={retire.isPending} error={retire.isError ? describeRefusal(retire.error) : null} onCancel={() => setConfirming(false)} onConfirm={() => retire.mutate()} label="Retire the market" variant="short" />
       </Dialog>
     </section>
   );

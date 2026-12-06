@@ -56,7 +56,7 @@ fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 
 out(`# End-to-end run — ${CLUSTER} — ${new Date().toISOString()}\n`);
-out("Every step is a real transaction; balances are read from on-chain accounts. Price unit: 1.00 = 1 million EUR. The player and the document are fictional.\n");
+out("Every step is a real transaction; balances are read from on-chain accounts. Price unit: 1.00 = 1 million USD. The player and the document are fictional.\n");
 
 // ------------------------------------------------------------------ 1. deployment and market creation
 out("## 1. Deployment and market creation");
@@ -90,7 +90,7 @@ const OPERATOR = testOperator();
 const oracle = new UmaTransferOracle(DATA, d.market, { evm, vaas, emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations });
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
-const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });
+const api = startApi([g], { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });
 g.start();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const DOCS = `http://127.0.0.1:${GUARDIAN.apiPort + 1}`;
@@ -104,7 +104,7 @@ const docServer = http.createServer((_q, res) => { res.writeHead(200, { "content
 // ------------------------------------------------------------------ 2. public API and test faucet
 out("\n## 2. Public API and test faucet");
 await until("guardian loop healthy", async () => ((await call("GET", "/health")).body as Health).ok);
-const early = await call("POST", "/fixings", { player: "Demo Player", feeEur: "7000000", source: "TEST (fictional)", proposer: "test", ...document });
+const early = await call("POST", "/fixings", { player: "Demo Player", feeUsd: "7000000", source: "TEST (fictional)", proposer: "test", ...document });
 const earlyReview = await call("POST", `/fixings/${early.body.id}/review`, {}, true);
 await call("POST", `/fixings/${early.body.id}/reject`, { note: "the market has not opened" }, true);
 check(early.status === 201 && earlyReview.status === 409, `before the opening a transfer claim cannot be taken under review (HTTP ${earlyReview.status}: ${earlyReview.body.error})`);
@@ -213,9 +213,9 @@ await c.withdraw(alice, Q(100));
 check((await chain.tokenBalance(alice.token)) === w0 + Q(100), "alice withdrew 100 USDC to her wallet");
 
 // ------------------------------------------------------------------ 8. official transfer fixing
-out("\n## 8. Official transfer fixing: fee EUR 10,000,000 (mark 5 → 10)");
+out("\n## 8. Official transfer fixing: fee USD 10,000,000 (mark 5 → 10)");
 const F = 10_000_000n;
-const proposal = await call("POST", "/fixings", { player: "Demo Player", feeEur: F.toString(), source: "TEST (fictional disclosure)", proposer: "erin", ...document });
+const proposal = await call("POST", "/fixings", { player: "Demo Player", feeUsd: F.toString(), source: "TEST (fictional disclosure)", proposer: "erin", ...document });
 const claimRes = proposal.body as TransferClaimView, id = claimRes.id;
 check(proposal.status === 201 && claimRes.status === "PROPOSED" && claimRes.document.bytes > 0 && !("file" in claimRes.document) && claimRes.execution === null,
   `proposal stored (${id}); document downloaded: ${claimRes.document.bytes} bytes, SHA-256 ${claimRes.document.sha256.slice(0, 16)}…; the stored file path is not published`);
@@ -226,7 +226,7 @@ check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 409, "
 check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a caller without the operator session cannot have the guardian submit the proposal (HTTP 401)");
 const reviewed = (await call("POST", `/fixings/${id}/review`, { note: "document checked; submitting to UMA" }, true)).body as TransferClaimView;
 const onUma = await evm.assertion(reviewed.uma?.assertionId ?? "0x");
-check(reviewed.status === "UNDER_REVIEW" && onUma !== null && onUma.feeEur === F && onUma.market.equals(d.market.toBuffer()) && !onUma.resolved && reviewed.uma!.challengeEndsAt === onUma.expiresAt,
+check(reviewed.status === "UNDER_REVIEW" && onUma !== null && onUma.feeUsd === F && onUma.market.equals(d.market.toBuffer()) && !onUma.resolved && reviewed.uma!.challengeEndsAt === onUma.expiresAt,
   `the administrator takes the proposal under review: the guardian asserts it on UMA with its bond (assertion ${reviewed.uma?.assertionId.slice(0, 18)}…); the challenge period ends ${new Date((reviewed.uma?.challengeEndsAt ?? 0) * 1000).toISOString()}`);
 out("\nDuring the challenge period nothing has reached Solana. The market is open and prices itself:\n");
 await ticks(3);
@@ -255,7 +255,7 @@ if (fork) {
   await until("the guardian finds the assertion", async () => oracle.byAssertion(lie.assertionId) !== undefined);
   await disputer.dispute(lie.assertionId);
   await until("the guardian sees the dispute", async () => oracle.byAssertion(lie.assertionId)!.uma!.disputed);
-  check(oracle.byAssertion(lie.assertionId)!.status === "UNDER_REVIEW" && !(await evm.settle(lie.assertionId)), `an assertion of EUR 50,000,000 by ${liar.wallet.address.slice(0, 10)}… appears as a claim; ${disputer.wallet.address.slice(0, 10)}… disputes it with an equal bond; it cannot be settled before UMA's vote`);
+  check(oracle.byAssertion(lie.assertionId)!.status === "UNDER_REVIEW" && !(await evm.settle(lie.assertionId)), `an assertion of USD 50,000,000 by ${liar.wallet.address.slice(0, 10)}… appears as a claim; ${disputer.wallet.address.slice(0, 10)}… disputes it with an equal bond; it cannot be settled before UMA's vote`);
   await (await vote.decideLast(false)).wait();
   await until("the false claim is rejected", async () => oracle.byAssertion(lie.assertionId)!.status === "REJECTED");
   feed = await feedState();

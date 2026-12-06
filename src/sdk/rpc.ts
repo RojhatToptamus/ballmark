@@ -6,7 +6,7 @@
 // caller sign again. sendAndConfirm rebroadcasts the same signed bytes itself and reads the signature's status.
 
 export interface RpcFetchOptions {
-  /** Requests per second, 0 = no spacing (default 0). */
+  /** Requests per second, 0 = no spacing (default 0). Each call of a JSON-RPC batch counts. */
   maxRps?: number;
   /** Retries after the first attempt (default 4: waits of 0.5, 1, 2 and 4 s). */
   retries?: number;
@@ -18,7 +18,7 @@ export interface RpcFetchOptions {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RETRY_STATUS = new Set([502, 503, 504]);
 /** JSON-RPC method names in a request body (one call or a batch). */
-function methodsOf(body: unknown): string[] {
+export function methodsOf(body: unknown): string[] {
   if (typeof body !== "string") return [];
   try { const j = JSON.parse(body); return (Array.isArray(j) ? j : [j]).map((c) => String(c?.method)); } catch { return []; }
 }
@@ -28,11 +28,13 @@ export function rpcFetch(opts: RpcFetchOptions = {}): typeof fetch {
   const f = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
   let next = 0;
   return async (input, init) => {
-    const tries = methodsOf(init?.body).includes("sendTransaction") ? 0 : retries;
+    const methods = methodsOf(init?.body), tries = methods.includes("sendTransaction") ? 0 : retries;
+    // a JSON-RPC batch of n calls counts as n requests at the endpoint, so it takes n places in the spacing
+    const weight = Math.max(1, methods.length);
     for (let attempt = 0; ; attempt++) {
       if (maxRps > 0) {
         const now = Date.now(), at = Math.max(now, next);
-        next = at + 1000 / maxRps;
+        next = at + (1000 / maxRps) * weight;
         if (at > now) await sleep(at - now);
       }
       try {

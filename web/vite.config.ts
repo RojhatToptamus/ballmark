@@ -32,10 +32,10 @@ export default defineConfig(({ mode }) => {
     server: {
       port,
       strictPort: true,
-      // Serve only what the app needs: the app, the shared SDK and types, and dependencies. The repository root holds
+      // Serve only what the app needs: the app, the shared SDK and types, the generated diagrams, and dependencies. The repository root holds
       // the admin keypair (.keys/) and deployment records with the oracle secret (data/), so they are denied too.
       fs: {
-        allow: [here, path.resolve(here, "../src"), path.resolve(here, "../types"), path.resolve(here, "../node_modules")],
+        allow: [here, path.resolve(here, "../src"), path.resolve(here, "../types"), path.resolve(here, "../docs/diagrams/out"), path.resolve(here, "../node_modules")],
         deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.keys/**", "**/data/**", "**/results/**", "**/*keypair*.json"],
       },
       proxy,

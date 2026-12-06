@@ -13,7 +13,7 @@
 import http from "http";
 import { ConfigError } from "./config.ts";
 import type { Operator } from "./state.ts";
-import { startingHealth, type Supervisor } from "./supervisor.ts";
+import { mergeHealth, startingHealth, type Supervisor } from "./supervisor.ts";
 
 const MAX_BODY = 16_384;
 const OPERATOR = new Map<string, Operator>([["pause", "paused"], ["resume", "active"], ["stop", "stopped"]]);
@@ -28,9 +28,9 @@ function readBody(req: http.IncomingMessage): Promise<unknown> {
   });
 }
 
-/** `current()` is null while the process starts (before the guardian's config is read): then GET answers from what is
- *  known and the commands answer 503. */
-export function controlHandler(current: () => Supervisor | null, starting: { startedAt: number; botIds: string[] }) {
+/** `current()` holds one supervisor per market; it is empty while the process starts (before the guardian's config is
+ *  read): then GET answers from what is known and the commands answer 503. */
+export function controlHandler(current: () => Supervisor[], starting: { startedAt: number; botIds: string[] }) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -38,18 +38,22 @@ export function controlHandler(current: () => Supervisor | null, starting: { sta
     };
     try {
       const url = new URL(req.url ?? "/", "http://localhost"), seg = url.pathname.split("/").filter(Boolean), m = req.method ?? "GET";
-      const sup = current();
-      if (!sup) {
+      const sups = current();
+      if (!sups.length) {
         if (m === "GET" && seg.length === 0) return reply(200, { agents: [], updatedAt: null });
         if (m === "GET" && seg.length === 1 && seg[0] === "health") return reply(200, startingHealth(starting.startedAt, starting.botIds));
         return reply(503, { error: "starting" });
       }
-      if (m === "GET" && seg.length === 0) return reply(200, { agents: sup.views(), updatedAt: sup.lastRoundAt === null ? null : new Date(sup.lastRoundAt).toISOString() });
-      if (m === "GET" && seg.length === 1 && seg[0] === "health") return reply(200, sup.health());
-      if (m === "POST" && seg.length === 1 && seg[0] === "pause-all") { for (const id of sup.ids()) sup.setOperator(id, "paused"); return reply(200, { paused: sup.ids() }); }
+      const rounds = sups.map((x) => x.lastRoundAt);
+      if (m === "GET" && seg.length === 0) return reply(200, { agents: sups.flatMap((x) => x.views()), updatedAt: rounds.includes(null) ? null : new Date(Math.min(...(rounds as number[]))).toISOString() });
+      if (m === "GET" && seg.length === 1 && seg[0] === "health") return reply(200, mergeHealth(sups.map((x) => x.health())));
+      if (m === "POST" && seg.length === 1 && seg[0] === "pause-all") {
+        for (const x of sups) for (const id of x.ids()) x.setOperator(id, "paused");
+        return reply(200, { paused: sups.flatMap((x) => x.ids()) });
+      }
       if (seg.length === 2) {
-        const id = decodeURIComponent(seg[0]), cmd = seg[1];
-        if (!sup.ids().includes(id)) return reply(404, { error: `no agent "${id}"` });
+        const id = decodeURIComponent(seg[0]), cmd = seg[1], sup = sups.find((x) => x.ids().includes(id));
+        if (!sup) return reply(404, { error: `no agent "${id}"` });
         const operator = OPERATOR.get(cmd);
         if (m === "POST" && operator) { sup.setOperator(id, operator); return reply(200, { id, operator }); }
         if (m === "PATCH" && cmd === "config") return reply(200, { id, config: sup.patchConfig(id, await readBody(req)) });
@@ -62,7 +66,7 @@ export function controlHandler(current: () => Supervisor | null, starting: { sta
   };
 }
 
-export function startControlApi(current: () => Supervisor | null, starting: { startedAt: number; botIds: string[] }, port: number): Promise<http.Server> {
+export function startControlApi(current: () => Supervisor[], starting: { startedAt: number; botIds: string[] }, port: number): Promise<http.Server> {
   const server = http.createServer(controlHandler(current, starting));
   return new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", () => resolve(server)); });
 }

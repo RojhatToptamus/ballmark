@@ -1,5 +1,5 @@
-// Configuration of the hackathon prototype. Price unit: 1.000000 = 1 million EUR, so a price in E6 units equals a
-// transfer fee in whole euros.
+// Configuration of the hackathon prototype. Price unit: 1.000000 = 1 million USD, so a price in E6 units equals a
+// transfer fee in whole US dollars.
 import { redactUrls } from "./redact.ts";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -19,7 +19,7 @@ export type ClusterName = "localnet" | "devnet" | "custom";
  *  genesis counts as a local validator only when the host name is exactly a loopback address: an SSH tunnel to devnet
  *  on 127.0.0.1 still reports the devnet genesis. */
 export function clusterOf(rpc: string, genesis: string | null): ClusterName | null {
-  if (genesis === GENESIS.mainnet) throw new Error(`${rpc} serves mainnet-beta; this prototype runs on localnet and devnet only`);
+  if (genesis === GENESIS.mainnet) throw new Error(`${redactUrls(rpc)} serves mainnet-beta; this prototype runs on localnet and devnet only`);
   if (genesis === null) return null;
   if (genesis === GENESIS.devnet) return "devnet";
   let host = ""; try { host = new URL(rpc).hostname; } catch { /* not a URL */ }
@@ -46,6 +46,18 @@ async function detectCluster(): Promise<ClusterName> {
 }
 export const CLUSTER: ClusterName = await detectCluster();
 export const IS_LOCAL = CLUSTER === "localnet";
+/** Endpoint of the API's account reads (READ_RPC_METHODS in guardian/api.ts). null: the guardian's own endpoint
+ *  (SOLANA_RPC_URL). getProgramAccounts, the indexer's transaction history, the keeper, the oracle cranks, the faucet
+ *  and every transaction stay on SOLANA_RPC_URL. It can carry an API key: it is never published, and messages name no URL. When
+ *  the node answers at start, it must serve the same cluster. */
+export const READ_RPC: string | null = process.env.READ_RPC_URL || null;
+if (READ_RPC) {
+  const found = clusterOf(READ_RPC, await genesisHash(READ_RPC));
+  if (found && found !== CLUSTER) throw new Error(`READ_RPC_URL serves ${found}, but the guardian runs on ${CLUSTER}`);
+}
+/** Requests per second on READ_RPC_URL (default 5, 0 = no spacing). Keep
+ *  it, plus the agents' AGENTS_RPC_MAX_RPS on the same key, below the provider's limit: above it, every read fails. */
+export const READ_RPC_MAX_RPS = Number(envInt("READ_RPC_MAX_RPS", 5));
 /** RPC endpoint published to browsers in GET /config. Off localnet it must be set: the guardian's own endpoint can
  *  carry a private API key. null when it is missing. */
 export const PUBLIC_RPC: string | null = process.env.PUBLIC_RPC_URL ?? (IS_LOCAL ? RPC : null);

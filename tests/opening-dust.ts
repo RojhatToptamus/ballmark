@@ -58,7 +58,7 @@ check(mk.markPrice === AUCTION && mk.maxOi === (GUARDIAN.oiCapUsd * E6) / AUCTIO
 check(marks.length >= 9 && steps.every((s) => s <= 300n),
   `${marks.length} oracle updates of kind "opening" carried the mark from 1.00 to ${usd(AUCTION)}, each at most 3% (the largest ${Number(steps.reduce((a, b) => (b > a ? b : a), 0n)) / 100}%)`);
 const opened = g.store.events().items.find((e) => e.type === "market_opened");
-check(opened?.message === "The market opened at €1.30m; the opening auction matched 100 units.", `event: "${opened?.message}"`);
+check(opened?.message === "The market opened at $1.30m; the opening auction matched 100 units.", `event: "${opened?.message}"`);
 
 out("\n## 3. The dust positions stay");
 const [va, vb] = [await c.view(alice.portfolio), await c.view(bob.portfolio)];

@@ -16,7 +16,7 @@ export function GetStarted() {
       <Section id="steps" title="Steps">
         <ol>
           <li>
-            Open the <Link to={`/markets/${d.marketId}`}>market</Link> and select <strong>Connect</strong>.
+            Open a <Link to="/">market</Link> and select <strong>Connect</strong>.
           </li>
           <li>
             Select <strong>Get test funds</strong>. You receive <N>{d.faucetUsdc.toLocaleString("en-US")}</N> test USDC. A wallet with

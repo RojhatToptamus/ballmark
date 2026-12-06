@@ -45,7 +45,7 @@ const sell = async (maker: typeof bob, taker: typeof alice, qty: bigint) => { aw
 await sell(carol, alice, Q(60)); // carol has the minimum collateral and is liquidated in the fixing
 await sell(bob, frank, Q(8));
 await sell(george, frank, Q(20));
-await deliverTestFee(chain, d, 10_000_000n); // a verified transfer fee of EUR 10,000,000 reaches the market's feed
+await deliverTestFee(chain, d, 10_000_000n); // a verified transfer fee of USD 10,000,000 reaches the market's feed
 g.start();
 await until("the fixing is done", fixingDone(g, c, Q(10)));
 g.stop();

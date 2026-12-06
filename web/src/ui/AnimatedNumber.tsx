@@ -15,13 +15,15 @@ interface Props {
   value: bigint | number;
   /** Reserve a slot for the up or down triangle shown with a change. */
   indicator?: boolean;
+  /** Show the value without rolling, in the same box: for a value that follows the pointer (the chart's crosshair). */
+  still?: boolean;
   className?: string;
 }
 
 /** How long the triangle shows after a change (DESIGN.md 0.7: 800 ms). */
 const HOLD_MS = 800;
 
-export function AnimatedNumber({ text, value, indicator = false, className }: Props) {
+export function AnimatedNumber({ text, value, indicator = false, still = false, className }: Props) {
   const prev = useRef<{ text: string; value: bigint | number } | null>(null);
   const [roll, setRoll] = useState<{ from: string | null; dir: "up" | "down" | null; n: number }>({ from: null, dir: null, n: 0 });
 
@@ -29,12 +31,12 @@ export function AnimatedNumber({ text, value, indicator = false, className }: Pr
   useLayoutEffect(() => {
     const p = prev.current;
     prev.current = { text, value };
-    if (!p || p.text === text) return;
+    if (!p || p.text === text || still) return;
     const dir = value > p.value ? "up" : value < p.value ? "down" : null;
     setRoll((r) => ({ from: p.text, dir, n: r.n + 1 }));
     const t = setTimeout(() => setRoll((r) => ({ ...r, dir: null, from: null })), HOLD_MS);
     return () => clearTimeout(t);
-  }, [text, value]);
+  }, [text, value, still]);
 
   const segments = rollSegments(roll.from, text);
   return (

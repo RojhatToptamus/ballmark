@@ -25,7 +25,7 @@
     3 Open     accounts: feed (W), market (R), admin (signer)        data (16 B): [0] op, [8..16] price (u64 LE)
 
   Wormhole payload (81 bytes; numbers big-endian, as Solidity `abi.encodePacked` writes them):
-    [0] version = 1 | [1..33] market address | [33..41] fee (u64, whole euro = price in E6 units)
+    [0] version = 1 | [1..33] market address | [33..41] fee (u64, whole US dollar = price in E6 units)
     | [41..49] assertedAt (u64, unix seconds of the UMA assertion) | [49..81] UMA assertion id
 -/
 import LeanSVM

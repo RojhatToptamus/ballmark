@@ -1,7 +1,7 @@
 import type { MarketParams, MarketState } from "@ballmark/sdk/api-types";
 import { describe, expect, it } from "vitest";
 import type { MarketView } from "@ballmark/sdk";
-import { carrySteps, chainPhase, marketStatus, withChain } from "./market";
+import { carrySteps, chainPhase, marketStatus, pricedInEur, withChain } from "./market";
 
 const params: MarketParams = {
   imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000,
@@ -75,5 +75,14 @@ describe("withChain", () => {
     expect(chainPhase("DEFICIT", { status: 0, deficitMode: false })).toBe("OPEN");
     expect(chainPhase("WIND_DOWN", { status: 0, deficitMode: false })).toBe("PRE_OPENING");
     expect(chainPhase("PRE_OPENING", { status: 0, deficitMode: false })).toBe("PRE_OPENING");
+  });
+});
+
+describe("pricedInEur", () => {
+  it("names only the market whose feed accepts the euro contract", () => {
+    const oracle = (transferFeeOracle: string) => ({ oracle: { oracleProgram: "", feedProgram: "", feed: "", wormholeProgram: "", emitterChain: 10002, transferFeeOracle } });
+    expect(pricedInEur(oracle("0xBF73a0EDd7495ad1dF3D16909417a17039623233"))).toBe(true);
+    expect(pricedInEur(oracle("0x0000000000000000000000000000000000000001"))).toBe(false);
+    expect(pricedInEur({})).toBe(false);
   });
 });

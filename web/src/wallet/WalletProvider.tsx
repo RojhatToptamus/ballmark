@@ -7,7 +7,7 @@ import { useNetwork } from "../network/NetworkProvider";
 import { ConnectWalletDialog } from "./ConnectWalletDialog";
 import { SigningPrompt } from "./SigningPrompt";
 import { TestWalletAdapter } from "./TestWalletAdapter";
-import { WalletUiContext } from "./walletUi";
+import { WALLET_STORAGE_KEY, WalletUiContext } from "./walletUi";
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const { connection, network } = useNetwork();
@@ -30,7 +30,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   return (
     <ConnectionContext.Provider value={connectionValue}>
-      <AdapterWalletProvider wallets={wallets} autoConnect localStorageKey="ballmark.wallet" onError={onError}>
+      <AdapterWalletProvider wallets={wallets} autoConnect localStorageKey={WALLET_STORAGE_KEY} onError={onError}>
         <WalletUiContext.Provider value={ui}>
           {children}
           <ConnectWalletDialog open={open} onOpenChange={setOpen} />

@@ -14,19 +14,20 @@ export function TransferFees() {
         <p>
           A guaranteed, fixed fee for a completed permanent transfer, stated in an official disclosure, such as a listed club's
           filing with its stock exchange. Conditional add-ons, sell-on shares, agent fees and payments to the player are not
-          part of it. A fee in another currency is converted at the ECB euro rate of the disclosure date.
+          part of it. A fee in another currency is converted into US dollars with the ECB reference rates of the disclosure date, or of the
+          latest earlier date with published rates.
         </p>
         <p>
           Loans, free transfers and press reports do not count. Without a qualifying fee nothing happens, and the market keeps
           trading. The binding wording is the claim text in Ballmark's contract on Sepolia, which every assertion uses.
         </p>
         <p>
-          A fee converts directly into a mark: <N>€10,000,000</N> is a mark of <N>10.00</N>.
+          A fee converts directly into a mark: <N>$10,000,000</N> is a mark of <N>10.00</N>.
         </p>
       </Section>
 
       <Section id="lifecycle" title="From disclosure to mark">
-        <Figure caption="Steps 1 to 5 change nothing on Solana, and the market trades as usual. Anyone can perform the steps marked Anyone, so the fee still arrives if the operator's service stops.">
+        <Figure wide caption="Steps 1 to 5 change nothing on Solana, and the market trades as usual. Anyone can perform the steps marked Anyone, so the fee still arrives if the operator's service stops.">
           <Lifecycle />
         </Figure>
         <p>
@@ -57,7 +58,7 @@ export function TransferFees() {
           moves the mark at most 3% toward the fee. After each step the keeper settles positions and liquidates those below their
           maintenance margin. From <N>5.00</N> to <N>10.00</N> this takes {WALK.length - 1} updates.
         </p>
-        <Figure caption={`A fee of €10 million arrives while the mark is 5.00. Ben (short 200) loses ${usd(FIXING.benLoss)} and stays open. Cem (short 100) passes the liquidation level at update ${FIXING.step}.`}>
+        <Figure caption={`A fee of $10 million arrives while the mark is 5.00. Ben (short 200) loses ${usd(FIXING.benLoss)} and stays open. Cem (short 100) passes the liquidation level at update ${FIXING.step}.`}>
           <WalkChart />
         </Figure>
         <ol>

@@ -23,7 +23,7 @@ test("a fee inside the band on an open, quiet market is accepted", () => assert.
 test("the band is 0.5 to 2 times the mark, both ends included", () => {
   assert.equal(demoTransferProblem({ ...base, fee: 500_000n }, rules), null);
   assert.equal(demoTransferProblem({ ...base, fee: 2_000_000n }, rules), null);
-  assert.match(demoTransferProblem({ ...base, fee: 499_999n }, rules)!, /between EUR 0\.5m and EUR 2m/);
+  assert.match(demoTransferProblem({ ...base, fee: 499_999n }, rules)!, /between USD 0\.5m and USD 2m/);
   assert.match(demoTransferProblem({ ...base, fee: 2_000_001n }, rules)!, /0\.5 to 2 times the mark/);
 });
 

@@ -22,8 +22,8 @@ class FakeEvm {
   wallet = { address: ME }; emitter = Buffer.alloc(32);
   provider = { getBlockNumber: async () => this.head };
   async info() { return { liveness: 7_200 }; }
-  async assert(_market: unknown, feeEur: bigint, player: string, evidence: string): Promise<AssertedEvent> {
-    const e = { assertionId: id(++this.n), feeEur, assertedAt: 1_000 + this.n, asserter: ME, player, evidence, block: ++this.head, txHash: id(1_000 + this.n), resolved: false, published: false, seq: null };
+  async assert(_market: unknown, feeUsd: bigint, player: string, evidence: string): Promise<AssertedEvent> {
+    const e = { assertionId: id(++this.n), feeUsd, assertedAt: 1_000 + this.n, asserter: ME, player, evidence, block: ++this.head, txHash: id(1_000 + this.n), resolved: false, published: false, seq: null };
     this.events.push(e);
     if (this.beforeReturn) await this.beforeReturn();
     return e;
@@ -44,12 +44,12 @@ const setup = (evm: FakeEvm, over: Partial<UmaLink> = {}) => {
   const link: UmaLink = { evm: evm as never, vaas: { fetch: async () => Buffer.from("vaa") }, emitterChain: 10002, deliver: async () => "applied", pollMs: 0, fromBlock: 1, confirmations: 0, ...over };
   return { dir, market, oracle: new UmaTransferOracle(dir, market, link), link };
 };
-const propose = (o: UmaTransferOracle, feeEur = "10000000") =>
-  o.propose({ player: "P", feeEur, source: "TEST", proposer: "t", documentBase64: Buffer.from(`doc ${feeEur}`).toString("base64") });
+const propose = (o: UmaTransferOracle, feeUsd = "10000000") =>
+  o.propose({ player: "P", feeUsd, source: "TEST", proposer: "t", documentBase64: Buffer.from(`doc ${feeUsd}`).toString("base64") });
 
-test("a fee below the contract's minimum of EUR 10,000 is refused at the proposal", async () => {
+test("a fee below the contract's minimum of USD 10,000 is refused at the proposal", async () => {
   const { oracle } = setup(new FakeEvm());
-  await assert.rejects(propose(oracle, "9999"), /at least EUR 10,000/);
+  await assert.rejects(propose(oracle, "9999"), /at least USD 10,000/);
   await propose(oracle, "10000");
 });
 
@@ -81,7 +81,7 @@ test("after a crash between the assertion and its record, a restart gives the as
 test("an assertion by somebody else with the same text becomes its own claim", async () => {
   const evm = new FakeEvm(), { oracle } = setup(evm);
   const c = await propose(oracle);
-  evm.events.push({ assertionId: id(9), feeEur: 10_000_000n, assertedAt: 999, asserter: "0x2222222222222222222222222222222222222222", player: "P",
+  evm.events.push({ assertionId: id(9), feeUsd: 10_000_000n, assertedAt: 999, asserter: "0x2222222222222222222222222222222222222222", player: "P",
     evidence: `document with SHA-256 x (source: TEST)`, block: ++evm.head, txHash: id(99), resolved: false, published: false, seq: null });
   await oracle.advance();
   assert.equal(oracle.list().length, 2);
@@ -105,7 +105,7 @@ test("a claim whose delivery keeps failing does not hold up the next one", async
 
 test("the event scan stays the configured number of blocks behind the head", async () => {
   const evm = new FakeEvm(), { oracle } = setup(evm, { confirmations: 5 });
-  evm.events.push({ assertionId: id(7), feeEur: 10_000_000n, assertedAt: 1, asserter: "0x2222222222222222222222222222222222222222", player: "P", evidence: "e", block: ++evm.head, txHash: id(77), resolved: false, published: false, seq: null });
+  evm.events.push({ assertionId: id(7), feeUsd: 10_000_000n, assertedAt: 1, asserter: "0x2222222222222222222222222222222222222222", player: "P", evidence: "e", block: ++evm.head, txHash: id(77), resolved: false, published: false, seq: null });
   await oracle.advance();
   assert.equal(oracle.list().length, 0, "not yet: the block may still be reorganized");
   evm.head += 5;

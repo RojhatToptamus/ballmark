@@ -1,16 +1,19 @@
 // HTTP API of the guardian service; the wire format is src/sdk/api-types.ts. Reads are public. Decisions on
-// transfer claims and the opening need the operator's session (src/guardian/auth.ts). The faucet is a rate-limited
-// test facility. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
+// transfer claims, the opening and the retirement need the operator's session (src/guardian/auth.ts). The faucet is a
+// rate-limited test facility. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
+// Every market's routes answer under /m/<slug>/ and, for the default market (the first one not retired), also without
+// the prefix. Sign-in, health, the markets list and the faucet are shared.
 import { getAddress } from "ethers";
 import { errorText, redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
-import { PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS, READ_RPC, READ_RPC_MAX_RPS } from "../config.ts";
+import { methodsOf, rpcFetch } from "../sdk/rpc.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OperatorAccount, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -39,11 +42,12 @@ const CORS = {
 const PRIVATE = { "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16 * 1024 * 1024; // a proposal may carry a base64 document of up to 10 MB
 const DECISIONS = new Map([["review", "REVIEW"], ["approve", "APPROVE"], ["reject", "REJECT"]] as const);
-/** The sign-in routes and every route that needs the operator's session. */
+/** The sign-in routes and every route that needs the operator's session, also under /m/<slug>/. */
 export function isPrivatePath(url: string | undefined): boolean {
   let seg: string[];
   // decoded as the router decodes it, so that an encoded path gets the same headers as the route it reaches
   try { seg = new URL(url ?? "/", "http://x").pathname.split("/").filter(Boolean).map(decodeURIComponent); } catch { return true; }
+  if (seg[0] === "m") seg = seg.slice(2);
   return seg[0] === "auth" || seg[0] === "admin" || (seg[0] === "fixings" && seg.length === 3 && DECISIONS.has(seg[2] as "review"));
 }
 /** Document types a browser may show inline. Everything else is served as a download. */
@@ -78,14 +82,16 @@ const portfolioSummary = (v: Awaited<ReturnType<Guardian["client"]["view"]>>): P
 const healthyWithinMs = Math.max(60_000, 20 * GUARDIAN.tickMs);
 
 /** A loader whose result is reused for `ms`; concurrent callers share one request, failures are not cached. */
-function cached<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
-  let at = 0, value: Promise<T> | null = null;
+export function cached<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
+  // `ms` counts from the end of a load, and no load starts while one runs: when reads queue behind a request limit,
+  // requests share the running load instead of adding more reads to the queue.
+  let at = 0, value: Promise<T> | null = null, loading = false;
   return () => {
-    if (!value || Date.now() - at > ms) {
-      at = Date.now();
+    if (!value || (!loading && Date.now() - at > ms)) {
+      loading = true;
       const v = load();
       value = v;
-      v.catch(() => { if (value === v) value = null; });
+      v.then(() => { at = Date.now(); }, () => { if (value === v) value = null; }).finally(() => { loading = false; });
     }
     return value;
   };
@@ -125,39 +131,43 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
   return v;
 };
 
+/** The JSON-RPC methods that READ_RPC_URL serves: account reads only. A request with any other method
+ *  (getProgramAccounts, transaction history, balances, simulations) goes to the guardian's own endpoint. */
+export const READ_RPC_METHODS: ReadonlySet<string> = new Set(["getAccountInfo", "getMultipleAccounts", "getSlot"]);
+
+/** The API's read connection on the guardian's `endpoint`, with its own budget (RPC_MAX_RPS). With `readRpc`
+ *  (READ_RPC_URL), a request whose methods are all in READ_RPC_METHODS goes there instead, spaced by READ_RPC_MAX_RPS,
+ *  and web3.js does not retry HTTP 429 answers, so that a rate limit cannot snowball. */
+export function readChain(endpoint: string, payer: Chain["payer"], readRpc: string | null = READ_RPC): Chain {
+  const c = new Chain(endpoint, payer);
+  c.keepLog = false;
+  if (!readRpc) return c;
+  const own = c.fetch, account = rpcFetch({ maxRps: READ_RPC_MAX_RPS });
+  const route: typeof fetch = (input, init) => {
+    const m = methodsOf(init?.body);
+    return m.length > 0 && m.every((x) => READ_RPC_METHODS.has(x)) ? account(readRpc, init) : own(input, init);
+  };
+  c.conn = new Connection(endpoint, { commitment: "confirmed", fetch: route, disableRetryOnRateLimit: true });
+  return c;
+}
+
 /** The API server. `drain(deadline)` is for a graceful stop: the server stops taking connections, answers requests
  *  that still arrive on open connections with 503, and resolves true when the running requests have ended, or false at
  *  `deadline` (ms since the epoch) with requests still running. */
 export type ApiServer = http.Server & { drain(deadline: number): Promise<boolean> };
 
-export function startApi(g: Guardian, o: ApiOptions): ApiServer {
-  const cfg = chainConfigOf(g.d);
-  // API reads use their own connection with its own request budget (RPC_MAX_RPS), so that keeper and oracle
-  // transactions never wait behind them. It only reads; the admin key it holds signs nothing here.
-  const reads = new Chain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
-  reads.keepLog = false;
-  /** Every sign-in and operator action goes to the guardian log and the store; no API route serves them. */
-  const audit = (e: AuditEntry) => {
-    console.log(`[audit] ${e.at} ${e.kind} user=${JSON.stringify(e.username)} client=${e.client} ${e.ok ? "ok" : "refused"}: ${e.detail}`);
-    try { g.store.addAudit(e); } catch (err) { console.error(`[audit] could not store the entry: ${(err as Error).message}`); }
-  };
-  // Secure is off only on localnet, where the guardian and the app run over plain HTTP.
-  const auth = new Auth(o.operator, { secure: !IS_LOCAL, audit });
-  if (!o.operator) console.log("[auth] no operator account (ADMIN_USER): operator actions are refused");
-  /** The signed-in operator of a state-changing operator request: same origin and a valid session, or an error. */
-  const operator = (req: http.IncomingMessage): string => { requireSameOrigin(req, GUARDIAN.trustProxy); return auth.require(req); };
-  /** Runs an operator action and records it, with its outcome, in the audit log. */
-  async function action<T>(username: string, req: http.IncomingMessage, detail: string, run: () => Promise<T>): Promise<T> {
-    const entry = { kind: "action" as const, username, client: clientAddress(req), detail };
-    try {
-      const r = await run();
-      audit({ at: new Date().toISOString(), ...entry, ok: true });
-      return r;
-    } catch (e) {
-      audit({ at: new Date().toISOString(), ...entry, ok: false, detail: `${detail}: ${e instanceof RequestError ? e.message : "failed"}` });
-      throw e;
-    }
-  }
+type Reply = (code: number, v: unknown, headers?: Record<string, string>) => void;
+/** What the markets' routes share: the API's read connection, the options and the operator's session. */
+interface Shared {
+  reads: Chain; o: ApiOptions; operatorAccounts: () => OperatorAccount[];
+  operator(req: http.IncomingMessage): string;
+  action<T>(username: string, req: http.IncomingMessage, detail: string, run: () => Promise<T>): Promise<T>;
+}
+
+/** The routes and figures of one market. */
+function marketApi(g: Guardian, sh: Shared) {
+  const { reads, o, operatorAccounts, operator, action } = sh;
+  const cfg = chainConfigOf(g.d), rc = new Client(reads, g.d);
 
   async function health(): Promise<Health> {
     let slot = g.health.lastTickSlot ?? 0, rpcOk = true;
@@ -177,7 +187,7 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
       programs: { percolator: cfg.percolator.toBase58(), limitMatcher: cfg.limitMatcher.toBase58() },
       dex: cfg.dex.toBase58(), mint: cfg.mint.toBase58(), mintDecimals: cfg.mintDecimals, vault: cfg.vault.toBase58(),
       market: {
-        address: cfg.market.toBase58(), id: cfg.marketId.toString(), oracleAuthority: mk.oracleAuth.toBase58(), player: g.d.player,
+        slug: g.d.slug, address: cfg.market.toBase58(), id: cfg.marketId.toString(), oracleAuthority: mk.oracleAuth.toBase58(), player: g.d.player,
         params: {
           imBps: Number(mk.imBps), mmBps: Number(mk.mmBps), minMm: mk.minMm.toString(), tradeFeeBps: Number(mk.tradeFeeBps),
           liqFeeBps: Number(mk.liqFeeBps), maxMoveBps: Number(mk.maxMoveBps), impactFeeBps: Number(mk.maxInsDrawBps),
@@ -227,39 +237,34 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     return mine.length < PROPOSALS.perIpPerHour ? 0 : Math.ceil((mine[mine.length - PROPOSALS.perIpPerHour].at + 3_600_000 - now) / 1000);
   };
   const state = cached(1_000, () => g.marketState(reads.conn));
-  /** The operator's disclosed accounts (operator-accounts.ts), read again when the file changes. */
-  const operatorAccounts = operatorAccountsReader(DATA);
 
-  /** GET /markets: this deployment's market, read on the API's own connection; the 24-hour figures from the store. */
-  const markets = cached(1_000, async (): Promise<MarketSummary[]> => {
+  /** This market's entry of GET /markets, read on the API's own connection; the 24-hour figures from the store. */
+  const summary = cached(1_000, async (): Promise<MarketSummary> => {
     const { context, value } = await reads.conn.getAccountInfoAndContext(g.d.market, "confirmed");
     if (!value) throw new Error(`market account ${g.d.market.toBase58()} not found`);
     const mk = L.parseMarket(value.data), asOfSlot = context.slot;
     const now = Math.floor(Date.now() / 1000);
     const figures = indexedFigures(g.store, { now, createdAt: Math.floor(Date.parse(g.d.createdAt) / 1000), indexedThrough: g.indexer.health.lastSlot, asOfSlot });
     const simulated24h = simulatedFigures(g.store, now, new Set(operatorAccounts().map((a) => a.wallet)), figures.volume24hUsdc !== null);
-    return [{ id: g.d.marketId.toString(), address: g.d.market.toBase58(), player: g.d.player, phase: g.phase(mk, L.deficitMode(value.data)),
-      markPrice: mk.markPrice.toString(), oiLong: mk.oiLong.toString(), maxOi: mk.maxOi.toString(), ...figures, simulated24h, asOfSlot }];
+    return { slug: g.d.slug, id: g.d.marketId.toString(), address: g.d.market.toBase58(), player: g.d.player, phase: g.phase(mk, L.deficitMode(value.data)),
+      markPrice: mk.markPrice.toString(), oiLong: mk.oiLong.toString(), maxOi: mk.maxOi.toString(), ...figures, simulated24h, asOfSlot };
   });
-  const cachedHealth = cached(1_000, health);
 
-  /** GET /health/ops, cached for a minute: two balance reads (Solana, EVM) and the market account. */
-  const ops = cached(60_000, async (): Promise<OpsHealth> => {
+  /** This market's part of GET /health/ops: two balance reads (Solana, EVM) and the market account. */
+  async function ops(): Promise<OpsProblem[]> {
     const c = g.oracle.active();
     const claim = c ? { status: c.status, secondsSinceAssertion: c.uma ? Math.max(0, Math.floor(Date.now() / 1000) - c.uma.assertedAt) : null, delivered: c.uma?.delivered ?? false } : null;
-    let codes: OpsProblem[];
     try {
       const [lamports, relayWei, info, slot] = await Promise.all([reads.conn.getBalance(g.admin.publicKey, "confirmed"), g.oracle.relayBalance?.() ?? null,
         reads.conn.getAccountInfo(g.d.market, "confirmed"), reads.conn.getSlot("confirmed")]);
       if (!info) throw new Error("market account not found");
       const age = Math.max(0, slot - Number(L.parseMarket(info.data).lastOracleSlot));
-      codes = opsProblems({ adminLamports: BigInt(lamports), relayWei, oracleAgeSlots: age, claim }, OPS);
+      return opsProblems({ adminLamports: BigInt(lamports), relayWei, oracleAgeSlots: age, claim }, OPS);
     } catch (e) {
-      console.error(`[api] operations figures: ${redactUrls((e as Error).message)}`);
-      codes = ["figures_unavailable"];
+      console.error(`[api] operations figures of ${g.d.slug}: ${redactUrls((e as Error).message)}`);
+      return ["figures_unavailable"];
     }
-    return { ok: codes.length === 0, problems: codes.map((code) => ({ code, message: opsText(code) })) };
-  });
+  }
 
   /** The derived addresses only (one RPC call); the getProgramAccounts scan for accounts at other addresses is left
    *  to clients that need it (sdk findTradingAccounts with `scan`). */
@@ -268,11 +273,154 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     return { owner: owner.toBase58(), portfolio: found.portfolio?.toBase58() ?? null, book: found.book?.toBase58() ?? null, usdcAccount: usdcAccount(cfg, owner).toBase58() };
   }
 
-  async function route(req: http.IncomingMessage, res: http.ServerResponse, reply: (code: number, v: unknown, headers?: Record<string, string>) => void) {
+  /** Answers a request of this market's routes (`seg` without the /m/<slug> prefix). Returns false when no route
+   *  matches. */
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, seg: string[], q: URLSearchParams, reply: Reply): Promise<boolean> {
+    const pageQuery = () => ({ limit: intParam(q, "limit"), before: q.get("before") ?? undefined });
+    const get = req.method === "GET", post = req.method === "POST";
+    const done = (code: number, v: unknown, headers?: Record<string, string>) => { reply(code, v, headers); return true; };
+    if (get && seg.length === 1 && seg[0] === "config") return done(200, { ...(await publicConfig()), transfers: transfersInfo() });
+    if (get && seg.length === 1 && seg[0] === "state") return done(200, await state());
+    if (get && seg.length === 1 && seg[0] === "book") return done(200, await book());
+    if (get && seg.length === 2 && seg[0] === "accounts") return done(200, await tradingAccounts(walletParam(seg[1], "owner")));
+    if (get && seg.length === 3 && seg[0] === "accounts" && seg[2] === "activity") return done(200, g.store.activity(walletParam(seg[1], "owner").toBase58(), pageQuery()));
+    if (get && seg.length === 2 && seg[0] === "history" && seg[1] === "mark") return done(200, { points: g.store.marks({ since: intParam(q, "since"), limit: intParam(q, "limit") }) });
+    if (get && seg.length === 2 && seg[0] === "history" && seg[1] === "trades") return done(200, g.store.trades(pageQuery()));
+    if (get && seg.length === 1 && seg[0] === "auction") return done(200, await auction());
+    if (get && seg.length === 2 && seg[0] === "portfolio") {
+      let p: PublicKey;
+      try { p = new PublicKey(seg[1]); } catch { throw new RequestError("not a valid public key"); }
+      return done(200, portfolioSummary(await rc.view(p)));
+    }
+    if (get && seg.length === 1 && seg[0] === "events") return done(200, g.store.events(pageQuery()));
+    if (seg[0] === "fixings") {
+      // the latest `limit` claims (default 100, at most 500), oldest first
+      if (get && seg.length === 1) return done(200, g.oracle.list().slice(-Math.min(Math.max(1, intParam(q, "limit") ?? 100), 500)).map(claimView));
+      if (post && seg.length === 1) {
+        const wait = proposalWait(clientAddress(req));
+        if (wait > 0) throw new RequestError(`proposal limit for this address reached; try again in ${wait} s`, 429, { retryAfterSeconds: wait });
+        const input = await readJson(req) as unknown as ProposalInput;
+        if (!autoSubmits(demoSwitch().enabled, g.d.player.fictional)) {
+          const claim = await g.oracle.propose(input);
+          proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
+          return done(201, claimView(claim));
+        }
+        // self-service: one submission at a time, checked and claimed before anything waits
+        if (autoSubmitting) throw new RequestError("another transfer fee is being submitted; try again in a minute", 409);
+        autoSubmitting = true;
+        try {
+          const mark = L.parseMarket((await reads.conn.getAccountInfo(g.d.market, "confirmed"))!.data).markPrice;
+          const fee = typeof input?.feeUsd === "string" && /^\d{1,19}$/.test(input.feeUsd) ? BigInt(input.feeUsd) : null;
+          const problem = fee === null ? null // the proposal's own validation explains a malformed fee
+            : demoTransferProblem({ fee, mark, opened: g.state.opened, claims: g.oracle.list(), submitting: false, nowMs: Date.now() }, DEMO_TRANSFERS);
+          if (problem) throw new RequestError(problem, 409);
+          let claim = await g.oracle.propose(input);
+          proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
+          try { claim = await g.oracle.decide(claim.id, "REVIEW", "automatic submission (demo market)", undefined, { selfService: true }); }
+          catch (e) { void g.record({ type: "guardian", level: "warning" }, null, `The automatic submission of transfer claim ${claim.id} to UMA failed and can be repeated by the operator: ${redactUrls(errorText(e))}`).catch(() => {}); }
+          return done(201, claimView(claim));
+        } finally { autoSubmitting = false; }
+      }
+      const claim = g.oracle.get(seg[1] ?? "");
+      if (!claim) throw new RequestError("unknown claim", 404);
+      if (get && seg.length === 2) return done(200, claimView(claim));
+      if (get && seg.length === 3 && seg[2] === "document") {
+        const size = (await fs.promises.stat(claim.document.file)).size; // throws before any header when the file is gone
+        res.writeHead(200, { ...CORS, ...documentHeaders(claim.id, claim.document.contentType), "x-sha256": claim.document.sha256, "content-length": String(size) });
+        fs.createReadStream(claim.document.file).on("error", () => res.destroy()).pipe(res);
+        return true;
+      }
+      const decision = DECISIONS.get(seg[2] as "review");
+      if (post && seg.length === 3 && decision) {
+        const user = operator(req);
+        const b = await readJson(req);
+        return done(200, claimView(await action(user, req, `${seg[2]} claim ${claim.id}`, async () => {
+          if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be submitted to UMA only after the opening auction", 409);
+          // the public claim history names the role, not the account
+          return g.oracle.decide(claim.id, decision, "operator", optionalText(b.note, "note"));
+        })));
+      }
+    }
+    if (seg.length === 2 && seg[0] === "admin" && seg[1] === "demo-transfers") {
+      const user = operator(req);
+      if (get) return done(200, demoState());
+      if (post) {
+        const b = await readJson(req);
+        if (typeof b.enabled !== "boolean") throw new RequestError("enabled must be true or false");
+        const enabled = b.enabled;
+        await action(user, req, `turn self-service transfer fees ${enabled ? "on" : "off"}`, async () => {
+          if (enabled && !g.d.player.fictional) throw new RequestError("self-service transfer fees are allowed only on a market of a fictional player", 409);
+          g.store.setMeta("demoTransfers", { enabled, changedAt: new Date().toISOString(), changedBy: user } satisfies DemoSwitch);
+        });
+        return done(200, demoState());
+      }
+    }
+    if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {
+      const user = operator(req);
+      const atMark = (await readJson(req)).atMark === true;
+      await action(user, req, atMark ? `open market ${g.d.slug} at the current mark` : `open market ${g.d.slug}`, () => g.open({ atMark }));
+      return done(200, await g.marketState());
+    }
+    if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "retire") {
+      const user = operator(req);
+      await action(user, req, `retire market ${g.d.slug}`, () => g.retire());
+      return done(200, await g.marketState());
+    }
+    return false;
+  }
+
+  return { g, route, summary, health, ops };
+}
+
+export function startApi(markets: Guardian[], o: ApiOptions): ApiServer {
+  const first = markets[0];
+  // API reads of every market use one connection with its own request budget, so that keeper and oracle transactions
+  // never wait behind them, and one READ_RPC_MAX_RPS limit covers all markets' account reads. It only reads; the admin
+  // key it holds signs nothing here.
+  const reads = readChain(first.chain.conn.rpcEndpoint, first.chain.payer);
+  /** Every sign-in and operator action goes to the guardian log and the first market's store; no API route serves them. */
+  const audit = (e: AuditEntry) => {
+    console.log(`[audit] ${e.at} ${e.kind} user=${JSON.stringify(e.username)} client=${e.client} ${e.ok ? "ok" : "refused"}: ${e.detail}`);
+    try { first.store.addAudit(e); } catch (err) { console.error(`[audit] could not store the entry: ${(err as Error).message}`); }
+  };
+  // Secure is off only on localnet, where the guardian and the app run over plain HTTP.
+  const auth = new Auth(o.operator, { secure: !IS_LOCAL, audit });
+  if (!o.operator) console.log("[auth] no operator account (ADMIN_USER): operator actions are refused");
+  /** The signed-in operator of a state-changing operator request: same origin and a valid session, or an error. */
+  const operator = (req: http.IncomingMessage): string => { requireSameOrigin(req, GUARDIAN.trustProxy); return auth.require(req); };
+  /** Runs an operator action and records it, with its outcome, in the audit log. */
+  async function action<T>(username: string, req: http.IncomingMessage, detail: string, run: () => Promise<T>): Promise<T> {
+    const entry = { kind: "action" as const, username, client: clientAddress(req), detail };
+    try {
+      const r = await run();
+      audit({ at: new Date().toISOString(), ...entry, ok: true });
+      return r;
+    } catch (e) {
+      audit({ at: new Date().toISOString(), ...entry, ok: false, detail: `${detail}: ${e instanceof RequestError ? e.message : "failed"}` });
+      throw e;
+    }
+  }
+  /** The operator's disclosed accounts (operator-accounts.ts), read again when the file changes. */
+  const operatorAccounts = operatorAccountsReader(DATA);
+  const apis = markets.map((g) => marketApi(g, { reads, o, operatorAccounts, operator, action }));
+  /** The market of the routes without a prefix: the first one that is not retired. */
+  const defaultMarket = () => apis.find((m) => !m.g.state.retired) ?? apis[0];
+
+  /** GET /health: the default market's figures; ok only while every market's guardian and indexer are healthy. */
+  const health = cached(1_000, async (): Promise<Health> => {
+    const all = await Promise.all(apis.map((m) => m.health()));
+    return { ...all[apis.indexOf(defaultMarket())], ok: all.every((h) => h.ok) };
+  });
+  /** GET /health/ops, cached for a minute: the problems of every market, each code once. */
+  const ops = cached(60_000, async (): Promise<OpsHealth> => {
+    const codes = [...new Set((await Promise.all(apis.map((m) => m.ops()))).flat())];
+    return { ok: codes.length === 0, problems: codes.map((code) => ({ code, message: opsText(code) })) };
+  });
+
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, reply: Reply) {
     let seg: string[], q: URLSearchParams;
     try { const url = new URL(req.url ?? "/", "http://x"); seg = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); q = url.searchParams; }
     catch { throw new RequestError("malformed request path"); }
-    const pageQuery = () => ({ limit: intParam(q, "limit"), before: q.get("before") ?? undefined });
     const get = req.method === "GET", post = req.method === "POST";
     if (req.method === "OPTIONS") { res.writeHead(204, isPrivatePath(req.url) ? PRIVATE : CORS); return res.end(); }
     if (seg[0] === "auth" && seg.length === 2) {
@@ -302,92 +450,20 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
         return reply(200, { signedIn: false } satisfies AuthSession, { "set-cookie": auth.logout(req) });
       }
     }
-    if (get && seg.length === 1 && seg[0] === "health") return reply(200, await cachedHealth());
+    // the faucet serves the one test-USDC mint of every market, so it also answers under a market's prefix
+    const faucet = async () => reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner"), clientAddress(req)));
+    if (seg[0] === "m") {
+      const m = apis.find((x) => x.g.d.slug === seg[1]);
+      if (!m) throw new RequestError("unknown market", 404);
+      if (post && seg.length === 3 && seg[2] === "faucet") return faucet();
+      if (await m.route(req, res, seg.slice(2), q, reply)) return;
+      throw new RequestError("not found", 404);
+    }
+    if (get && seg.length === 1 && seg[0] === "health") return reply(200, await health());
     if (get && seg.length === 2 && seg[0] === "health" && seg[1] === "ops") { const r = await ops(); return reply(r.ok ? 200 : 503, r); }
-    if (get && seg.length === 1 && seg[0] === "config") return reply(200, { ...(await publicConfig()), transfers: transfersInfo() });
-    if (get && seg.length === 1 && seg[0] === "state") return reply(200, await state());
-    if (get && seg.length === 1 && seg[0] === "markets") return reply(200, await markets());
-    if (get && seg.length === 1 && seg[0] === "book") return reply(200, await book());
-    if (get && seg.length === 2 && seg[0] === "accounts") return reply(200, await tradingAccounts(walletParam(seg[1], "owner")));
-    if (get && seg.length === 3 && seg[0] === "accounts" && seg[2] === "activity") return reply(200, g.store.activity(walletParam(seg[1], "owner").toBase58(), pageQuery()));
-    if (get && seg.length === 2 && seg[0] === "history" && seg[1] === "mark") return reply(200, { points: g.store.marks({ since: intParam(q, "since"), limit: intParam(q, "limit") }) });
-    if (get && seg.length === 2 && seg[0] === "history" && seg[1] === "trades") return reply(200, g.store.trades(pageQuery()));
-    if (get && seg.length === 1 && seg[0] === "auction") return reply(200, await auction());
-    if (get && seg.length === 2 && seg[0] === "portfolio") {
-      let p: PublicKey;
-      try { p = new PublicKey(seg[1]); } catch { throw new RequestError("not a valid public key"); }
-      return reply(200, portfolioSummary(await rc.view(p)));
-    }
-    if (get && seg.length === 1 && seg[0] === "events") return reply(200, g.store.events(pageQuery()));
-    if (seg[0] === "fixings") {
-      // the latest `limit` claims (default 100, at most 500), oldest first
-      if (get && seg.length === 1) return reply(200, g.oracle.list().slice(-Math.min(Math.max(1, intParam(q, "limit") ?? 100), 500)).map(claimView));
-      if (post && seg.length === 1) {
-        const wait = proposalWait(clientAddress(req));
-        if (wait > 0) throw new RequestError(`proposal limit for this address reached; try again in ${wait} s`, 429, { retryAfterSeconds: wait });
-        const input = await readJson(req) as unknown as ProposalInput;
-        if (!autoSubmits(demoSwitch().enabled, g.d.player.fictional)) {
-          const claim = await g.oracle.propose(input);
-          proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
-          return reply(201, claimView(claim));
-        }
-        // self-service: one submission at a time, checked and claimed before anything waits
-        if (autoSubmitting) throw new RequestError("another transfer fee is being submitted; try again in a minute", 409);
-        autoSubmitting = true;
-        try {
-          const mark = L.parseMarket((await reads.conn.getAccountInfo(g.d.market, "confirmed"))!.data).markPrice;
-          const fee = typeof input?.feeEur === "string" && /^\d{1,19}$/.test(input.feeEur) ? BigInt(input.feeEur) : null;
-          const problem = fee === null ? null // the proposal's own validation explains a malformed fee
-            : demoTransferProblem({ fee, mark, opened: g.state.opened, claims: g.oracle.list(), submitting: false, nowMs: Date.now() }, DEMO_TRANSFERS);
-          if (problem) throw new RequestError(problem, 409);
-          let claim = await g.oracle.propose(input);
-          proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
-          try { claim = await g.oracle.decide(claim.id, "REVIEW", "automatic submission (demo market)", undefined, { selfService: true }); }
-          catch (e) { void g.record({ type: "guardian", level: "warning" }, null, `The automatic submission of transfer claim ${claim.id} to UMA failed and can be repeated by the operator: ${redactUrls(errorText(e))}`).catch(() => {}); }
-          return reply(201, claimView(claim));
-        } finally { autoSubmitting = false; }
-      }
-      const claim = g.oracle.get(seg[1] ?? "");
-      if (!claim) throw new RequestError("unknown claim", 404);
-      if (get && seg.length === 2) return reply(200, claimView(claim));
-      if (get && seg.length === 3 && seg[2] === "document") {
-        const size = (await fs.promises.stat(claim.document.file)).size; // throws before any header when the file is gone
-        res.writeHead(200, { ...CORS, ...documentHeaders(claim.id, claim.document.contentType), "x-sha256": claim.document.sha256, "content-length": String(size) });
-        fs.createReadStream(claim.document.file).on("error", () => res.destroy()).pipe(res);
-        return;
-      }
-      const decision = DECISIONS.get(seg[2] as "review");
-      if (post && seg.length === 3 && decision) {
-        const user = operator(req);
-        const b = await readJson(req);
-        return reply(200, claimView(await action(user, req, `${seg[2]} claim ${claim.id}`, async () => {
-          if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be submitted to UMA only after the opening auction", 409);
-          // the public claim history names the role, not the account
-          return g.oracle.decide(claim.id, decision, "operator", optionalText(b.note, "note"));
-        })));
-      }
-    }
-    if (seg.length === 2 && seg[0] === "admin" && seg[1] === "demo-transfers") {
-      const user = operator(req);
-      if (get) return reply(200, demoState());
-      if (post) {
-        const b = await readJson(req);
-        if (typeof b.enabled !== "boolean") throw new RequestError("enabled must be true or false");
-        const enabled = b.enabled;
-        await action(user, req, `turn self-service transfer fees ${enabled ? "on" : "off"}`, async () => {
-          if (enabled && !g.d.player.fictional) throw new RequestError("self-service transfer fees are allowed only on a market of a fictional player", 409);
-          g.store.setMeta("demoTransfers", { enabled, changedAt: new Date().toISOString(), changedBy: user } satisfies DemoSwitch);
-        });
-        return reply(200, demoState());
-      }
-    }
-    if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {
-      const user = operator(req);
-      const atMark = (await readJson(req)).atMark === true;
-      await action(user, req, atMark ? "open the market at the current mark" : "open the market", () => g.open({ atMark }));
-      return reply(200, await g.marketState());
-    }
-    if (post && seg.length === 1 && seg[0] === "faucet") return reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner"), clientAddress(req)));
+    if (get && seg.length === 1 && seg[0] === "markets") return reply(200, await Promise.all(apis.map((m) => m.summary())));
+    if (post && seg.length === 1 && seg[0] === "faucet") return faucet();
+    if (await defaultMarket().route(req, res, seg, q, reply)) return;
     throw new RequestError("not found", 404);
   }
 

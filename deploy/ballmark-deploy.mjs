@@ -332,8 +332,8 @@ export function runChecks(cfg, { remote = null, expect = {}, mmBaseline = null }
   add("web app", index.status === 200 && /text\/html/.test(index.type) && /<div id="root">/.test(index.body) && scripts.length > 0, `HTTP ${index.status}${index.error ? ` ${index.error}` : ""}, ${scripts.length} assets referenced`);
   const missing = scripts.filter((a) => get(`${site}${a}`).status !== 200);
   add("web assets", scripts.length > 0 && missing.length === 0, missing.length ? `missing: ${missing.join(", ")}` : `${scripts.length} assets load`);
-  const route = config ? get(`${site}/markets/${config.market?.id}`) : { status: 0 };
-  add("web route", route.status === 200 && /<div id="root">/.test(route.body ?? ""), `GET /markets/${config?.market?.id}: HTTP ${route.status}`);
+  const slug = config?.market?.slug ?? config?.market?.id, route = config ? get(`${site}/markets/${slug}`) : { status: 0 };
+  add("web route", route.status === 200 && /<div id="root">/.test(route.body ?? ""), `GET /markets/${slug}: HTTP ${route.status}`);
   const release = json(get(`${site}/release.json`));
   const releaseOk = release && (!expect.sha || release.sha === expect.sha) && (!expect.release || release.release === expect.release);
   add("served release", !!releaseOk, release ? `release ${release.release} (${release.sha})${expect.release ? `, expected ${expect.release}` : ""}` : "no release.json");
@@ -534,15 +534,15 @@ async function switchBack(cfg, s, to, reason) {
   catch (e) { log(`the services of ${to} did not all start: ${e.message}`); }
 }
 
-/** The market is quiet and the running release healthy: a switch may start. Returns null, or why not. */
+/** Every market is quiet and the running release healthy: a switch may start. Returns null, or why not. */
 export function blocker(cfg, { force = false } = {}) {
   if (force) return null;
   const h = json(http(`${cfg.api}/health`, { timeout: 5 }));
   if (h?.ok !== true) return `the running guardian is not healthy (${h ? `ok=${h.ok}` : "no answer"})`;
-  const st = json(http(`${cfg.api}/state`, { timeout: 5 }));
-  if (!st) return "GET /state does not answer";
-  if (cfg.busyPhases.includes(st.phase)) return `market phase ${st.phase}`;
-  return null;
+  const markets = json(http(`${cfg.api}/markets`, { timeout: 5 }));
+  if (!Array.isArray(markets)) return "GET /markets does not answer";
+  const busy = markets.find((m) => cfg.busyPhases.includes(m.phase));
+  return busy ? `market ${busy.slug ?? busy.id} phase ${busy.phase}` : null;
 }
 
 async function activate(cfg, args) {

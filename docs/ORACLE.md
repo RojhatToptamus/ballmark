@@ -137,7 +137,7 @@ guardians (one test key signs; the real Wormhole core program verifies it).
    `TRANSFER_FEE_ORACLE` and `EVM_FROM_BLOCK` set.
 5. **Open the market** with the opening auction (`POST /admin/open`), as before.
 6. **A transfer.** Propose it (`POST /fixings`) and submit it (`POST /fixings/:id/review`), or assert it directly:
-   `pnpm uma assert <market> <fee EUR> "<player>" "<disclosure URL>"`.
+   `pnpm uma assert <market> <fee USD> "<player>" "<disclosure URL>"`.
 
 A market created by an earlier version has a key as oracle authority. This version does not run it; create a new
 market. Existing program deployments are not touched: the four programs get new addresses.

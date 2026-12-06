@@ -1,14 +1,18 @@
-// The deployment the app talks to: public configuration from the guardian API, an RPC connection to the
-// endpoint it names, and the network identified by that endpoint's genesis hash.
+// The market the app talks to: its public configuration from the guardian API, an RPC connection to the endpoint it
+// names, and the network identified by that endpoint's genesis hash. One market is selected at a time (the market
+// page selects its own); every market-scoped read, transaction and signing prompt uses the selected market.
 import type { PublicConfig } from "@ballmark/sdk/api-types";
 import { type ChainConfig, chainConfig, type ConfigCheck, rpcFetch, verifyChainConfig } from "@ballmark/sdk";
 import { Connection } from "@solana/web3.js";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useMemo } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { api, type ApiFailure } from "../lib/api";
 import { identifyNetwork, type Network } from "../lib/network";
 
 interface NetworkValue {
+  /** The selected market's slug; null: the guardian's default market. */
+  market: string | null;
+  selectMarket: (slug: string | null) => void;
   config: UseQueryResult<PublicConfig, ApiFailure>;
   /** Null until /config has answered. */
   connection: Connection | null;
@@ -40,9 +44,10 @@ const NetworkContext = createContext<NetworkValue | null>(null);
 export const CONFIG_MISMATCH = "This deployment's configuration does not match the chain";
 
 export function NetworkProvider({ children }: { children: ReactNode }) {
+  const [market, selectMarket] = useState<string | null>(null);
   const config = useQuery<PublicConfig, ApiFailure>({
-    queryKey: ["config"],
-    queryFn: ({ signal }) => api.config(signal),
+    queryKey: ["config", market],
+    queryFn: ({ signal }) => api.config(market, signal),
     staleTime: 5 * 60_000,
     refetchInterval: (q) => (q.state.data ? false : 5_000),
   });
@@ -72,8 +77,8 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const slowPollMs = network?.kind === "test" && network.name === "localnet" ? pollMs * 2 : pollMs * 4;
 
   const value = useMemo<NetworkValue>(
-    () => ({ config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch, chainCheck: chainCheck.data ?? null, chainCheckError: chainCheck.data ? null : chainCheck.error }),
-    [config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch, chainCheck.data, chainCheck.error],
+    () => ({ market, selectMarket, config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch, chainCheck: chainCheck.data ?? null, chainCheckError: chainCheck.data ? null : chainCheck.error }),
+    [market, config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch, chainCheck.data, chainCheck.error],
   );
   return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }

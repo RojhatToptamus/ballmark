@@ -23,7 +23,7 @@ async function server(store: Store, fictional: boolean) {
   const d = { percolator: pk(), limitMatcher: pk(), dex: pk(), mint: pk(), vault: pk(), market: pk(), marketId: 1n, player: { name: "P", club: null, position: null, fictional } } as unknown as Deployment;
   const g = { d, store, chain: { conn: { rpcEndpoint: "http://127.0.0.1:9" }, payer: Keypair.generate() }, state: { opened: true }, admin: Keypair.generate(),
     oracle: { list: () => [], get: () => undefined, relayBalance: async () => null } } as unknown as Guardian;
-  const api = startApi(g, { host: "127.0.0.1", port: 0, operator: { username: USER, passwordHash: HASH }, publicRpc: "http://127.0.0.1:9", faucet: {} as Faucet });
+  const api = startApi([g], { host: "127.0.0.1", port: 0, operator: { username: USER, passwordHash: HASH }, publicRpc: "http://127.0.0.1:9", faucet: {} as Faucet });
   await new Promise((r) => api.once("listening", r));
   const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`, host = new URL(base).host;
   const call = async (method: string, p: string, o: { body?: unknown; cookie?: string } = {}) => {
