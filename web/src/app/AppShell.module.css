@@ -173,94 +173,126 @@
   }
 }
 
-/* ---- phone drawer */
-.drawerScrim {
+/* ---- phone menu (DESIGN.md 10.1): a sheet under a copy of the navbar. The copy has the navbar's tone, height,
+   gutters and bottom line, so opening the menu changes only the menu button into the close button. */
+.sheetScrim {
   position: fixed;
   inset: 0;
   z-index: var(--z-scrim);
   background: var(--scrim);
-  animation: fade-in var(--dur-4) var(--ease-out);
+  animation: fade-in var(--dur-3) var(--ease-out);
 }
 
-.drawerScrim[data-state="closed"] {
-  animation: fade-out var(--dur-3) var(--ease-out) forwards;
+.sheetScrim[data-state="closed"] {
+  animation: fade-out var(--dur-2) var(--ease-out) forwards;
 }
 
-.drawer {
+.sheet {
   position: fixed;
   top: 0;
+  left: 0;
   right: 0;
-  bottom: 0;
   z-index: var(--z-dialog);
   display: flex;
   flex-direction: column;
-  width: min(var(--w-drawer), 100vw);
-  padding: var(--space-2) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom));
-  border-left: var(--hairline) solid var(--line-overlay);
-  background: var(--surface-overlay);
+  max-height: 100dvh;
+  background: var(--surface-page);
   box-shadow: var(--shadow-overlay);
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  animation: drawer-in var(--dur-4) var(--ease-drawer);
 }
 
-.drawer[data-state="closed"] {
-  animation: drawer-out var(--dur-3) var(--ease-drawer) forwards;
-}
-
-.drawer:focus-visible {
+.sheet:focus-visible {
   outline: none;
 }
 
-.drawerHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--header-h);
-  margin-top: calc(-1 * var(--space-2));
+.sheetBar {
+  flex: none;
+  border-bottom: var(--hairline) solid var(--line);
 }
 
-.drawerTitle {
-  font-size: var(--text-body);
-  font-weight: var(--weight-medium);
-}
-
-.drawerNav {
+/* The menu's content enters below the bar: a short fade and an 8 px drop. The bar itself does not move. */
+.sheetBody {
   display: flex;
   flex-direction: column;
-  padding: var(--space-2) 0 var(--space-4);
+  gap: var(--space-6);
+  padding: var(--space-4) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom));
+  animation: sheet-in var(--dur-3) var(--ease-out);
 }
 
-.drawerLink {
+/* The pages, as the documentation lists its pages: rows of one control height, the selected one filled. */
+.sheetNav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sheetLink {
   display: flex;
   align-items: center;
-  min-height: var(--touch-min);
-  color: var(--text-3);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text-2);
   font-size: var(--text-lead);
+  line-height: var(--leading-lead);
   font-weight: var(--weight-medium);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.drawerLink[data-active="true"] {
+.sheetLink:hover {
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sheetLink:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+.sheetLink:active {
+  background: var(--surface-active);
+}
+
+.sheetLink[data-active="true"] {
+  background: var(--fill);
   color: var(--text);
 }
 
-.drawerRow {
+.sheetRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: var(--touch-min);
-  padding: var(--space-2) 0;
+  gap: var(--space-3);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3);
+}
+
+.sheetLabel {
   color: var(--text-2);
 }
 
-.drawerFoot {
+/* The footer's notice and links, in one quiet style: no link here is more important than another. */
+.sheetFoot {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: auto;
+  padding: var(--space-4) var(--space-3) 0;
   color: var(--text-3);
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
+}
+
+.sheetFoot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.sheetFoot a,
+.sheetFoot button {
+  color: var(--text-2);
+  font-size: var(--text-caption);
 }
 
 @keyframes fade-in {
@@ -271,20 +303,10 @@
   to { opacity: 0; }
 }
 
-@keyframes drawer-in {
-  from { transform: translateX(100%); }
-}
-
-@keyframes drawer-out {
-  to { transform: translateX(100%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .drawer {
-    animation-name: fade-in;
-  }
-  .drawer[data-state="closed"] {
-    animation-name: fade-out;
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--enter-shift)));
   }
 }
 

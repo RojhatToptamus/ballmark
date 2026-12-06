@@ -12,7 +12,7 @@ import { marketStatus } from "../lib/market";
 import { entryPrice, positionPnl } from "../lib/pnl";
 import { useNetwork } from "../network/NetworkProvider";
 import { useExplained } from "../network/outage";
-import { useLiveMarketState, useUserSnapshot, useWalletHistory } from "../network/queries";
+import { useAuction, useBook, useFixing, useLiveMarketState, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Num } from "../ui/Num";
@@ -47,6 +47,12 @@ export function MarketPage() {
   const [sheet, setSheet] = useState(false);
   const marketState = useLiveMarketState();
   const explained = useExplained(config.error);
+  // The header's own data: the opening note needs the auction and the book, the transfer banner the claim. Their
+  // first answers are part of the page's first render, so a note never pushes the chart down when it arrives.
+  const auction = useAuction();
+  const book = useBook();
+  const claimId = marketState.data?.activeClaimId ?? null;
+  const claim = useFixing(claimId ?? "", claimId !== null);
 
   if (config.isError && !config.data)
     return <PageMessage title="Market unavailable">The market's configuration could not be read.{explained ? "" : ` ${describeFailure(config.error)}`}</PageMessage>;
@@ -58,11 +64,12 @@ export function MarketPage() {
       </PageMessage>
     );
 
-  // The page's layout depends on the market phase (pre-opening has a limit-only ticket, an auction line and fewer
-  // stats). It renders once the phase is known, all at once, so nothing moves when it arrives.
+  // The page's layout depends on the market phase (pre-opening has a limit-only ticket, the auction view and fewer
+  // stats). It renders once the phase and the header's data are known, all at once, so nothing moves when they arrive.
   // isFetched, not isError: a failed query that retries when the page mounts is pending again, and the page must not
   // fall back to the skeleton (and unmount itself) on every retry.
   if (!marketState.data && !marketState.query.isFetched) return <MarketPageSkeleton />;
+  if (!auction.isFetched || !book.isFetched || (claimId !== null && !claim.isFetched)) return <MarketPageSkeleton />;
 
   const openSheet = (next: TicketSide) => {
     setSide(next);
