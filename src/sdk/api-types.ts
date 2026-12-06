@@ -35,6 +35,19 @@ export interface Health {
   indexer: { lastSlot: number | null; lagSlots: number | null; lastError: string | null };
 }
 
+// ---------------------------------------------------------------- GET /health/ops  (200 when ok, 503 otherwise)
+
+/** What the operator must act on: low balances, a stale oracle, a stuck transfer claim. Amounts as integer strings. */
+export interface OpsHealth {
+  ok: boolean;
+  problems: string[];
+  adminLamports: string;
+  /** Wei of the relay's EVM account; null without an EVM connection. */
+  relayWei: string | null;
+  oracleAgeSlots: number;
+  claim: { id: string; status: ClaimStatus; secondsSinceAssertion: number | null; delivered: boolean } | null;
+}
+
 // ---------------------------------------------------------------- GET /config
 
 /** Everything a browser needs to read and trade this deployment. Contains no secret. */

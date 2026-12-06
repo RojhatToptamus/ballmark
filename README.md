@@ -165,6 +165,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | Request | Auth | Purpose |
 |---|---|---|
 | `GET /health` | — | Whether the guardian loop made progress recently; current slot; last error |
+| `GET /health/ops` | — | What the operator must act on: admin SOL, relay ETH, oracle age, a stuck transfer claim. HTTP 200 when nothing needs attention, 503 with `problems` otherwise. Cached for 60 seconds |
 | `GET /config` | — | Public deployment data for browsers: cluster, RPC URL, program ids, Dex, mint, vault, market, player, risk parameters, faucet settings. No secrets |
 | `GET /markets` | — | The markets index (`MarketSummary[]`, today one entry: this deployment's market): player, phase, mark, long open interest, cap, the indexed opening, the mark 24 h ago, volume and number of trades in the last 24 h, a sparkline series `mark24h` (at most 48 points: the opening or the mark at the window's start, then the last mark per 30 minutes), `indexedSince`. The 24-hour figures are null unless the indexed history is complete for the whole window and the indexer is within 150 slots of the chain read; never partial sums. Cached for 1 second |
 | `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |

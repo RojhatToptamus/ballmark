@@ -50,6 +50,8 @@ export interface UmaAssertion {
 export interface TransferOracle {
   /** Resolves when no relay round and no submission to UMA is running (for a graceful stop). */
   idle?(): Promise<void>;
+  /** Wei held by the relay's EVM account; null without an EVM connection. */
+  relayBalance?(): Promise<bigint | null>;
   propose(input: ProposalInput): Promise<TransferClaim>;
   get(id: string): TransferClaim | undefined;
   list(): TransferClaim[];
@@ -138,6 +140,7 @@ export class UmaTransferOracle implements TransferOracle {
     if (fs.existsSync(this.file)) this.claims = JSON.parse(fs.readFileSync(this.file, "utf8"));
   }
   onChange(listener: (c: TransferClaim, what?: "disputed") => void) { this.listeners.push(listener); }
+  async relayBalance(): Promise<bigint | null> { return this.link ? this.link.evm.provider.getBalance(this.link.evm.wallet.address) : null; }
   async idle() { while (this.advancing || this.submitting.size) await new Promise((r) => setTimeout(r, 50)); }
   private changed(c: TransferClaim, what?: "disputed") { for (const l of this.listeners) l(c, what); }
   private save() { writeFileAtomic(this.file, JSON.stringify(this.claims, null, 1)); }

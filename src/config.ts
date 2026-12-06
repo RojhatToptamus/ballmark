@@ -143,6 +143,16 @@ export const GUARDIAN = {
   stopTimeoutMs: Number(envInt("GUARDIAN_STOP_TIMEOUT_MS", 20_000)),
 };
 
+/** Operations health (GET /health/ops): the levels below which the operator must act. */
+export const OPS = {
+  minAdminLamports: envInt("OPS_MIN_ADMIN_LAMPORTS", 2 * LAMPORTS_PER_SOL),
+  minRelayWei: envInt("OPS_MIN_RELAY_WEI", 10_000_000_000_000_000n), // 0.01 ETH
+  maxOracleAgeSlots: 600,
+  /** A claim under review this long after its assertion is disputed or stuck (the challenge period is minutes). */
+  maxReviewSeconds: Number(envInt("OPS_MAX_REVIEW_SECONDS", 1_800)),
+  maxDeliverySeconds: 900,
+};
+
 /** Test-token faucet (POST /faucet). A test facility: it mints worthless test USDC from the admin key. */
 export const FAUCET = {
   enabled: process.env.FAUCET_ENABLED ? process.env.FAUCET_ENABLED === "1" : CLUSTER !== "custom",
