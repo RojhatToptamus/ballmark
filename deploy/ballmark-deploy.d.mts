@@ -10,4 +10,5 @@ export declare function mmOrders(book: { orders: { owner: string; side: "bid" | 
 export declare function mmShouldQuote(state: { phase: string; activeClaimId: string | null; oracleAgeSlots: number } | null, cfg: { maxOracleAgeSlots: number }): boolean;
 export declare function failedCritical(checks: Check[]): Check[];
 export declare function main(argv: string[]): Promise<number>;
+export declare function parseServices(list: unknown[], where?: string): { unit: string; health: string | null }[];
 export declare function crashLooping(startRestarts: number, nowRestarts: number, limit?: number): boolean;

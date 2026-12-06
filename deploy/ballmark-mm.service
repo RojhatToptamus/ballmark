@@ -9,6 +9,7 @@ StartLimitIntervalSec=0
 [Service]
 User=ballmark
 WorkingDirectory=/opt/ballmark/current
+EnvironmentFile=-/opt/ballmark/current/deploy/production.env
 EnvironmentFile=/opt/ballmark/guardian.env
 EnvironmentFile=/opt/ballmark/mm.env
 ExecStart=/usr/bin/node --import tsx scripts/market-maker.ts
