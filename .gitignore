@@ -24,3 +24,6 @@ programs/.build/
 
 # Local handoff documents: never committed
 HANDOFF*.md
+
+# PNG renders of the diagrams (pnpm diagrams --png): built on demand for slide tools
+docs/diagrams/out/png/

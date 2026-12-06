@@ -37,6 +37,8 @@
     "test": "pnpm typecheck && pnpm test:unit && pnpm test:e2e && pnpm test:deficit && pnpm test:wallet && pnpm test:programs && pnpm test:recovery",
     "web:dev": "pnpm --filter @ballmark/web dev",
     "web:build": "pnpm --filter @ballmark/web build",
+    "diagrams": "tsx docs/diagrams/build.ts",
+    "diagrams:check": "tsx docs/diagrams/build.ts --check",
     "web:check-build": "pnpm --filter @ballmark/web check-build",
     "web:typecheck": "pnpm --filter @ballmark/web typecheck",
     "web:test": "pnpm --filter @ballmark/web test",

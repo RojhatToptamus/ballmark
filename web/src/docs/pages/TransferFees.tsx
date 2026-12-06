@@ -27,7 +27,7 @@ export function TransferFees() {
       </Section>
 
       <Section id="lifecycle" title="From disclosure to mark">
-        <Figure caption="Steps 1 to 5 change nothing on Solana, and the market trades as usual. Anyone can perform the steps marked Anyone, so the fee still arrives if the operator's service stops.">
+        <Figure wide caption="Steps 1 to 5 change nothing on Solana, and the market trades as usual. Anyone can perform the steps marked Anyone, so the fee still arrives if the operator's service stops.">
           <Lifecycle />
         </Figure>
         <p>
