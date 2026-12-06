@@ -7,6 +7,7 @@ import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
 import { derivedAccounts } from "../../src/sdk/accounts.ts";
 import type { ApiClient } from "../../src/sdk/api-client.ts";
 import type { PublicConfig, MarketPhase } from "../../src/sdk/api-types.ts";
+import type { AgentLogEntry, AgentView } from "../../src/sdk/agents-api.ts";
 import type { ChainConfig } from "../../src/sdk/config.ts";
 import { orderFromWire, type RestingOrder } from "../../src/sdk/book.ts";
 import { createTradingAccountIxs } from "../../src/sdk/instructions.ts";
@@ -19,7 +20,7 @@ import { afterAction, describe, MIN_SOL_LAMPORTS, notExpectedReason, signedPosit
 import { agentsDir, readJson, writeJson } from "./store.ts";
 
 export type AgentKind = "market-maker" | "activity-bot";
-export interface LogEntry { at: string; what: string; signatures?: string[]; error?: string }
+export type LogEntry = AgentLogEntry;
 /** What the supervisor keeps per agent besides the decide() memory. */
 export interface AgentLog { lastActions: LogEntry[]; lastErrors: LogEntry[]; transitions: LogEntry[]; failedRounds: number }
 const KEEP = 20;
@@ -269,20 +270,13 @@ export function healthOf(i: { now: number; startedAt: number; lastRoundAt: numbe
   return { ok: problems.length === 0, problems, marketMaker, activity, startedAt: at(i.startedAt)!, lastRoundAt: at(i.lastRoundAt) };
 }
 
-/** One agent for GET /agents. Amounts are E6 strings; null when not read yet. */
-export interface AgentView {
-  id: string; kind: AgentKind; label: string; purpose: string; wallet: string;
-  state: string; blockedReason: string | null; operator: Operator;
-  /** Lamports. */
-  sol: string | null; walletUsdc: string | null; equity: string | null; pendingProfit: string | null;
-  position: { side: "flat" | "long" | "short"; qty: string } | null;
-  /** Equity + pending profit versus the value recorded at 00:00 UTC (or the first round of the day), and versus the
-   *  value at first start; both net of the agent's own deposits. */
-  pnlToday: string | null; pnlSinceStart: string | null; pnlBasis: string;
-  orders: { index: number; side: "bid" | "ask"; price: string; qty: string }[];
-  asOfSlot: number | null;
-  lastActions: LogEntry[]; lastErrors: LogEntry[]; transitions: LogEntry[]; failedRounds: number;
-  config: AgentConfig;
+/** One agent for GET /agents: the wire format AgentView (src/sdk/agents-api.ts). */
+export type { AgentView };
+
+/** Each field's inclusive bounds as numbers: a bound that names another field takes that field's current value. */
+function resolvedBounds(config: AgentConfig, bounds: Record<string, [number | string, number | string]>): Record<string, [number, number]> {
+  const v = config as unknown as Record<string, number>, at = (b: number | string) => (typeof b === "number" ? b : v[b]);
+  return Object.fromEntries(Object.entries(bounds).map(([k, [lo, hi]]) => [k, [at(lo), at(hi)]]));
 }
 
 function viewOf(r: Runtime): AgentView {
@@ -299,6 +293,6 @@ function viewOf(r: Runtime): AgentView {
     orders: (u?.orders ?? []).map((o) => ({ index: o.index, side: o.side, price: o.price.toString(), qty: o.qty.toString() })),
     asOfSlot: u?.slot ?? null,
     lastActions: r.log.lastActions, lastErrors: r.log.lastErrors, transitions: r.log.transitions, failedRounds: r.log.failedRounds,
-    config: r.config,
+    config: r.config as unknown as Record<string, number>, bounds: resolvedBounds(r.config, r.def.bounds),
   };
 }
