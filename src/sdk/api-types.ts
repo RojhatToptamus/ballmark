@@ -398,16 +398,3 @@ export interface FaucetResult {
 }
 /** Body of the 429 answer. */
 export interface FaucetCooldown extends ApiError { retryAfterSeconds: number }
-
-// ---------------------------------------------------------------- operator accounts
-
-/** A wallet that the operator runs as an ordinary client of the market (the test market maker, the activity bots),
- *  as listed in BALLMARK_DATA/operator-accounts.json: `{ "version": 1, "accounts": OperatorAccount[] }`. These
- *  wallets have no special rights; the list discloses that the operator runs them. */
-export interface OperatorAccount {
-  wallet: Base58;
-  label: "Test maker" | "Test bot 1" | "Test bot 2";
-  role: "market-maker" | "activity-bot";
-  /** One sentence. */
-  purpose: string;
-}
