@@ -9,8 +9,9 @@ const ALT =
   "Architecture. Off-chain: the guardian service, the web app, the trader's wallet and the test agents. On Ethereum " +
   "Sepolia: Ballmark's TransferFeeOracle asserts a transfer fee on UMA's Optimistic Oracle V3 and publishes the " +
   "settled fee to the Wormhole core contract. On Solana devnet: the Wormhole core program verifies the signed " +
-  "message, FixingFeed holds the target price, EwmaOracle updates the mark in the Percolator core, and the " +
-  "LimitMatcher sends fills to the Percolator core.";
+  "message, FixingFeed holds the target price, and EwmaOracle updates the mark in the Percolator core. Traders and " +
+  "the test agents place orders in the LimitMatcher and take orders through the Percolator core, which fills them " +
+  "from the LimitMatcher's order books.";
 
 const LISTS = [
   { title: "Off-chain", items: [["Web app", "Builds each transaction. You sign it in your wallet."], ["Trader's wallet", "Signs every order, trade and withdrawal."], ["Guardian service", "The operator's service: cranks, keeper, relay, opening auction, API."], ["Test agents", "The test market maker and the activity bots. They place ordinary orders, like any trader."]] },
