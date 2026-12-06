@@ -5,10 +5,10 @@ in both themes, without a wallet and with a funded test wallet (one position, on
 entries). Layout shift was measured in Chrome (largest session window of `layout-shift` entries, as web-vitals
 computes CLS) for the first 5 seconds after load. The screenshots are local and are not committed.
 
-Each row names the problem, where it is, and the fix. Rows 1 to 11 are the owner's list. The rows after them are
+Each row names the problem, where it is, and the fix. Rows 1 to 11 are the reported problems. The rows after them are
 additional findings.
 
-## The owner's list
+## Reported problems
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
@@ -20,7 +20,7 @@ additional findings.
 | 6 | The primary button is a very dark green (`--brand-strong`, oklch 0.30 0.06 160, near #123a26) in light mode. It is used for "Connect wallet", "Propose a transfer", "Create trading account" and the skip link. Next to the Long button it reads as a second, heavier "buy" button. The book depth bars in dark mode are saturated and compete with the prices. | `ui/Button`, `app/AppShell`, `market/OrderBook` | Green and red only mean up and down (long and short). The primary button becomes ink: near-black in light mode, near-white in dark mode. Links, focus and selection use a blue accent. Depth bars use the low-chroma tints. Every color is a role token with measured contrast. |
 | 7 | `DESIGN.md` is a list of values more than a system. It has no neutral ramp (each gray is picked per use), no elevation scale, no z-index scale in the document, no motion tokens beyond three durations, and no component specs for states (hover, pressed, disabled, loading). The code has 290 raw pixel values in CSS modules. | `DESIGN.md`, all `*.module.css` | Rewrite `DESIGN.md` as a system: type scale, 4 px spacing scale, sizes, radius, elevation, a 12-step neutral ramp per theme, semantic roles, z-index layers, motion tokens, component specs and a glossary. Components use tokens only. A unit test fails on raw hex, `oklch()` or pixel values in CSS modules, and checks the contrast of the role pairs in both themes. |
 | 8 | Portfolio: the summary row repeats equity, withdrawable and P&L, and the account panel on the right repeats them again. The activity table has four loosely aligned columns, with slots and relative times mixed in one column, wide gaps, hashes as the only link, and no grouping by day. At 768 px the page scrolls 90 px sideways. | `pages/PortfolioPage`, `market/ActivityList`, `market/AccountPanel` | Redesign: one account overview (equity, withdrawable, P&L since deposit, wallet balances) with deposit and withdraw, then position, open orders and activity. Activity is grouped by day, each row has an icon-free type label, a one-line description, the signed amount in a right-aligned column, and the time. The transaction links to the explorer from its own column. Empty states say what will appear and what to do. |
-| 9 | There is no markets index. | `app/router` | A Markets page at `/` with a table on desktop and cards on mobile, with sort and search. It reads `GET /markets` (agreed with the lead during this work), which carries the indexer's 24-hour figures with known coverage. The 24 h change and the 24 h volume are shown only when indexed history covers the period. Otherwise the page shows "—" and the reason. |
+| 9 | There is no markets index. | `app/router` | A Markets page at `/` with a table on desktop and cards on mobile, with sort and search. It reads `GET /markets` (added to the API for this page), which carries the indexer's 24-hour figures with known coverage. The 24 h change and the 24 h volume are shown only when indexed history covers the period. Otherwise the page shows "—" and the reason. |
 | 10 | A market has no visual identity. | everywhere the player is named | A deterministic avatar: a football-kit pattern (plain, stripes, hoops, halves, sash or quarters) in two tones derived from the club name, with the player's initials. The market id breaks ties. No club logos and no photos. |
 | 11 | Labels, colors, spacing, radii and feedback are chosen per screen. Examples: three button heights, two input styles, section titles at 20 px on Portfolio and 14 px on the market page, captions at 12 and 13 px, gaps of 6, 10, 14 and 18 px that are not on the 4 px scale. | all CSS modules | One system in `DESIGN.md` and `styles/tokens.css`, and components built only from it. |
 
@@ -84,7 +84,7 @@ Status of the findings:
 
 ## Second round
 
-The owner's follow-up asked for no sideways jump from the scrollbar, a stronger Markets page (sparklines, search,
+A follow-up review asked for no sideways jump from the scrollbar, a stronger Markets page (sparklines, search,
 watchlist, one column grid), a new mark and a finer finish. The measurements below use classic 15 px scrollbars, as a
 mouse user sees them (headless Chrome draws overlay scrollbars that take no space). Each cell shows light / dark.
 
@@ -107,7 +107,7 @@ page).
 
 ## Round five: one system, less on screen
 
-The owner asked for one coherent system with the order book and the shared dropdown as the reference, fewer values
+This round aims at one coherent system with the order book and the shared dropdown as the reference, fewer values
 and fewer lines on every page, and nothing hidden that a safe decision needs. The rules are in DESIGN.md 8.3 (a local
 file). Per page, what was removed, what was moved and why:
 
@@ -182,8 +182,8 @@ file). Per page, what was removed, what was moved and why:
 
 ## Round six: review before the rebuild (4 December)
 
-The owner asked to stop fixing one thing at a time and to rethink the whole design. This review comes first. The
-foundations it leads to are in `DESIGN.md` (version 3, a proposal until the owner approves the system canvas).
+This round stops fixing one thing at a time and rethinks the whole design. This review comes first. The
+foundations it leads to are in `DESIGN.md` (version 3, at first a proposal shown on a system canvas).
 
 What I looked at:
 
@@ -248,7 +248,7 @@ rolling number, the dropdown and its phone sheet, and the order book's density.
 
 ## Round six: the rebuild on version 3 (4 December)
 
-The owner approved the version 3 system canvas. Every screen now uses the tokens and components of `DESIGN.md`
+Version 3 of the system was approved. Every screen now uses the tokens and components of `DESIGN.md`
 section 0. The token test enforces the system: AA contrast for every text pair in both themes, colors inside sRGB, no
 literal colors, lengths or durations in a module, and no token that `tokens.css` does not define.
 
