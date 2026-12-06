@@ -193,10 +193,10 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
 
 API reads use their own RPC connection with its own `RPC_MAX_RPS` budget, so keeper and oracle transactions never
-wait behind them. With `READ_RPC_URL` set, the API's account reads (`getAccountInfo`,
-`getMultipleAccounts`, `getSlot`) go to that endpoint, spaced by `READ_RPC_MAX_RPS` (default 5). Every other request
-stays on `SOLANA_RPC_URL`, among them `getProgramAccounts` and the indexer's transaction history. A cached read starts
-no second load while one runs. `GET /state` and `GET /health` are cached for 1 second, `GET /book` for 1 second, `GET /auction`
+wait behind them. With `READ_RPC_URL` set, the API reads and the indexer use that endpoint, and the guardian's own
+`SOLANA_RPC_URL` carries only the loop, the keeper, the faucet and the transactions. The indexer and the API reads then
+share one request limit on that endpoint (`READ_RPC_MAX_RPS`, default 5), and a cached read starts no second load
+while one runs. `GET /state` and `GET /health` are cached for 1 second, `GET /book` for 1 second, `GET /auction`
 for 2 seconds and `GET /config` for 10 seconds.
 
 A transfer fee is the price the mark is carried to, so a proposal and an approval are refused when the fee is above
