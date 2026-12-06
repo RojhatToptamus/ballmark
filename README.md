@@ -11,10 +11,9 @@ transfer.
 This is a test deployment. Test USDC has no value, and the live market is for a fictional player. The programs are not
 audited and not formally verified. One operator runs the off-chain service and holds the admin key of the market.
 
-<!-- Draft screenshots: replace them when the USD prices are live. -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/market-dark.png">
-  <img alt="The market page: the mark, its chart, the order book and the order ticket" src="docs/images/market-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/trade-dark.png">
+  <img alt="The order book and the order ticket of the web app" src="docs/images/trade-light.png" width="712">
 </picture>
 
 ## The problem
@@ -81,7 +80,7 @@ At all times, profits are paid only from the losers' collateral. There is no ins
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/out/architecture-dark.svg">
-  <img alt="Architecture. Off-chain: the guardian service, the web app, the trader's wallet and the test agents. On Ethereum Sepolia, Ballmark's TransferFeeOracle asserts a transfer fee on UMA's Optimistic Oracle V3 and publishes the settled fee to the Wormhole core contract. On Solana devnet, the Wormhole core program verifies the signed message, FixingFeed holds the target price, EwmaOracle updates the mark in the Percolator core, and the LimitMatcher sends fills to the Percolator core." src="docs/diagrams/out/architecture-light.svg">
+  <img alt="Architecture. Off-chain: the guardian service, the web app, the trader's wallet and the test agents. On Ethereum Sepolia, Ballmark's TransferFeeOracle asserts a transfer fee on UMA's Optimistic Oracle V3 and publishes the settled fee to the Wormhole core contract. On Solana devnet, the Wormhole core program verifies the signed message, FixingFeed holds the target price, and EwmaOracle updates the mark in the Percolator core. Traders and the test agents place orders in the LimitMatcher and take orders through the Percolator core, which fills them from the LimitMatcher's order books." src="docs/diagrams/out/architecture-light.svg">
 </picture>
 
 On Solana, four programs run the market:
