@@ -30,7 +30,7 @@ redistributed here. The instruction layouts in `src/oracle/wormhole.ts` follow t
 | Package | License | Note |
 |---|---|---|
 | [lightweight-charts](https://github.com/tradingview/lightweight-charts) | Apache-2.0 | TradingView Lightweight Charts™. The chart shows no logo (`attributionLogo: false`). The license then asks for the attribution notice and a link to <https://www.tradingview.com/> on a page users can open: the Credits dialog in the footer shows the notice from the library's NOTICE file, and every page's footer links to tradingview.com ("Charts by TradingView") |
-| [@fontsource-variable/inter](https://fontsource.org/fonts/inter) | OFL-1.1 | Inter font files by The Inter Project Authors, served from the app's own origin |
+| [@fontsource-variable/inter](https://fontsource.org/fonts/inter) | OFL-1.1 | Inter font files by The Inter Project Authors, served from the app's own origin. A subset (Latin, weights 400 to 600) is in `docs/diagrams/kit/inter-diagrams.woff2` and embedded in every diagram SVG; the license text is in `docs/diagrams/kit/inter-LICENSE.txt` |
 | react, react-dom | MIT | |
 | react-router | MIT | |
 | @tanstack/react-query | MIT | |

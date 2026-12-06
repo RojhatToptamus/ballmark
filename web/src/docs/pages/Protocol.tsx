@@ -6,7 +6,7 @@ export function Protocol() {
   return (
     <DocPage title="Protocol and trust" lead="What runs where, what the programs guarantee, what the operator controls, and what is not solved.">
       <Section id="architecture" title="Architecture">
-        <Figure caption="Trades, collateral and the mark live on Solana. Transfer fees are confirmed on Ethereum Sepolia and carried to Solana by Wormhole. The operator's guardian service sends routine transactions; it holds the admin key but no key that sets the mark.">
+        <Figure wide caption="Trades, collateral and the mark live on Solana. Transfer fees are confirmed on Ethereum Sepolia and carried to Solana by Wormhole. The operator's guardian service sends routine transactions; it holds the admin key but no key that sets the mark.">
           <Architecture />
         </Figure>
       </Section>
