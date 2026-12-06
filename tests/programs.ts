@@ -4,7 +4,7 @@
 // one; every number is read from chain.
 //
 //   pnpm test:programs      → results/programs-localnet.md   (no validator needed)
-import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
+import { Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { loadAdminKeypair } from "../src/chain.ts";
 import { LiteChain } from "./lite-chain.ts";
 import { bootstrap, type Deployment } from "../src/deployment.ts";
@@ -212,4 +212,23 @@ check(s.res === null && sFee > 0n && s.paid[0] === sSpread + sFee && s.paid[1] =
   `short hand-off above the mark: premium ${Number(s.pre.premiumE6) / 1e4}% → ${Number(s.post.premiumE6) / 1e4}%; bob pays spread ${usd(sSpread)} + impact ${usd(sFee)}; frank pays the trade fee and receives the spread`);
 const dex = await C.c.dex();
 check((await C.c.conservation()).ok && dex.totalSurplus > 0n, `vault balanced; trade and impact fees are in the protocol surplus (${usd(dex.totalSurplus)})`);
+// ------------------------------------------------------------------ batched refresh
+out("\n## Batched RefreshLeg (keeper)\n");
+{ // a block of its own: the names below are used by earlier sections
+  const RB = await market("Program regression B (fictional)");
+  const bu: User[] = [];
+  for (let i = 0; i < 16; i++) { const u = await RB.c.createUser(`b${i}`, Q(1_000)); await RB.c.deposit(u, Q(1_000)); bu.push(u); }
+  await sent("SetMaxOi", [auth(RB.d, 3, u64(Q(100_000)))]);
+  for (let i = 0; i < 16; i += 2) await sent(`open b${i}/b${i + 1}`, await RB.c.bilateralIxs(bu[i], bu[i + 1], 0, Q(10)), [bu[i].kp, bu[i + 1].kp]);
+  await oracleStep(RB.d, B.c, Q(5.1)); // every leg is now stale against the new K indices
+  const group = bu.slice(0, 15).map((u) => u.portfolio);
+  const before = await Promise.all(group.map((p) => RB.c.view(p)));
+  const msg = new TransactionMessage({ payerKey: admin.publicKey, recentBlockhash: "11111111111111111111111111111111", instructions: group.map((p) => RB.c.refreshIx(p)) }).compileToV0Message();
+  const bytes = new VersionedTransaction(msg).serialize().length;
+  const res = await sent("RefreshLeg ×15", group.map((p) => RB.c.refreshIx(p)));
+  const after = await Promise.all(group.map((p) => RB.c.view(p)));
+  check(res === null && after.every((v, i) => v.lastRefreshSlot > before[i].lastRefreshSlot),
+    `15 RefreshLeg instructions in one transaction (${bytes} of 1,232 bytes without the compute-budget instruction) refresh all 15 positions`);
+  check((await RB.c.conservation()).ok, "vault balanced after the batched refresh");
+}
 r.finish(`programs-${CLUSTER}.md`);
