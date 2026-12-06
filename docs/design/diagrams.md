@@ -187,9 +187,9 @@ The docs show a generated figure with `Generated` (`web/src/docs/diagrams/Genera
 web app imports the SVG files from `docs/diagrams/out/`, so the app, the README and the slides use the same files.
 
 - The page shows the light or the dark file for the current theme.
-- A wide figure grows into the free space right of the text column, up to its drawn width (`--w-figure`). On a
-  1440 px screen it is about 920 px wide.
-- Below 800 px of figure width the text of the drawing gets too small. The page then shows the same content as HTML:
+- A wide figure fits the text column, like every other figure. A click opens it at full size over the page, and any
+  click or Esc closes it.
+- Below 560 px of figure width the text of the drawing gets too small. The page then shows the same content as HTML:
   lists or numbered steps. Keep that fallback in step with the figure.
 
 ## Slides

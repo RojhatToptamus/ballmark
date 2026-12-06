@@ -51,9 +51,9 @@ function trader(name: string, side: "long" | "short", qty: number, deposit: numb
   };
 }
 
-/** Ana, Ben and Cem open at the auction price 5.00. */
-export const TRADERS = [trader("Ana", "long", 300, 2_000), trader("Ben", "short", 200, 2_000), trader("Cem", "short", 100, 505)];
-export const [ANA, BEN, CEM] = TRADERS;
+/** Alice, Bob and Charlie open at the auction price 5.00. */
+export const TRADERS = [trader("Alice", "long", 300, 2_000), trader("Bob", "short", 200, 2_000), trader("Charlie", "short", 100, 505)];
+export const [ALICE, BOB, CHARLIE] = TRADERS;
 
 export const BAND = priceBand(OPEN_MARK, PARAMS.maxMoveBps);
 export const OI_CAP_UNITS = (PARAMS.oiCapUsdc * E6) / OPEN_MARK;
@@ -88,30 +88,30 @@ export function walk(from: bigint, to: bigint): bigint[] {
 
 export const WALK = walk(OPEN_MARK, FEE);
 
-/** What the walk does to Ana, Ben and Cem: Cem is liquidated at the first update above Cem's level, ADL shrinks Ana. */
+/** What the walk does to Alice, Bob and Charlie: Charlie is liquidated at the first update above Charlie's level, ADL shrinks Alice. */
 export const FIXING = (() => {
-  const step = WALK.findIndex((m) => m > CEM.liquidation!);
+  const step = WALK.findIndex((m) => m > CHARLIE.liquidation!);
   const at = WALK[step];
-  const cemLoss = (CEM.qty * (at - OPEN_MARK)) / E6;
-  const cemEquityAt = CEM.equity - cemLoss;
-  const cemMmAt = marginFor(CEM.qty, at, PARAMS.mmBps, PARAMS.minMm);
-  const liqFee = mulDivCeil(notional(CEM.qty, at), PARAMS.liqFeeBps, 10_000n);
-  const anaAfter = ANA.qty - CEM.qty; // the long side loses as many units as the short side closed
-  const anaFirst = (ANA.qty * (at - OPEN_MARK)) / E6, anaSecond = (anaAfter * (FEE - at)) / E6;
-  const benLoss = (BEN.qty * (FEE - OPEN_MARK)) / E6;
+  const charlieLoss = (CHARLIE.qty * (at - OPEN_MARK)) / E6;
+  const charlieEquityAt = CHARLIE.equity - charlieLoss;
+  const charlieMmAt = marginFor(CHARLIE.qty, at, PARAMS.mmBps, PARAMS.minMm);
+  const liqFee = mulDivCeil(notional(CHARLIE.qty, at), PARAMS.liqFeeBps, 10_000n);
+  const aliceAfter = ALICE.qty - CHARLIE.qty; // the long side loses as many units as the short side closed
+  const aliceFirst = (ALICE.qty * (at - OPEN_MARK)) / E6, aliceSecond = (aliceAfter * (FEE - at)) / E6;
+  const bobLoss = (BOB.qty * (FEE - OPEN_MARK)) / E6;
   return {
-    step, at, cemLoss, cemEquityAt, cemMmAt, liqFee, cemLeft: cemEquityAt - liqFee,
-    anaAfter, anaFirst, anaSecond, anaProfit: anaFirst + anaSecond, anaFull: (ANA.qty * (FEE - OPEN_MARK)) / E6,
-    benLoss, benEquityAfter: BEN.equity - benLoss, benMmAfter: marginFor(BEN.qty, FEE, PARAMS.mmBps, PARAMS.minMm),
+    step, at, charlieLoss, charlieEquityAt, charlieMmAt, liqFee, charlieLeft: charlieEquityAt - liqFee,
+    aliceAfter, aliceFirst, aliceSecond, aliceProfit: aliceFirst + aliceSecond, aliceFull: (ALICE.qty * (FEE - OPEN_MARK)) / E6,
+    bobLoss, bobEquityAfter: BOB.equity - bobLoss, bobMmAfter: marginFor(BOB.qty, FEE, PARAMS.mmBps, PARAMS.minMm),
   };
 })();
 
 /** Liquidation is late (keeper off) and the mark jumps 5 → 11: tests/e2e-deficit.ts. */
 export const DEFICIT = (() => {
-  const mark = Q(11), anaQty = Q(60), cemQty = Q(40), benQty = Q(100);
-  const benEquity = Q(505) - tradeFee(benQty, OPEN_MARK, PARAMS.tradeFeeBps);
-  const loss = (benQty * (mark - OPEN_MARK)) / E6;
-  const anaFull = (anaQty * (mark - OPEN_MARK)) / E6, cemFull = (cemQty * (mark - OPEN_MARK)) / E6;
-  const anaPaid = (benEquity * anaFull) / (anaFull + cemFull), cemPaid = benEquity - anaPaid;
-  return { mark, benEquity, loss, uncovered: loss - benEquity, anaFull, cemFull, anaPaid, cemPaid };
+  const mark = Q(11), aliceQty = Q(60), charlieQty = Q(40), bobQty = Q(100);
+  const bobEquity = Q(505) - tradeFee(bobQty, OPEN_MARK, PARAMS.tradeFeeBps);
+  const loss = (bobQty * (mark - OPEN_MARK)) / E6;
+  const aliceFull = (aliceQty * (mark - OPEN_MARK)) / E6, charlieFull = (charlieQty * (mark - OPEN_MARK)) / E6;
+  const alicePaid = (bobEquity * aliceFull) / (aliceFull + charlieFull), charliePaid = bobEquity - alicePaid;
+  return { mark, bobEquity, loss, uncovered: loss - bobEquity, aliceFull, charlieFull, alicePaid, charliePaid };
 })();

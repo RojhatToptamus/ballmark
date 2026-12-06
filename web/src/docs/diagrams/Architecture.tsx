@@ -40,5 +40,5 @@ function Lists() {
 }
 
 export function Architecture() {
-  return <Generated light={light} dark={dark} width={1160} height={664} alt={ALT} min={800} fallback={<Lists />} />;
+  return <Generated light={light} dark={dark} width={1160} height={664} alt={ALT} min={560} fallback={<Lists />} />;
 }
