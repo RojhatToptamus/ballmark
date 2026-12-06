@@ -1,1 +1,1 @@
-{"services":[{"unit":"ballmark-guardian"},{"unit":"ballmark-agents","health":"http://127.0.0.1:8789/health"}]}
+{"services":[{"unit":"ballmark-guardian"},{"unit":"ballmark-agents-setup"},{"unit":"ballmark-agents","health":"http://127.0.0.1:8789/health"}]}
