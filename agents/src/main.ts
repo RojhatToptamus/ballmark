@@ -75,6 +75,8 @@ if (pub && !stopping) {
   // The operator's own endpoint when there is one: a rate-limited public endpoint can keep the maker from quoting. The
   // agents use well under one request a second, capped by AGENTS_RPC_MAX_RPS so that they leave the guardian its budget.
   const rpc = process.env.AGENTS_RPC_URL || process.env.SOLANA_RPC_URL || pub.rpcUrl;
+  const source = process.env.AGENTS_RPC_URL ? "AGENTS_RPC_URL" : process.env.SOLANA_RPC_URL ? "SOLANA_RPC_URL (the operator's endpoint)" : "the public endpoint of GET /config";
+  log(`RPC source: ${source}`); // the source only, never the address: it can carry an API key
   const conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps: int("AGENTS_RPC_MAX_RPS", 3, 0, 1_000) }) });
   const s = new Supervisor({ conn, api, cfg, pub, data: DATA, roundMs: ROUND_MS, startedAt: STARTED });
   await s.load(defs);

@@ -20,9 +20,10 @@ Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server:
 
 `deploy/ballmark-agents.service` gives the agents an allow list, not a deny list:
 
-- Environment: the release's `deploy/production.env` (non-secret tuning) and `/opt/ballmark/agents.env`, which holds the
-  RPC endpoint only. The deploy tool writes `SOLANA_RPC_URL` there from `guardian.env` at each switch. `guardian.env` is
-  not loaded.
+- Environment: the release's `deploy/production.env` (non-secret tuning), the RPC endpoint, and the optional
+  `/opt/ballmark/agents.env`, which wins. At every start a root step outside the sandbox copies the `SOLANA_RPC_URL`
+  line of `guardian.env` into `/run/ballmark-agents/rpc.env` (memory only, mode 600). `guardian.env` itself is not
+  loaded and not readable by the agents. The log names the RPC source the agents chose, never its address.
 - Files: `guardian.env`, `/opt/ballmark/keys` and the backups are inaccessible. Of `/opt/ballmark/data` the agents see
   only `data/agents/` (read and write: their state, configuration, bot keys and the disclosure file) and the maker's key
   file `data/market-maker.json` (read only). The guardian's stores and claim records are not visible to them.
