@@ -19,6 +19,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Empty, Failure, Loading, Skeleton } from "../ui/states";
 import a from "./AdminPage.module.css";
 import { ClaimStatusText } from "./claims";
+import { DemoTransfersSection } from "./DemoTransfersSection";
 import { DocumentView } from "./DocumentView";
 import { AgentsSection } from "./agents/AgentsSection";
 import s from "./pages.module.css";
@@ -177,6 +178,8 @@ function OperatorView() {
               <Loading />
             )}
           </section>
+
+          <DemoTransfersSection />
 
           <AgentsSection />
         </>

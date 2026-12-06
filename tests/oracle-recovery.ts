@@ -76,7 +76,8 @@ const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const logFile = path.join(ROOT, "results", "oracle-recovery-guardian.log");
 fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, "");
 const env = { ...process.env, BALLMARK_DATA: DATA, SOLANA_RPC_URL: RPC, PUBLIC_RPC_URL: RPC, ADMIN_USER: OPERATOR.username, ADMIN_PASSWORD: OPERATOR.password, ADMIN_PASSWORD_HASH: undefined, EVM_RPC_URL: fork.rpc, EVM_PRIVATE_KEY: relayKey,
-  TRANSFER_FEE_ORACLE: evm.address, EVM_FROM_BLOCK: String(contract.block), EVM_POLL_MS: "1000", EVM_CONFIRMATIONS: "0", WORMHOLESCAN_API: `http://127.0.0.1:${vaaPort}` };
+  TRANSFER_FEE_ORACLE: evm.address, EVM_FROM_BLOCK: String(contract.block), EVM_POLL_MS: "1000", EVM_CONFIRMATIONS: "0", WORMHOLESCAN_API: `http://127.0.0.1:${vaaPort}`,
+  DEMO_FEE_COOLDOWN_SECONDS: "0" }; // section 5 follows a fixing at once
 let proc: ChildProcess | null = null, starts = 0;
 async function startGuardian() {
   starts++;
@@ -216,6 +217,32 @@ mk = await c.market();
 await c.placeOrder(bob, { index: 0, side: "bid", price: mk.markPrice, qty: Q(5) });
 const cont = await chain.simulate(await c.takeIxs(alice, bob, { side: "sell", qty: Q(5), limitPrice: mk.markPrice }));
 check(cont === null, `a trade at the new price ${usd(mk.markPrice)} is accepted: ${cont === null ? "yes" : `no (${cont})`}`);
+
+// ------------------------------------------------------------------ 5. a self-service claim across a restart
+out("\n## 5. Restart during a self-service claim (demo market)");
+const on = await call("POST", "/admin/demo-transfers", { enabled: true }, true);
+check(on.status === 200 && on.body.active === true && on.body.usage.submissions24h === 0, "the operator turned self-service transfer fees on (the player is fictional)");
+const F2 = 12_000_000n, proposeAs = (fee: bigint) => call("POST", "/fixings", { player: "Restart Player", feeEur: fee.toString(), source: "TEST (fictional disclosure)", proposer: "visitor",
+  documentBase64: fixture.toString("base64"), documentContentType: "text/plain; charset=utf-8" });
+const self = await proposeAs(F2), selfId = (self.body as TransferClaimView).id;
+const selfClaim = await claimById(selfId), usage1 = (await call("GET", "/admin/demo-transfers", undefined, true)).body;
+check(self.status === 201 && selfClaim.status === "UNDER_REVIEW" && selfClaim.selfService === true && usage1.usage.submissions24h === 1 && usage1.usage.openBonds === 1 && BigInt(usage1.usage.weiSpent24h) > 0n,
+  `a visitor's proposal (no operator session) went to UMA at once: ${selfClaim.status}, self-service; usage 1 submission, 1 bond, ${Number(BigInt(usage1.usage.weiSpent24h)) / 1e18} ETH of measured fees`);
+const second = await proposeAs(11_000_000n);
+check(second.status === 409 && /on its way/.test(second.body.error), `a second self-service fee is refused while the first is on its way: ${second.body.error}`);
+await kill("guardian process 5, a self-service claim in its challenge period");
+await startGuardian();
+await sleep(5_000);
+const usage2 = (await call("GET", "/admin/demo-transfers", undefined, true)).body;
+check(usage2.enabled === true && (await claimById(selfId)).status === "UNDER_REVIEW" && (await claimById(selfId)).uma?.assertionId === selfClaim.uma?.assertionId &&
+  usage2.usage.submissions24h === 1 && usage2.usage.openBonds === 1 && usage2.usage.weiSpent24h === usage1.usage.weiSpent24h && (await claims()).length === 3,
+  "guardian process 6: the switch is still on (stored), the same self-service claim waits on UMA, no second assertion, the usage is unchanged");
+await fork.advance(LIVENESS + 1);
+await until("the self-service fee is carried out", async () => (await claimById(selfId)).status === "DONE", 600_000);
+mk = await c.market();
+const usage3 = (await call("GET", "/admin/demo-transfers", undefined, true)).body;
+check(mk.markPrice >= F2 && mk.markPrice - F2 < F2 / 1000n && usage3.usage.openBonds === 0 && BigInt(usage3.usage.weiSpent24h) > BigInt(usage1.usage.weiSpent24h) && (await state()).phase === "OPEN",
+  `guardian process 6 settled, published, delivered and walked the self-service fee: mark ${usd(mk.markPrice)}, phase OPEN; the bond is back (0 posted); measured fees now ${Number(BigInt(usage3.usage.weiSpent24h)) / 1e18} ETH`);
 
 await kill("end of the run");
 vaaServer.close(); fork.stop();

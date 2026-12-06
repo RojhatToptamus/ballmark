@@ -37,6 +37,9 @@ const LOG_RANGE = Number(process.env.EVM_LOG_RANGE ?? 2_000), SMALLEST_RANGE = 1
 const rangeRefused = (e: unknown) => /block range|range.*(too large|exceed|limit)|limited to .*blocks|query returned more than/i.test(`${(e as Error).message} ${JSON.stringify((e as { info?: unknown }).info ?? "")}`);
 const hex32 = (k: PublicKey) => `0x${k.toBuffer().toString("hex")}`;
 
+/** Collects the fees (gas used × price, in wei) of the EVM transactions a call sends, read from their receipts. */
+export interface FeeMeter { wei: bigint }
+
 export class EvmOracle {
   readonly provider: JsonRpcProvider; readonly wallet: Wallet; readonly address: string;
   /** Blocks per log query; shrinks to 10 once the endpoint refuses a larger range. */
@@ -58,18 +61,19 @@ export class EvmOracle {
       return { oo: new Contract(oo, OOV3_ABI, this.wallet), token: new Contract(token, ERC20_ABI, this.wallet), wormhole: new Contract(wormhole, WORMHOLE_ABI, this.wallet), bond: bond as bigint, liveness: Number(liveness) };
     })().catch((e) => { this.parts = null; throw e; }));
   }
-  private async mined(tx: { wait(): Promise<ContractTransactionReceipt | null> }): Promise<ContractTransactionReceipt> {
+  private async mined(tx: { wait(): Promise<ContractTransactionReceipt | null> }, meter?: FeeMeter): Promise<ContractTransactionReceipt> {
     const rc = await tx.wait();
+    if (rc && meter) meter.wei += rc.fee; // a mined transaction pays its fee also when it reverts
     if (!rc || rc.status !== 1) throw new Error("the EVM transaction failed");
     return rc;
   }
   /** Step 1: assert a fee and post the bond from this wallet. */
-  async assert(market: PublicKey, feeEur: bigint, player: string, evidence: string): Promise<AssertedEvent> {
+  async assert(market: PublicKey, feeEur: bigint, player: string, evidence: string, meter?: FeeMeter): Promise<AssertedEvent> {
     const { token, bond } = await this.info();
     const have = (await token.balanceOf(this.wallet.address)) as bigint;
     if (have < bond) throw new Error(`the EVM account ${this.wallet.address} holds ${have} of the bond token; the bond is ${bond}`);
-    if (((await token.allowance(this.wallet.address, this.address)) as bigint) < bond) await this.mined(await token.approve(this.address, bond));
-    const rc = await this.mined(await this.c.assertTransferFee(hex32(market), feeEur, player, evidence));
+    if (((await token.allowance(this.wallet.address, this.address)) as bigint) < bond) await this.mined(await token.approve(this.address, bond), meter);
+    const rc = await this.mined(await this.c.assertTransferFee(hex32(market), feeEur, player, evidence), meter);
     const ev = rc.logs.map((l) => { try { return this.c.interface.parseLog(l); } catch { return null; } }).find((l) => l?.name === "Asserted");
     if (!ev) throw new Error("the assertion transaction has no Asserted event");
     return { assertionId: ev.args.assertionId, feeEur: ev.args.feeEur, assertedAt: Number(ev.args.assertedAt), asserter: ev.args.asserter, player: ev.args.player, evidence: ev.args.evidence, block: rc.blockNumber, txHash: rc.hash };
@@ -84,16 +88,18 @@ export class EvmOracle {
   }
   /** Step 3: settle on UMA when UMA allows it (the challenge period is over, or the vote on a dispute is in).
    *  Returns whether a settlement was sent. */
-  async settle(assertionId: string): Promise<boolean> {
+  async settle(assertionId: string, meter?: FeeMeter): Promise<boolean> {
     const { oo } = await this.info();
     try { await oo.settleAssertion.staticCall(assertionId); } catch { return false; }
-    await this.mined(await oo.settleAssertion(assertionId));
+    await this.mined(await oo.settleAssertion(assertionId), meter);
     return true;
   }
   /** Step 4: publish the verified fee as a Wormhole message. Returns its sequence number. */
-  async publish(assertionId: string): Promise<bigint> {
+  async publish(assertionId: string, meter?: FeeMeter): Promise<bigint> {
     const { wormhole } = await this.info();
-    const rc = await this.mined(await this.c.publish(assertionId, { value: await wormhole.messageFee() }));
+    const fee = (await wormhole.messageFee()) as bigint;
+    const rc = await this.mined(await this.c.publish(assertionId, { value: fee }), meter);
+    if (meter) meter.wei += fee; // Wormhole's message fee (0 today) is spent too
     const ev = rc.logs.map((l) => { try { return this.c.interface.parseLog(l); } catch { return null; } }).find((l) => l?.name === "Published");
     return ev!.args.sequence as bigint;
   }

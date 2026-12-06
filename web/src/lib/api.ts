@@ -3,7 +3,7 @@
 import type {
   Activity, AuctionState, AuthSession, BookOrder, BookSnapshot, ClaimStatus, Cluster, DecisionInput, FaucetInfo, FaucetResult,
   FaucetSolSkipped, Health, MarketEvent, MarketParams, MarketPhase, MarketState, MarketSummary, MarkHistory, MarkPoint, OracleInfo, OracleUpdateKind,
-  OperatorAccount, Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView,
+  DemoTransfersState, OperatorAccount, Page, PlayerInfo, PriceBand, ProposalInput, PublicConfig, Side, Trade, TradeParty, TransferClaimView, TransferRulesInfo,
 } from "@ballmark/sdk/api-types";
 import { array, base58, bool, DecodeError, type Decoder, evmAddress, i64, int, isoDate, literal, nullable, object, optional, str, tagged, u64 } from "./decode";
 
@@ -124,10 +124,17 @@ const config = object<PublicConfig>({
   oiCapUsdc: u64,
   faucet: object<FaucetInfo>({ enabled: bool, usdc: u64, solLamports: u64, cooldownSeconds: int }),
   operatorAccounts: optional(array(object<OperatorAccount>({ wallet: base58, label: str, role: literal({ "market-maker": true, "activity-bot": true }), purpose: str }))),
+  transfers: optional(object<TransferRulesInfo>({ autoSubmit: bool, minFeeBps: int, maxFeeBps: int, cooldownSeconds: int })),
   oracle: optional(object<OracleInfo>({
     oracleProgram: base58, feedProgram: base58, feed: base58, wormholeProgram: base58, emitterChain: int,
     transferFeeOracle: evmAddress,
   })),
+});
+
+const demoTransfers = object<DemoTransfersState>({
+  enabled: bool, changedAt: nullable(isoDate), changedBy: nullable(str), fictional: bool, active: bool, relay: bool,
+  limits: object<DemoTransfersState["limits"]>({ maxPerDay: int, maxWeiPerDay: u64, maxOpenBonds: int, minFeeBps: int, maxFeeBps: int, cooldownSeconds: int }),
+  usage: object<DemoTransfersState["usage"]>({ submissions24h: int, weiSpent24h: u64, openBonds: int }),
 });
 
 const marketSummary = object<MarketSummary>({
@@ -162,6 +169,7 @@ const claim = object<Claim>({
   status: claimStatus,
   history: array(object<Claim["history"][number]>({ at: isoDate, status: claimStatus, by: str, note: optional(str) })),
   execution: nullable(object<NonNullable<Claim["execution"]>>({ fromMark: nullable(u64), startedSlot: nullable(int), finishedSlot: nullable(int), steps: nullable(int) })),
+  selfService: optional(bool),
   uma: nullable(object<NonNullable<Claim["uma"]>>({ assertionId: str, asserter: str, assertedAt: int, challengeEndsAt: int, txHash: str, block: int, disputed: bool, wormholeSequence: nullable(str), delivered: bool })),
 });
 
@@ -246,6 +254,9 @@ export const api = {
   logout: () => request("/auth/logout", authSession, { body: {} }),
   /** Operator decisions; the guardian checks the session. */
   decide: (id: string, decision: Decision, input: DecisionInput) => request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input }),
+  /** Self-service transfer fees (operator session): the switch, the limits and the usage. */
+  demoTransfers: (signal?: AbortSignal) => request("/admin/demo-transfers", demoTransfers, { signal }),
+  setDemoTransfers: (enabled: boolean) => request("/admin/demo-transfers", demoTransfers, { body: { enabled } }),
   openMarket: (atMark = false) => request("/admin/open", marketState, { body: atMark ? { atMark: true } : {} }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),

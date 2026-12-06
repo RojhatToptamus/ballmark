@@ -2,15 +2,15 @@
 // transfer claims and the opening need the operator's session (src/guardian/auth.ts). The faucet is a rate-limited
 // test facility. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
 import { getAddress } from "ethers";
-import { redactUrls } from "../redact.ts";
+import { errorText, redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
 import { PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { AuctionState, AuthSession, BookSnapshot, Health, MarketSummary, OpsHealth, OpsProblem, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -22,6 +22,7 @@ import * as L from "../percolator/index.ts";
 import { indexedFigures, simulatedFigures } from "./markets.ts";
 import { opsProblems, opsText } from "./ops.ts";
 import { operatorAccountsReader } from "./operator-accounts.ts";
+import { autoSubmits, demoTransferProblem, demoUsage } from "./demo-transfers.ts";
 import { Auth, type AuditEntry, type Operator, requireSameOrigin } from "./auth.ts";
 
 /** `operator` is the account from operatorFromEnv; null (localnet only) refuses every operator action. */
@@ -204,6 +205,20 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   const auction = cached(2_000, (): Promise<AuctionState> => g.auction(rc));
   /** Accepted proposals of the last hour, by client (an IPv6 client by its /64 network). Kept in memory only. */
   const proposals: { at: number; client: string }[] = [];
+  /** An automatic submission to UMA (demo market) is running: the next proposal waits for it. */
+  let autoSubmitting = false;
+  /** The operator's switch for self-service transfer fees, kept in the guardian's store (it survives restarts and
+   *  deployments). Every change is in the audit log. */
+  const demoSwitch = () => g.store.meta<DemoSwitch>("demoTransfers") ?? { enabled: false, changedAt: null, changedBy: null };
+  const transfersInfo = (): TransferRulesInfo => ({ autoSubmit: autoSubmits(demoSwitch().enabled, g.d.player.fictional), minFeeBps: Number(DEMO_TRANSFERS.minFactorBps),
+    maxFeeBps: Number(DEMO_TRANSFERS.maxFactorBps), cooldownSeconds: DEMO_TRANSFERS.cooldownSeconds });
+  const demoState = (): DemoTransfersState => {
+    const u = demoUsage(g.oracle.list(), Date.now()), sw = demoSwitch();
+    return { ...sw, fictional: g.d.player.fictional, active: autoSubmits(sw.enabled, g.d.player.fictional), relay: g.oracle.relayBalance !== undefined,
+      limits: { maxPerDay: DEMO_TRANSFERS.maxPerDay, maxWeiPerDay: DEMO_TRANSFERS.maxWeiPerDay.toString(), maxOpenBonds: DEMO_TRANSFERS.maxOpenBonds,
+        minFeeBps: Number(DEMO_TRANSFERS.minFactorBps), maxFeeBps: Number(DEMO_TRANSFERS.maxFactorBps), cooldownSeconds: DEMO_TRANSFERS.cooldownSeconds },
+      usage: { submissions24h: u.submissions24h, weiSpent24h: u.weiSpent24h.toString(), openBonds: u.openBonds } };
+  };
   const proposalWait = (ip: string): number => {
     const now = Date.now(), client = addressKey(ip);
     while (proposals.length && now - proposals[0].at >= 3_600_000) proposals.shift();
@@ -289,7 +304,7 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     }
     if (get && seg.length === 1 && seg[0] === "health") return reply(200, await cachedHealth());
     if (get && seg.length === 2 && seg[0] === "health" && seg[1] === "ops") { const r = await ops(); return reply(r.ok ? 200 : 503, r); }
-    if (get && seg.length === 1 && seg[0] === "config") return reply(200, await publicConfig());
+    if (get && seg.length === 1 && seg[0] === "config") return reply(200, { ...(await publicConfig()), transfers: transfersInfo() });
     if (get && seg.length === 1 && seg[0] === "state") return reply(200, await state());
     if (get && seg.length === 1 && seg[0] === "markets") return reply(200, await markets());
     if (get && seg.length === 1 && seg[0] === "book") return reply(200, await book());
@@ -310,9 +325,27 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
       if (post && seg.length === 1) {
         const wait = proposalWait(clientAddress(req));
         if (wait > 0) throw new RequestError(`proposal limit for this address reached; try again in ${wait} s`, 429, { retryAfterSeconds: wait });
-        const claim = await g.oracle.propose(await readJson(req) as unknown as ProposalInput);
-        proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
-        return reply(201, claimView(claim));
+        const input = await readJson(req) as unknown as ProposalInput;
+        if (!autoSubmits(demoSwitch().enabled, g.d.player.fictional)) {
+          const claim = await g.oracle.propose(input);
+          proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
+          return reply(201, claimView(claim));
+        }
+        // self-service: one submission at a time, checked and claimed before anything waits
+        if (autoSubmitting) throw new RequestError("another transfer fee is being submitted; try again in a minute", 409);
+        autoSubmitting = true;
+        try {
+          const mark = L.parseMarket((await reads.conn.getAccountInfo(g.d.market, "confirmed"))!.data).markPrice;
+          const fee = typeof input?.feeEur === "string" && /^\d{1,19}$/.test(input.feeEur) ? BigInt(input.feeEur) : null;
+          const problem = fee === null ? null // the proposal's own validation explains a malformed fee
+            : demoTransferProblem({ fee, mark, opened: g.state.opened, claims: g.oracle.list(), submitting: false, nowMs: Date.now() }, DEMO_TRANSFERS);
+          if (problem) throw new RequestError(problem, 409);
+          let claim = await g.oracle.propose(input);
+          proposals.push({ at: Date.now(), client: addressKey(clientAddress(req)) });
+          try { claim = await g.oracle.decide(claim.id, "REVIEW", "automatic submission (demo market)", undefined, { selfService: true }); }
+          catch (e) { void g.record({ type: "guardian", level: "warning" }, null, `The automatic submission of transfer claim ${claim.id} to UMA failed and can be repeated by the operator: ${redactUrls(errorText(e))}`).catch(() => {}); }
+          return reply(201, claimView(claim));
+        } finally { autoSubmitting = false; }
       }
       const claim = g.oracle.get(seg[1] ?? "");
       if (!claim) throw new RequestError("unknown claim", 404);
@@ -332,6 +365,20 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
           // the public claim history names the role, not the account
           return g.oracle.decide(claim.id, decision, "operator", optionalText(b.note, "note"));
         })));
+      }
+    }
+    if (seg.length === 2 && seg[0] === "admin" && seg[1] === "demo-transfers") {
+      const user = operator(req);
+      if (get) return reply(200, demoState());
+      if (post) {
+        const b = await readJson(req);
+        if (typeof b.enabled !== "boolean") throw new RequestError("enabled must be true or false");
+        const enabled = b.enabled;
+        await action(user, req, `turn self-service transfer fees ${enabled ? "on" : "off"}`, async () => {
+          if (enabled && !g.d.player.fictional) throw new RequestError("self-service transfer fees are allowed only on a market of a fictional player", 409);
+          g.store.setMeta("demoTransfers", { enabled, changedAt: new Date().toISOString(), changedBy: user } satisfies DemoSwitch);
+        });
+        return reply(200, demoState());
       }
     }
     if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {

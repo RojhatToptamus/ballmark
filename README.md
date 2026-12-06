@@ -180,10 +180,11 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
 | `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
-| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet) |
+| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet). With self-service on (a fictional player and the operator's switch, see "How the market works") the guardian submits the proposal to UMA at once with its own bond, and refuses it with 409 when a limit applies |
 | `POST /fixings/:id/review` | operator session | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
 | `POST /fixings/:id/approve` | operator session | Always refused (HTTP 409): nobody approves a fee, UMA decides |
 | `POST /fixings/:id/reject` | operator session | Drop a proposal that was not submitted |
+| `GET /admin/demo-transfers`, `POST /admin/demo-transfers` | operator session | The self-service switch (`{"enabled": true}` or `false`, fictional player only, audited), its limits and the usage of the last 24 hours |
 | `POST /admin/open` | operator session | Run the opening auction and open the market. With `{"atMark": true}`: open at the current mark, only without crossing orders and only for a closed market of a fictional player or to reopen after a deficit reset; refused (409) otherwise. `GET /auction` says whether it is allowed now (`atMarkAllowed`) |
 | `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
 | `POST /auth/logout` | — | Ends the session and clears the cookie |
@@ -304,6 +305,29 @@ are in a USDC-like token (the prototype mints its own test token).
   fee by at most 3% per update. For this walk the guardian disables new positions, and its keeper liquidates
   positions that fall below their maintenance margin; afterwards it restores the cap. `docs/ORACLE.md` has the full
   lifecycle. A proposal can be submitted only after the opening.
+- **Self-service transfer fees (test markets only).** On a market of a fictional player the operator can turn on, on
+  the operator page, that the guardian submits every proposal to UMA itself, with the operator's bond and gas. Then a
+  visitor can try the whole path alone. A fee that nobody disputes moves the mark for every position in the market.
+  The switch is stored in the guardian's store, so it survives restarts and deployments, and every change is in the
+  audit log with the operator's name and the time. A real player's market refuses it. The guardian enforces these
+  limits and the operator page shows the usage against each:
+  - one fee on its way at a time, and 30 minutes after each fixing (`DEMO_FEE_COOLDOWN_SECONDS`)
+  - a fee between 0.5 and 2 times the market's own mark (`DEMO_FEE_MIN_BPS`, `DEMO_FEE_MAX_BPS`)
+  - at most 6 submissions in any 24 hours (`DEMO_FEE_MAX_PER_DAY`)
+  - at most 0.02 ETH of network fees in any 24 hours, measured from the transaction receipts of the assertion, the
+    settlement and the publication (`DEMO_FEE_MAX_WEI_PER_DAY`)
+  - at most 2 bonds posted at a time; a disputed claim keeps its bond until UMA's vote (`DEMO_FEE_MAX_OPEN_BONDS`)
+
+  The counts come from the stored claims, so a restart neither resets nor doubles them (`pnpm test:oracle-recovery`,
+  section 5).
+- **Direct assertions on the contract.** The TransferFeeOracle contract has no owner and no allow list. Anybody with
+  Sepolia ETH and the bond token (which anybody can mint on Sepolia) can assert a fee for any market, at any value
+  from EUR 10,000 to EUR 1 trillion, without our app. None of the limits above applies to that: not the fictional-player
+  rule, not the fee band, not the daily limits, not the switch. The guardian discovers such an assertion, shows it as a
+  claim, and settles, publishes and delivers it like its own, so it pays the gas for them; anybody else can do these
+  steps too. The only protection is UMA: anybody can dispute within the challenge period (300 seconds on the public
+  test market) with an equal bond, and a disputed assertion waits for UMA's vote. A true-looking fee for a fictional
+  player cannot be disproved, so on a test market a direct assertion that nobody disputes will move the mark.
   The fixing does not clear the trade premium: premium left from earlier trades keeps moving the mark after the
   carry (measured on devnet with the earlier oracle: 10.000000 to 10.000403 within a minute). This is the implemented behavior.
 - **Liquidation and ADL.** Below its maintenance margin a position can be liquidated in either of the core's two
