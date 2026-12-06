@@ -10,8 +10,10 @@ keeps its state in SQLite and JSON files in one data directory.
 |---|---|
 | `Caddyfile` | TLS, the web app, and `/api` to the guardian |
 | `ballmark-guardian.service` | The guardian, one market |
-| `ballmark-mm.service` | The test market maker (optional) |
-| `guardian.env.example`, `mm.env.example` | The environment of the two services |
+| `ballmark-agents.service` | The test market maker and two activity bots (`agents/README.md`) |
+| `guardian.env.example`, `agents.env.example` | The environment of the services (`agents.env` is optional) |
+| `production.env` | Non-secret tuning shipped with each release; `guardian.env` is loaded after it |
+| `services.json` | The services of a release and their health URLs, for the deploy tool |
 
 ## What you need
 
@@ -58,8 +60,8 @@ Run these steps as root on the server. Each step depends on the one before it.
 4. Copy the data directory into `/opt/ballmark/data` and the admin keypair into `/opt/ballmark/keys`, with mode 600 for
    every file and owner `ballmark`. Copy them over SSH (`scp`), never through a chat or a repository.
 
-5. Write `/opt/ballmark/guardian.env` from `guardian.env.example` (and `/opt/ballmark/mm.env` from `mm.env.example` for
-   the market maker). Set mode 600 and owner `ballmark` on both files.
+5. Write `/opt/ballmark/guardian.env` from `guardian.env.example` (and, optionally, `/opt/ballmark/agents.env` from
+   `agents.env.example`). Set mode 600 and owner `ballmark` on both files.
 
 6. Install the services and the Caddy configuration. In `deploy/Caddyfile`, replace `ballmark.example.org` with the domain
    first:
@@ -76,12 +78,8 @@ Run these steps as root on the server. Each step depends on the one before it.
    `sudo DOMAIN=<domain> MIGRATE_ID=<14 digits>-000000000000 SA_USER=<OS Login user of the deploy account> bash deploy/install-host.sh`.
    From then on, merges into `main` deploy (see "Automatic deployment").
 
-8. Market maker, optional. Fund it once, then start it:
-
-   ```bash
-   cd /opt/ballmark/app && sudo -u ballmark env $(grep -v '^#' /opt/ballmark/guardian.env | xargs) $(grep -v '^#' /opt/ballmark/mm.env | xargs) node --import tsx scripts/market-maker.ts fund 5000
-   systemctl enable --now ballmark-mm
-   ```
+8. Agents, optional: `systemctl enable --now ballmark-agents`. They fund themselves from the public faucet
+   (`agents/README.md`).
 
 ## Automatic deployment
 
@@ -146,7 +144,7 @@ request.
 ### Operate
 
 - Status: `sudo ballmark-deploy status`, `curl https://<domain>/deploy-status.json`, the Actions run of the merge.
-- Logs: `journalctl -u ballmark-guardian -f`, `journalctl -u ballmark-mm -f`, `/opt/ballmark/deploy/deploy.log`.
+- Logs: `journalctl -u ballmark-guardian -f`, `journalctl -u ballmark-agents -f`, `/opt/ballmark/deploy/deploy.log`.
 - SSH: `gcloud compute ssh <vm> --zone <zone> --project <project> --tunnel-through-iap`. Port 22 is
   open only to Identity-Aware Proxy, and OS Login decides who may sign in.
 - Roll back to the previous release: Actions, workflow "ci", the deploy job of an older merge "Re-run", or on the

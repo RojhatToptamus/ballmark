@@ -1,0 +1,31 @@
+# The operator's test market maker and two activity bots (agents/), in the current release. Clients of the market
+# with their own wallets and no special rights. On SIGTERM they cancel their orders before the process exits.
+# Environment: non-secret tuning of the release first, then guardian.env (RPC endpoint, BALLMARK_DATA), then the
+# optional agents.env.
+[Unit]
+Description=Ballmark agents (test market maker and activity bots)
+After=ballmark-guardian.service
+Wants=ballmark-guardian.service
+StartLimitIntervalSec=0
+
+[Service]
+User=ballmark
+WorkingDirectory=/opt/ballmark/current
+EnvironmentFile=/opt/ballmark/current/deploy/production.env
+EnvironmentFile=/opt/ballmark/guardian.env
+EnvironmentFile=-/opt/ballmark/agents.env
+# guardian.env also holds the guardian's secrets; the agents use none of them, so they do not get them
+UnsetEnvironment=ADMIN_KEYPAIR ADMIN_USER ADMIN_PASSWORD_HASH EVM_PRIVATE_KEY
+InaccessiblePaths=-/opt/ballmark/keys
+ExecStart=/usr/bin/node --import tsx agents/src/main.ts
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/ballmark/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
