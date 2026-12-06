@@ -168,13 +168,13 @@ export function Trading() {
         </p>
         <p>
           An oracle program, EwmaOracle, then turns the premium into mark moves. Anyone can trigger it, and the operator's service
-          does so about every ten seconds while there is a premium:
+          does so about once a minute (150 slots) while there is a premium:
         </p>
         <Formula>
           move = mark × premium × slots since the last update (at most 4,800) ÷ 4,800
         </Formula>
         <p>
-          After <N>{DAN.slots.toString()}</N> slots the mark moves from <N>5.000000</N> to <N>{mark(DAN.markAfter, 6)}</N>, and the
+          An update <N>{DAN.slots.toString()}</N> slots after Dan's trade moves the mark from <N>5.000000</N> to <N>{mark(DAN.markAfter, 6)}</N>, and the
           same share of the premium is used up. The impact fee charged Dan for the whole move in advance:{" "}
           <N>{qty(DAN.oiAfter)}</N> units × <N>5.00</N> × <N>{(Number(DAN.premium) / 1e4).toFixed(4)}%</N> ={" "}
           <N>{usd(DAN.impact, 4)}</N>. Moving the mark with your own trades therefore costs about as much as it can earn.
