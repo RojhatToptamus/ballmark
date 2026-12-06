@@ -12,7 +12,11 @@ export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, here, ""), ...process.env };
   const guardian = env.GUARDIAN_URL || "http://127.0.0.1:8787";
   const port = Number(env.WEB_PORT || 5173);
-  const proxy = { "/api": { target: guardian, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/api/, "") } };
+  // A local guardian gets the browser's Host header unchanged: it refuses operator requests whose Origin is not the
+  // host they were sent to. A remote guardian needs its own host name (TLS, virtual hosts); operator actions then fail
+  // with 403 from the dev server, as from any other site.
+  const local = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(guardian);
+  const proxy = { "/api": { target: guardian, changeOrigin: !local, rewrite: (p: string) => p.replace(/^\/api/, "") } };
   return {
     plugins: [react()],
     resolve: {

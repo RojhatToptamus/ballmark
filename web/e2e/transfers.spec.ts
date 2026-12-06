@@ -1,14 +1,15 @@
 import type { MarketState, PublicConfig, TransferClaimView } from "@ballmark/sdk/api-types";
 import { expect, type APIRequestContext, test } from "@playwright/test";
+import { operator, signIn, signInRequest } from "./operator";
 import { gotoMarket } from "./wallet";
 
 // A transfer proposal from the form to UMA and back, with real requests to the guardian and real transactions on a
 // local fork of Sepolia (`pnpm demo:localnet --uma`). The test proposes, submits the fee to UMA from the operator page,
 // checks the claim page and the market page during the challenge period (the market stays open), disputes the
 // assertion, lets the mock vote say false, and sees the claim rejected. A second proposal is dropped before it reaches
-// UMA. The mark never moves. The admin token comes from ADMIN_TOKEN; the fork's control server from E2E_FORK_CONTROL.
+// UMA. The mark never moves. The operator's test account comes from ADMIN_USER and ADMIN_PASSWORD; the fork's control
+// server from E2E_FORK_CONTROL.
 
-const token = process.env.ADMIN_TOKEN;
 const control = process.env.E2E_FORK_CONTROL;
 const fork = async (request: APIRequestContext, path: string, data: unknown) => {
   const res = await request.post(`${control}${path}`, { data });
@@ -16,7 +17,7 @@ const fork = async (request: APIRequestContext, path: string, data: unknown) => 
 };
 
 test("a proposal changes nothing; on UMA the market stays open; a disputed fee that UMA's vote rejects never moves the mark", async ({ page, request }) => {
-  test.skip(!token || !control, "set ADMIN_TOKEN and E2E_FORK_CONTROL (pnpm demo:localnet --uma) to run this test");
+  test.skip(!operator || !control, "set ADMIN_USER, ADMIN_PASSWORD and E2E_FORK_CONTROL (pnpm demo:localnet --uma) to run this test");
   test.setTimeout(180_000);
   const state = (await (await request.get("/api/state")).json()) as MarketState;
   test.skip(state.phase !== "OPEN" || state.activeClaimId !== null, "the market must be open with no transfer in progress");
@@ -49,9 +50,7 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await expect(steps.nth(1)).toContainText("Next");
 
     // The operator submits it to UMA: the guardian asserts it and posts the bond.
-    await page.goto("/admin");
-    await page.getByRole("textbox", { name: "Admin token" }).fill(token!);
-    await page.getByRole("button", { name: "Use token" }).click();
+    await signIn(page);
     const review = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, €7.50m` }) }).filter({ hasText: "Browser test" }).last();
     await review.getByRole("button", { name: "Submit to UMA" }).click();
     const confirm = page.getByRole("dialog", { name: "Submit this transfer fee to UMA?" });
@@ -113,8 +112,10 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     // Leave the market as it was if the test stopped half-way: drop a proposal; a fee on UMA can only be disputed.
     if (claimId) {
       const claim = (await (await request.get(`/api/fixings/${encodeURIComponent(claimId)}`)).json()) as TransferClaimView;
-      if (claim.status === "PROPOSED")
-        await request.post(`/api/fixings/${encodeURIComponent(claimId)}/reject`, { headers: { "x-admin-token": token! }, data: { by: "browser test", note: "cleanup" } });
+      if (claim.status === "PROPOSED") {
+        await signInRequest(request);
+        await request.post(`/api/fixings/${encodeURIComponent(claimId)}/reject`, { data: { note: "cleanup" } });
+      }
       else if (claim.status === "UNDER_REVIEW" && control && claim.uma && !claim.uma.disputed) {
         await request.post(`${control}/dispute`, { data: { assertionId: claim.uma.assertionId } });
         await request.post(`${control}/vote`, { data: { truthful: false } });

@@ -11,7 +11,6 @@
 //
 //   pnpm localnet                (terminal 1)
 //   pnpm test:guardian-shutdown  (terminal 2)   → results/guardian-shutdown-localnet.md
-import crypto from "crypto";
 import fs from "fs";
 import http from "http";
 import path from "path";
@@ -22,7 +21,7 @@ import { Client } from "../src/client.ts";
 import { ADMIN_KEYPAIR, CLUSTER, DATA, GUARDIAN, IS_LOCAL, ROOT, RPC } from "../src/config.ts";
 import type { MarketEvent, MarketState, Page, TransferClaimView } from "../src/sdk/api-types.ts";
 import { LM } from "../src/percolator/index.ts";
-import { Report, Q, sleep, until } from "./harness.ts";
+import { Report, Q, sleep, until, testOperator, apiCaller } from "./harness.ts";
 
 if (!IS_LOCAL) throw new Error("this run stops and starts the guardian on a local validator only");
 const r = new Report();
@@ -46,11 +45,11 @@ const docServer = http.createServer((_q, res) => {
   res.on("close", () => clearTimeout(t));
 }).listen(docPort, "127.0.0.1");
 
-const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
+const OPERATOR = testOperator();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const logFile = path.join(ROOT, "results", "guardian-shutdown-guardian.log");
 fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, "");
-const baseEnv = { ...process.env, BALLMARK_DATA: DATA, SOLANA_RPC_URL: RPC, PUBLIC_RPC_URL: RPC, ADMIN_TOKEN, EVM_RPC_URL: "", EVM_PRIVATE_KEY: "", TRANSFER_FEE_ORACLE: "" };
+const baseEnv = { ...process.env, BALLMARK_DATA: DATA, SOLANA_RPC_URL: RPC, PUBLIC_RPC_URL: RPC, ADMIN_USER: OPERATOR.username, ADMIN_PASSWORD: OPERATOR.password, ADMIN_PASSWORD_HASH: undefined, EVM_RPC_URL: "", EVM_PRIVATE_KEY: "", TRANSFER_FEE_ORACLE: "" };
 let proc: ChildProcess | null = null, starts = 0, logStart = 0;
 process.on("exit", () => proc?.kill("SIGKILL"));
 
@@ -70,10 +69,7 @@ function term(): { exited: Promise<{ code: number | null; signal: NodeJS.Signals
   return { exited, again: () => p.kill("SIGTERM") };
 }
 const logSince = () => fs.readFileSync(logFile, "utf8").slice(logStart);
-const call = async (method: string, p: string, body?: unknown, adminAuth = false) => {
-  const res = await fetch(API + p, { method, headers: { "content-type": "application/json", ...(adminAuth ? { "x-admin-token": ADMIN_TOKEN } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { status: res.status, body: await res.json() as any };
-};
+const call = apiCaller(API, OPERATOR);
 const state = async () => (await call("GET", "/state")).body as MarketState;
 const claims = async () => (await call("GET", "/fixings")).body as TransferClaimView[];
 const events = async () => ((await call("GET", "/events?limit=500")).body as Page<MarketEvent>).items;

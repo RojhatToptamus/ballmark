@@ -1,11 +1,12 @@
-// Operator area. Decisions need the deployment's admin token; the operator pastes it here and it stays in this
-// tab's sessionStorage. It is never part of the app's code. The guardian checks the token on every decision; this
-// page only hides actions, which is not a security control.
-import type { TransferClaimView } from "@ballmark/sdk/api-types";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+// Operator area. The operator signs in with the account configured on the guardian; the guardian keeps the session
+// in an HttpOnly cookie that this app never reads. Until GET /auth/session confirms a session, the page shows only the
+// sign-in form. The guardian checks the session on every decision; this page only hides actions, which is not a
+// security control.
+import type { AuthSession, TransferClaimView } from "@ballmark/sdk/api-types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
-import { api, type Decision } from "../lib/api";
+import { api, ApiFailure, type Decision } from "../lib/api";
 import { describeFailure, describeRefusal } from "../lib/failure";
 import { changePercentE6, eurMillions, fullTime, integer, MINUS, percentBps, units } from "../lib/format";
 import { carrySteps } from "../lib/market";
@@ -21,114 +22,133 @@ import { ClaimStatusText } from "./claims";
 import { DocumentView } from "./DocumentView";
 import s from "./pages.module.css";
 
-const TOKEN_KEY = "ballmark.adminToken";
-const NAME_KEY = "ballmark.adminName";
+const SESSION_KEY = ["auth-session"];
 
-function readSession(key: string): string | null {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
+function useSession() {
+  return useQuery<AuthSession, ApiFailure>({ queryKey: SESSION_KEY, queryFn: ({ signal }) => api.session(signal), retry: false, refetchOnWindowFocus: true });
 }
 
-function writeSession(key: string, value: string | null) {
-  try {
-    if (value === null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, value);
-  } catch {
-    // Without sessionStorage the value lasts for this page only.
-  }
-}
-
-/** After a decision or the opening, the market and the claims are read again. */
+/** After a decision or the opening, the market and the claims are read again. A 401 means the session ended:
+ *  the session is read again, and the page goes back to the sign-in form. */
 function useAfterDecision() {
   const queryClient = useQueryClient();
-  return () => {
-    for (const key of ["fixings", "state", "events", "auction"]) void queryClient.invalidateQueries({ queryKey: [key] });
+  return {
+    done: () => {
+      for (const key of ["fixings", "state", "events", "auction"]) void queryClient.invalidateQueries({ queryKey: [key] });
+    },
+    failed: (e: unknown) => {
+      if (e instanceof ApiFailure && e.status === 401) void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+    },
   };
 }
 
 export function AdminPage() {
-  const [token, setToken] = useState<string | null>(() => readSession(TOKEN_KEY));
-  const [name, setName] = useState(() => readSession(NAME_KEY) ?? "");
-  const [draft, setDraft] = useState("");
+  const session = useSession();
+  if (session.data?.signedIn) return <OperatorView />;
+  return (
+    <div className={s.page}>
+      <PageHeader title="Operator" />
+      {session.data ? (
+        <SignIn />
+      ) : session.isError ? (
+        <div className={s.section}>
+          <Failure title="Sign-in unavailable">{describeFailure(session.error)}</Failure>
+        </div>
+      ) : (
+        <div className={s.section}>
+          <Loading />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The wait of a refused sign-in, in words: minutes, or seconds under one minute. */
+function waitText(seconds: number): string {
+  if (seconds < 60) return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
+function signInError(e: unknown): string {
+  if (e instanceof ApiFailure && e.status === 401) return "Wrong username or password.";
+  if (e instanceof ApiFailure && e.status === 429) return `Too many attempts. Try again in ${waitText(e.retryAfterSeconds ?? 900)}.`;
+  return describeFailure(e);
+}
+
+function SignIn() {
+  const queryClient = useQueryClient();
+  const id = useId();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const login = useMutation<AuthSession, unknown, void>({
+    mutationFn: () => api.login(username.trim(), password),
+    onSuccess: (session) => {
+      setPassword("");
+      queryClient.setQueryData(SESSION_KEY, session);
+    },
+    onError: () => setPassword(""),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (username.trim() && password) login.mutate();
+  };
+  return (
+    <section className={s.section} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} className={s.sectionTitle}>
+        Sign in
+      </h2>
+      <form className={a.fields} onSubmit={submit}>
+        <div className={s.form}>
+          <label htmlFor={`${id}-user`} className={s.label}>
+            Username
+          </label>
+          <input id={`${id}-user`} className={s.input} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+        </div>
+        <div className={s.form}>
+          <label htmlFor={`${id}-password`} className={s.label}>
+            Password
+          </label>
+          <input id={`${id}-password`} className={s.input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        {login.isError && (
+          <p className={a.problem} role="alert">
+            {signInError(login.error)}
+          </p>
+        )}
+        <div className={s.row}>
+          <Button type="submit" variant="primary" loading={login.isPending} disabled={!username.trim() || !password}>
+            Sign in
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function OperatorView() {
+  const queryClient = useQueryClient();
   const fixings = useFixings();
   const marketState = useMarketState();
   const phase = marketState.data?.phase;
-
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    const value = draft.trim();
-    if (!value) return;
-    writeSession(TOKEN_KEY, value);
-    setToken(value);
-    setDraft("");
-  };
-  const forget = () => {
-    writeSession(TOKEN_KEY, null);
-    setToken(null);
-  };
-  const nameField = (
-    <div className={s.form}>
-      <label htmlFor="admin-name" className={s.label}>
-        Your name
-      </label>
-      <input
-        id="admin-name"
-        className={s.input}
-        autoComplete="name"
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          writeSession(NAME_KEY, e.target.value);
-        }}
-      />
-    </div>
-  );
+  const logout = useMutation({
+    mutationFn: () => api.logout(),
+    onSettled: () => queryClient.setQueryData<AuthSession>(SESSION_KEY, { signedIn: false }),
+  });
 
   const pending = fixings.data?.filter((c) => c.status === "PROPOSED" || c.status === "UNDER_REVIEW") ?? null; // on UMA: shown, nothing to decide
 
   return (
     <div className={s.page}>
-      <PageHeader title="Operator" meta="Review transfer proposals and open the market." />
-
-      <section className={s.section} aria-labelledby="token-title">
-        <h2 id="token-title" className={s.sectionTitle}>
-          Admin token
-        </h2>
-        {token ? (
-          <>
-            <div className={s.row}>
-              <span>Token set for this tab.</span>
-              <Button size="sm" onClick={forget}>
-                Forget token
-              </Button>
-            </div>
-            {nameField}
-          </>
-        ) : (
-          <form className={a.fields} onSubmit={save}>
-            <div className={s.form}>
-              <input aria-labelledby="token-title" aria-describedby="token-note" className={s.input} type="password" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} />
-              <p id="token-note" className={a.hint}>
-                Kept in this tab and sent with each decision.
-              </p>
-            </div>
-            {nameField}
-            <div className={s.row}>
-              <Button type="submit" variant="primary" disabled={!draft.trim()} aria-describedby="token-reason">
-                Use token
-              </Button>
-              {!draft.trim() && (
-                <span id="token-reason" className={a.hint}>
-                  Enter the admin token first.
-                </span>
-              )}
-            </div>
-          </form>
-        )}
-      </section>
+      <PageHeader
+        title="Operator"
+        meta="Review transfer proposals and open the market."
+        actions={
+          <Button size="sm" loading={logout.isPending} onClick={() => logout.mutate()}>
+            Sign out
+          </Button>
+        }
+      />
 
       {/* The opening section exists only before the opening. Both sections render once the phase is known, so the
           proposals do not move down when it arrives. */}
@@ -138,24 +158,24 @@ export function AdminPage() {
         </div>
       ) : (
         <>
-      {phase === "PRE_OPENING" && <Opening token={token} />}
+          {phase === "PRE_OPENING" && <Opening />}
 
-      <section className={s.section} aria-labelledby="pending-title">
-        <h2 id="pending-title" className={s.sectionTitle}>
-          Proposals waiting for a decision
-        </h2>
-        {pending ? (
-          pending.length === 0 ? (
-            <Empty title="Nothing to review">New proposals appear here.</Empty>
-          ) : (
-            pending.map((c) => <ClaimReview key={c.id} claim={c} token={token} by={name.trim()} />)
-          )
-        ) : fixings.isError ? (
-          <Failure title="Proposals unavailable">{describeFailure(fixings.error)}</Failure>
-        ) : (
-          <Loading />
-        )}
-      </section>
+          <section className={s.section} aria-labelledby="pending-title">
+            <h2 id="pending-title" className={s.sectionTitle}>
+              Proposals waiting for a decision
+            </h2>
+            {pending ? (
+              pending.length === 0 ? (
+                <Empty title="Nothing to review">New proposals appear here.</Empty>
+              ) : (
+                pending.map((c) => <ClaimReview key={c.id} claim={c} />)
+              )
+            ) : fixings.isError ? (
+              <Failure title="Proposals unavailable">{describeFailure(fixings.error)}</Failure>
+            ) : (
+              <Loading />
+            )}
+          </section>
         </>
       )}
     </div>
@@ -166,7 +186,7 @@ export function AdminPage() {
  * One pending claim, in this order: title, status, the facts beside the stored document, the note, the decisions
  * its status allows. Every decision opens a confirmation that says what it does.
  */
-function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token: string | null; by: string }) {
+function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
   const { config } = useNetwork();
   const state = useMarketState().data;
   const others = useFixings().data?.find((x) => x.id !== c.id && (x.status === "UNDER_REVIEW" || x.status === "APPROVED" || x.status === "CARRYING"));
@@ -175,12 +195,13 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState<Decision | null>(null);
   const decide = useMutation<TransferClaimView, unknown, Decision>({
-    mutationFn: (d) => api.decide(c.id, d, token!, { by: by || undefined, note: note.trim() || undefined }),
+    mutationFn: (d) => api.decide(c.id, d, { note: note.trim() || undefined }),
     onSuccess: () => {
       setNote("");
       setConfirming(null);
-      after();
+      after.done();
     },
+    onError: after.failed,
   });
 
   const fee = BigInt(c.feeEur);
@@ -237,15 +258,14 @@ function ClaimReview({ claim: c, token, by }: { claim: TransferClaimView; token:
       {c.status === "PROPOSED" && others && <p className={a.hint}>Another transfer fee is {others.status === "UNDER_REVIEW" ? "on UMA" : "in progress"}. The newest verified fee is the one the market keeps.</p>}
       {c.status === "PROPOSED" && (
         <div className={a.decisions}>
-          <Button variant="primary" disabled={!token || busy} onClick={() => open("review")}>
+          <Button variant="primary" disabled={busy} onClick={() => open("review")}>
             Submit to UMA
           </Button>
-          <Button variant="short" disabled={!token || busy} onClick={() => open("reject")}>
+          <Button variant="short" disabled={busy} onClick={() => open("reject")}>
             Drop
           </Button>
         </div>
       )}
-      {c.status === "PROPOSED" && !token && <p className={a.hint}>Enter the admin token to decide.</p>}
 
       <Dialog
         open={confirming === "reject"}
@@ -373,16 +393,17 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
 }
 
 /** The opening auction's indicative result and the action that opens the market at that price. */
-function Opening({ token }: { token: string | null }) {
+function Opening() {
   const auction = useAuction();
   const after = useAfterDecision();
   const [confirming, setConfirming] = useState(false);
   const open = useMutation({
-    mutationFn: () => api.openMarket(token!),
+    mutationFn: () => api.openMarket(),
     onSuccess: () => {
       setConfirming(false);
-      after();
+      after.done();
     },
+    onError: after.failed,
   });
   const x = auction.data;
   const priceE6 = x?.indicativePrice ? BigInt(x.indicativePrice) : null;
@@ -404,11 +425,10 @@ function Opening({ token }: { token: string | null }) {
             </Fact>
           </dl>
           <div className={s.row}>
-            <Button variant="primary" disabled={!token || priceE6 === null} onClick={() => setConfirming(true)}>
+            <Button variant="primary" disabled={priceE6 === null} onClick={() => setConfirming(true)}>
               {priceE6 !== null ? `Open the market at ${eurMillions(priceE6)}` : "Open the market"}
             </Button>
           </div>
-          {!token && <p className={a.hint}>Enter the admin token to open the market.</p>}
         </>
       ) : auction.isError ? (
         <Failure title="Auction unavailable">{describeFailure(auction.error)}</Failure>

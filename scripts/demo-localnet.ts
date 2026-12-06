@@ -4,7 +4,8 @@
 //   2. starts the guardian and its HTTP API in this process (as `pnpm guardian`);
 //   3. three test wallets receive SOL and test USDC from the admin key and deposit collateral;
 //   4. two of them rest a bid and an ask at the same price, which cross in the opening auction;
-//   5. the operator opens the market through the API (POST /admin/open with ADMIN_TOKEN);
+//   5. the operator opens the market through the API (POST /auth/login with ADMIN_USER and ADMIN_PASSWORD, then
+//      POST /admin/open);
 //   6. the third wallet rests bids and asks inside the trade band.
 // With --uma, transfer fees go the whole way as on devnet: anvil forks Sepolia (Foundry needed), the TransferFeeOracle
 // contract is deployed there with a 2-hour challenge period, the guardian relays through it, and a local test guardian
@@ -17,7 +18,8 @@
 //
 // With --no-open, steps 4 to 6 are left out: the market stays in the pre-opening phase with an empty book, as after
 // `pnpm bootstrap` (the browser tests rest auction orders and open it through the operator page).
-//   ADMIN_TOKEN=$(openssl rand -hex 32) pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma] [--no-open]
+// The operator account is a localnet test account from ADMIN_USER and ADMIN_PASSWORD (at least 16 characters).
+//   ADMIN_USER=... ADMIN_PASSWORD=... pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma] [--no-open]
 import { redactUrls } from "../src/redact.ts";
 import fs from "fs";
 import http from "http";
@@ -36,7 +38,8 @@ import { TestGuardian } from "../src/oracle/test-guardian.ts";
 import { ORACLE } from "../src/config.ts";
 import { Fork } from "../tests/evm.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
-import { checkAdminToken, startApi } from "../src/guardian/api.ts";
+import { startApi } from "../src/guardian/api.ts";
+import { operatorFromEnv } from "../src/guardian/auth.ts";
 import * as sdk from "../src/sdk/index.ts";
 
 // Genesis hashes of the public clusters. A local validator has a random one.
@@ -50,8 +53,9 @@ if (CLUSTER !== "localnet" || !IS_LOCAL || !["127.0.0.1", "localhost", "[::1]"].
   throw new Error(`demo:localnet runs on a local validator only; SOLANA_RPC_URL is ${redactUrls(RPC)}`);
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { club: { type: "string" }, position: { type: "string" }, price: { type: "string" }, uma: { type: "boolean" }, "no-open": { type: "boolean" } } });
-// the demo opens the market through the API with this token, and the guardian keeps using it
-const token = checkAdminToken(process.env.ADMIN_TOKEN);
+// the demo signs in with this test account to open the market, and the guardian keeps using it
+if (!process.env.ADMIN_USER || !process.env.ADMIN_PASSWORD) throw new Error("set ADMIN_USER and ADMIN_PASSWORD (at least 16 characters): the localnet test account the demo signs in with");
+const operator = await operatorFromEnv({ ...process.env, ADMIN_PASSWORD_HASH: undefined }, true);
 // a made-up player and club for the demo market; the record marks the player as fictional
 const [name = "Tomas Quillfeather"] = positionals, priceEur = values.price ?? "5000000";
 if (!/^[1-9]\d*$/.test(priceEur)) throw new Error(`--price must be a whole number of euros, got "${priceEur}"`);
@@ -87,7 +91,7 @@ console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (close
 const link: UmaLink | null = evm && fork ? { evm, vaas: new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore, fromBlock: fromBlock! }), emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations } : null;
 const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
-startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: token, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
 const api = sdk.createApiClient(url);
 for (let n = 0; !(await api.health().then((h) => h.ok, () => false)); n++) {
@@ -116,7 +120,8 @@ if (!values["no-open"]) {
   console.log(`alice bids and bob asks ${fmt(qty)} at ${fmt(price)}`);
 
   // 5. the operator opens the market through the API
-  const opened = await api.open(token);
+  await api.login(process.env.ADMIN_USER!, process.env.ADMIN_PASSWORD!);
+  const opened = await api.open();
   console.log(`opened through the API: phase ${opened.phase}, mark ${fmt(BigInt(opened.markPrice))}`);
 
   // 6. resting orders inside the trade band, 1% and 2% from the mark
@@ -150,5 +155,5 @@ if (fork && evm) {
   console.log(`fork control (tests only) on http://127.0.0.1:${control}: POST /advance, /dispute, /vote`);
 }
 
-console.log(`\nDemo market ready. API ${url} (admin token from ADMIN_TOKEN); wallet keypairs in ${walletDir}.`);
+console.log(`\nDemo market ready. API ${url} (operator account from ADMIN_USER); wallet keypairs in ${walletDir}.`);
 console.log("The guardian keeps running. Stop it with Ctrl-C; restart it later with `pnpm guardian`.");

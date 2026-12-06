@@ -1,10 +1,10 @@
 // Typed client for the guardian HTTP API (wire format: api-types.ts).
 import type {
-  Activity, AuctionState, BookSnapshot, DecisionInput, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page,
+  Activity, AuctionState, AuthSession, BookSnapshot, DecisionInput, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page,
   ProposalInput, PublicConfig, Trade, TradingAccounts, TransferClaimView,
 } from "./api-types.ts";
 
-/** A non-2xx answer. `retryAfterSeconds` is set on a faucet cooldown (HTTP 429). */
+/** A non-2xx answer. `retryAfterSeconds` is set on a 429 (a faucet cooldown, the sign-in limit). */
 export class ApiRequestError extends Error {
   constructor(readonly status: number, message: string, readonly retryAfterSeconds: number | null) {
     super(message);
@@ -32,8 +32,15 @@ export interface ApiClient {
   /** The stored document and the SHA-256 the server recorded at proposal time. */
   fixingDocument(id: string): Promise<{ bytes: ArrayBuffer; contentType: string; sha256: string }>;
   propose(input: ProposalInput): Promise<TransferClaimView>;
-  decide(id: string, decision: "review" | "approve" | "reject", adminToken: string, input?: DecisionInput): Promise<TransferClaimView>;
-  open(adminToken: string): Promise<MarketState>;
+  /** Operator sign-in. In a browser the session cookie is the browser's (HttpOnly); elsewhere the client keeps it
+   *  and sends it with the operator requests below. */
+  login(username: string, password: string): Promise<AuthSession>;
+  logout(): Promise<AuthSession>;
+  session(): Promise<AuthSession>;
+  /** Operator decision; needs a session (login). */
+  decide(id: string, decision: "review" | "approve" | "reject", input?: DecisionInput): Promise<TransferClaimView>;
+  /** Runs the opening auction; needs a session (login). */
+  open(): Promise<MarketState>;
   /** Test facility: free test USDC (and SOL where enabled). */
   faucet(owner: string): Promise<FaucetResult>;
 }
@@ -45,11 +52,15 @@ const query = (q: Record<string, string | number | undefined> = {}) => {
 
 export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a)): ApiClient {
   const base = baseUrl.replace(/\/+$/, "");
-  async function call(method: "GET" | "POST", path: string, body?: unknown, adminToken?: string): Promise<Response> {
+  /** The session cookie outside a browser ("name=value"), from the last sign-in. */
+  let cookie: string | null = null;
+  async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers["content-type"] = "application/json";
-    if (adminToken !== undefined) headers["x-admin-token"] = adminToken;
-    const res = await fetchImpl(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (cookie !== null) headers.cookie = cookie;
+    const res = await fetchImpl(base + path, { method, headers, credentials: "same-origin", body: body === undefined ? undefined : JSON.stringify(body) });
+    const set = res.headers.get("set-cookie");
+    if (set) { const pair = set.split(";")[0]; cookie = /=$/.test(pair) ? null : pair; }
     if (res.ok) return res;
     let message = `HTTP ${res.status}`, retry: number | null = null;
     try {
@@ -59,7 +70,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     } catch { /* not a JSON error body */ }
     throw new ApiRequestError(res.status, message, retry);
   }
-  const json = async <T>(method: "GET" | "POST", path: string, body?: unknown, adminToken?: string) => (await call(method, path, body, adminToken)).json() as Promise<T>;
+  const json = async <T>(method: "GET" | "POST", path: string, body?: unknown) => (await call(method, path, body)).json() as Promise<T>;
   const id = (s: string) => encodeURIComponent(s);
   return {
     health: () => json("GET", "/health"),
@@ -80,8 +91,11 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       return { bytes: await res.arrayBuffer(), contentType: res.headers.get("content-type") ?? "application/octet-stream", sha256: res.headers.get("x-sha256") ?? "" };
     },
     propose: (input) => json("POST", "/fixings", input),
-    decide: (fid, decision, adminToken, input = {}) => json("POST", `/fixings/${id(fid)}/${decision}`, input, adminToken),
-    open: (adminToken) => json("POST", "/admin/open", {}, adminToken),
+    login: (username, password) => json("POST", "/auth/login", { username, password }),
+    logout: () => json("POST", "/auth/logout", {}),
+    session: () => json("GET", "/auth/session"),
+    decide: (fid, decision, input = {}) => json("POST", `/fixings/${id(fid)}/${decision}`, input),
+    open: () => json("POST", "/admin/open", {}),
     faucet: (owner) => json("POST", "/faucet", { owner }),
   };
 }
