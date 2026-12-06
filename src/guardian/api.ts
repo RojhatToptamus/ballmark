@@ -7,11 +7,10 @@ import { getAddress } from "ethers";
 import { errorText, redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
-import { Connection, PublicKey } from "@solana/web3.js";
-import { Chain } from "../chain.ts";
+import { PublicKey } from "@solana/web3.js";
+import { Chain, guardianFailover } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS, READ_RPC, READ_RPC_MAX_RPS } from "../config.ts";
-import { methodsOf, rpcFetch } from "../sdk/rpc.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OperatorAccount, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
@@ -131,23 +130,12 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
   return v;
 };
 
-/** The JSON-RPC methods that READ_RPC_URL serves: account reads only. A request with any other method
- *  (getProgramAccounts, transaction history, balances, simulations) goes to the guardian's own endpoint. */
-export const READ_RPC_METHODS: ReadonlySet<string> = new Set(["getAccountInfo", "getMultipleAccounts", "getSlot"]);
-
-/** The API's read connection on the guardian's `endpoint`, with its own budget (RPC_MAX_RPS). With `readRpc`
- *  (READ_RPC_URL), a request whose methods are all in READ_RPC_METHODS goes there instead, spaced by READ_RPC_MAX_RPS,
- *  and web3.js does not retry HTTP 429 answers, so that a rate limit cannot snowball. */
-export function readChain(endpoint: string, payer: Chain["payer"], readRpc: string | null = READ_RPC): Chain {
-  const c = new Chain(endpoint, payer);
+/** The API's read connection: with `failover`, its own failover (READ_RPC_URL, then SOLANA_RPC_URL, then the last
+ *  resort; chain.ts guardianFailover), else on the guardian's `endpoint` with its own budget (RPC_MAX_RPS). It only
+ *  reads; the admin key it holds signs nothing. */
+export function readChain(endpoint: string, payer: Chain["payer"], failover: boolean): Chain {
+  const c = new Chain(endpoint, payer, undefined, failover ? guardianFailover("read", "api") : undefined);
   c.keepLog = false;
-  if (!readRpc) return c;
-  const own = c.fetch, account = rpcFetch({ maxRps: READ_RPC_MAX_RPS });
-  const route: typeof fetch = (input, init) => {
-    const m = methodsOf(init?.body);
-    return m.length > 0 && m.every((x) => READ_RPC_METHODS.has(x)) ? account(readRpc, init) : own(input, init);
-  };
-  c.conn = new Connection(endpoint, { commitment: "confirmed", fetch: route, disableRetryOnRateLimit: true });
   return c;
 }
 
@@ -175,7 +163,9 @@ function marketApi(g: Guardian, sh: Shared) {
     const recent = (t: string | null) => t !== null && Date.now() - Date.parse(t) < healthyWithinMs;
     const ix = g.indexer.health;
     return {
-      ok: rpcOk && recent(g.health.lastTickAt) && recent(ix.lastPollAt), cluster: CLUSTER, slot, guardian: { ...g.health },
+      ok: rpcOk && recent(g.health.lastTickAt) && recent(ix.lastPollAt), cluster: CLUSTER, slot,
+      rpc: { loop: g.chain.failover?.level() ?? "primary", indexer: g.indexerRpc?.level() ?? "primary", api: reads.failover?.level() ?? "primary" },
+      guardian: { ...g.health },
       indexer: { lastSlot: ix.lastSlot, lagSlots: ix.lastSlot === null ? null : Math.max(0, slot - ix.lastSlot), lastError: ix.lastError },
     };
   }
@@ -374,10 +364,10 @@ function marketApi(g: Guardian, sh: Shared) {
 
 export function startApi(markets: Guardian[], o: ApiOptions): ApiServer {
   const first = markets[0];
-  // API reads of every market use one connection with its own request budget, so that keeper and oracle transactions
-  // never wait behind them, and one READ_RPC_MAX_RPS limit covers all markets' account reads. It only reads; the admin
-  // key it holds signs nothing here.
-  const reads = readChain(first.chain.conn.rpcEndpoint, first.chain.payer);
+  // API reads of every market use one connection with its own failover (READ_RPC_URL first), so that keeper and oracle
+  // transactions never wait behind them. Its endpoints' request limits are shared with the guardian's other
+  // connections. It only reads; the admin key it holds signs nothing here.
+  const reads = readChain(first.chain.conn.rpcEndpoint, first.chain.payer, !!first.chain.failover);
   /** Every sign-in and operator action goes to the guardian log and the first market's store; no API route serves them. */
   const audit = (e: AuditEntry) => {
     console.log(`[audit] ${e.at} ${e.kind} user=${JSON.stringify(e.username)} client=${e.client} ${e.ok ? "ok" : "refused"}: ${e.detail}`);

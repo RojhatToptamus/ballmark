@@ -1,4 +1,4 @@
-// READ_RPC_URL: a second endpoint for the account reads of the guardian's API (src/config.ts, src/guardian/api.ts). It must serve the same
+// READ_RPC_URL: the guardian's second endpoint (src/config.ts, src/chain.ts guardianFailover). It must serve the same
 // cluster, and its API key appears in no message.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,8 +8,7 @@ import { promisify } from "util";
 import { clusterOf, GENESIS, ROOT } from "../../src/config.ts";
 import { redactUrls } from "../../src/redact.ts";
 import { rpcFetch } from "../../src/sdk/rpc.ts";
-import { cached, READ_RPC_METHODS, readChain } from "../../src/guardian/api.ts";
-import { Keypair } from "@solana/web3.js";
+import { cached } from "../../src/guardian/api.ts";
 
 const KEY = "SECRETKEY0123456789";
 
@@ -27,7 +26,7 @@ async function load(genesis: string | null): Promise<{ ok: boolean; out: string 
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = genesis === null ? 9 : (server.address() as { port: number }).port; // nothing listens on port 9
-  const env = { PATH: process.env.PATH!, HOME: process.env.HOME!, SOLANA_CLUSTER: "devnet", SOLANA_RPC_URL: "http://127.0.0.1:9",
+  const env = { PATH: process.env.PATH!, HOME: process.env.HOME!, SOLANA_CLUSTER: "devnet", SOLANA_RPC_URL: "http://127.0.0.1:9", LAST_RESORT_RPC_URL: "",
     READ_RPC_URL: `http://127.0.0.1:${port}?api_key=${KEY}` };
   const code = `const c = await import("./src/config.ts"); console.log(c.READ_RPC === process.env.READ_RPC_URL ? "read endpoint set" : "read endpoint missing");`;
   try {
@@ -86,43 +85,4 @@ test("a cached API read starts no second load while one runs, so queued reads do
   while (Date.now() - t0 < 1_200) { answers.push(read()); await new Promise((r) => setTimeout(r, 20)); }
   await Promise.all(answers);
   assert.ok(loads <= 4, `${loads} loads for ${answers.length} requests`);
-});
-
-/** Calls each read the API and the indexer use through `readChain`, and returns the endpoint each method reached. */
-async function routes(readRpc: string | null): Promise<Record<string, string>> {
-  const seen: Record<string, string> = {}, real = globalThis.fetch;
-  const answer = (m: string): unknown => ({
-    getSlot: 5, getAccountInfo: { context: { slot: 5 }, value: null }, getMultipleAccounts: { context: { slot: 5 }, value: [null] },
-    getProgramAccounts: [], getSignaturesForAddress: [], getTransaction: null, getBalance: { context: { slot: 5 }, value: 0 },
-    getLatestBlockhash: { context: { slot: 5 }, value: { blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1 } },
-  } as Record<string, unknown>)[m] ?? null;
-  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body)), calls = (Array.isArray(body) ? body : [body]) as { id: number; method: string }[];
-    for (const c of calls) seen[c.method] = String(input).startsWith("http://read.example") ? "read" : "main";
-    const out = calls.map((c) => ({ jsonrpc: "2.0", id: c.id, result: answer(c.method) }));
-    return new Response(JSON.stringify(Array.isArray(body) ? out : out[0]), { status: 200, headers: { "content-type": "application/json" } });
-  }) as typeof fetch;
-  try {
-    const c = readChain("http://main.example", Keypair.generate(), readRpc), k = Keypair.generate().publicKey, sig = "5".repeat(88);
-    await c.conn.getSlot("confirmed");
-    await c.conn.getAccountInfo(k, "confirmed");
-    await c.conn.getMultipleAccountsInfo([k], "confirmed");
-    await c.conn.getProgramAccounts(k, { commitment: "confirmed" });
-    await c.conn.getSignaturesForAddress(k, { limit: 1 }, "confirmed");
-    await c.conn.getTransaction(sig, { maxSupportedTransactionVersion: 0 });
-    await c.conn.getTransactions([sig, sig], { maxSupportedTransactionVersion: 0 });
-    await c.conn.getBalance(k, "confirmed");
-    await c.conn.getLatestBlockhash("confirmed");
-  } finally { globalThis.fetch = real; }
-  return seen;
-}
-
-test("READ_RPC_URL gets account reads only: getProgramAccounts, transaction history and the rest stay on the guardian's endpoint", async () => {
-  assert.deepEqual([...READ_RPC_METHODS].sort(), ["getAccountInfo", "getMultipleAccounts", "getSlot"]);
-  assert.deepEqual(await routes("http://read.example?api_key=SECRET"), {
-    getSlot: "read", getAccountInfo: "read", getMultipleAccounts: "read",
-    getProgramAccounts: "main", getSignaturesForAddress: "main", getTransaction: "main", getBalance: "main", getLatestBlockhash: "main",
-  });
-  const without = await routes(null);
-  assert.ok(Object.values(without).every((v) => v === "main"), JSON.stringify(without));
 });
