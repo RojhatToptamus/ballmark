@@ -76,27 +76,15 @@
   /* The Ballmark mark only (DESIGN.md 2.1): a fresh tangerine, never a state or a price color in the interface. */
   --brand: oklch(0.72 0.18 52);
 
-  /* ---- kit colors for market avatars, the same in both themes */
-  --kit-1: oklch(0.360 0.100 262);
-  --kit-2: oklch(0.470 0.160 262);
-  --kit-3: oklch(0.400 0.120 345);
-  --kit-4: oklch(0.420 0.130 300);
-  --kit-5: oklch(0.440 0.070 215);
-  --kit-6: oklch(0.300 0.012 255);
-  --kit-7: oklch(0.480 0.110 55);
-  --kit-8: oklch(0.430 0.060 85);
-  --kit-9: oklch(0.400 0.090 240);
-  --kit-1-alt: oklch(0.450 0.080 262);
-  --kit-2-alt: oklch(0.560 0.140 262);
-  --kit-3-alt: oklch(0.490 0.100 345);
-  --kit-4-alt: oklch(0.510 0.110 300);
-  --kit-5-alt: oklch(0.530 0.050 215);
-  --kit-6-alt: oklch(0.390 0.000 255);
-  --kit-7-alt: oklch(0.570 0.090 55);
-  --kit-8-alt: oklch(0.520 0.040 85);
-  --kit-9-alt: oklch(0.490 0.070 240);
-  --avatar-ring: oklch(0.200 0.012 255 / 0.12);
-  --on-kit: oklch(1 0 0);
+  /* ---- player colors (DESIGN.md 2.3): one per player icon, spread around the hue circle (amber, teal, sky, indigo,
+     magenta, raspberry). Never green or red (up and down) and never the brand's tangerine; each stands at least 3:1
+     apart from the page, the panel and the overlay. */
+  --player-1: oklch(0.640 0.135 75);
+  --player-2: oklch(0.585 0.105 180);
+  --player-3: oklch(0.585 0.110 228);
+  --player-4: oklch(0.560 0.190 268);
+  --player-5: oklch(0.585 0.190 318);
+  --player-6: oklch(0.585 0.190 352);
 
   /* ---- chart (read at run time by the chart and passed to Lightweight Charts). The line and its fill take the
      direction color (--positive, --negative, --text-2); these are the rest. */
@@ -319,7 +307,12 @@
   --on-solid: oklch(0.165 0.020 255);
   --brand: oklch(0.76 0.16 55);
 
-  --avatar-ring: oklch(0.960 0.004 255 / 0.12);
+  --player-1: oklch(0.780 0.160 75);
+  --player-2: oklch(0.700 0.125 180);
+  --player-3: oklch(0.700 0.135 228);
+  --player-4: oklch(0.680 0.165 268);
+  --player-5: oklch(0.700 0.190 318);
+  --player-6: oklch(0.700 0.190 352);
 
   --chart-fill-opacity: 0.20;
 
