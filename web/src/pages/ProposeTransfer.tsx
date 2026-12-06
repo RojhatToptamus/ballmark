@@ -37,6 +37,7 @@ function readBase64(file: File): Promise<string> {
 
 export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { config } = useNetwork();
+  const rules = config.data?.transfers;
   const mark = useMarketState().data?.markPrice;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -116,7 +117,11 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       open={open}
       onOpenChange={onOpenChange}
       title="Propose a transfer"
-      description="A proposal changes nothing by itself. The operator can submit it to UMA, where anyone can dispute it."
+      description={`A proposal changes nothing by itself. The operator can submit it to UMA, where anyone can dispute it.${
+        rules?.autoSubmit
+          ? ` On this test market the guardian submits it to UMA at once: if nobody disputes it within the challenge period, the mark walks to the fee and every open position in the market gains or loses with it. The fee must be ${rules.minFeeBps / 10_000} to ${rules.maxFeeBps / 10_000} times the mark, and one fee is handled at a time.`
+          : ""
+      }`}
       initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>
