@@ -35,7 +35,7 @@ const signedUsdc = (v: string | null) => (v === null ? "–" : withSign(BigInt(v
 export function AgentsSection() {
   const id = useId();
   const queryClient = useQueryClient();
-  const agents = useQuery({ queryKey: AGENTS_KEY, queryFn: ({ signal }) => agentsApi.list(signal), refetchInterval: 10_000 });
+  const agents = useQuery({ queryKey: AGENTS_KEY, queryFn: ({ signal }) => agentsApi.list(signal), refetchInterval: 5_000 });
   const [confirmAll, setConfirmAll] = useState(false);
   const pauseAll = useMutation({
     mutationFn: () => agentsApi.pauseAll(),
@@ -161,10 +161,10 @@ function ConfigForm({ agent: x }: { agent: AgentView }) {
         {Object.keys(x.config).map((k) => {
           const [lo, hi] = x.bounds[k] ?? [0, 0];
           return (
-            <label key={k} htmlFor={`${id}-${k}`}>
-              <span className={s.label}>{k} ({lo}–{hi})</span>
+            <div key={k} className={c.field}>
+              <label htmlFor={`${id}-${k}`} className={s.label}>{k} ({lo}–{hi})</label>
               <input id={`${id}-${k}`} className={s.input} inputMode="numeric" value={value(k)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value.replace(/[^\d]/g, "") })} />
-            </label>
+            </div>
           );
         })}
       </div>
