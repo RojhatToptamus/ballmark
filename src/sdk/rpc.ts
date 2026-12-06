@@ -18,7 +18,7 @@ export interface RpcFetchOptions {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RETRY_STATUS = new Set([502, 503, 504]);
 /** JSON-RPC method names in a request body (one call or a batch). */
-function methodsOf(body: unknown): string[] {
+export function methodsOf(body: unknown): string[] {
   if (typeof body !== "string") return [];
   try { const j = JSON.parse(body); return (Array.isArray(j) ? j : [j]).map((c) => String(c?.method)); } catch { return []; }
 }

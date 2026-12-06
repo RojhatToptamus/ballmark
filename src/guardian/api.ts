@@ -5,10 +5,11 @@ import { getAddress } from "ethers";
 import { errorText, redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
-import { PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS, READ_RPC, READ_RPC_MAX_RPS } from "../config.ts";
+import { methodsOf, rpcFetch } from "../sdk/rpc.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
@@ -127,6 +128,26 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
   return v;
 };
 
+/** The JSON-RPC methods that READ_RPC_URL serves: account reads only. A request with any other method
+ *  (getProgramAccounts, transaction history, balances, simulations) goes to the guardian's own endpoint. */
+export const READ_RPC_METHODS: ReadonlySet<string> = new Set(["getAccountInfo", "getMultipleAccounts", "getSlot"]);
+
+/** The API's read connection on the guardian's `endpoint`, with its own budget (RPC_MAX_RPS). With `readRpc`
+ *  (READ_RPC_URL), a request whose methods are all in READ_RPC_METHODS goes there instead, spaced by READ_RPC_MAX_RPS,
+ *  and web3.js does not retry HTTP 429 answers, so that a rate limit cannot snowball. */
+export function readChain(endpoint: string, payer: Chain["payer"], readRpc: string | null = READ_RPC): Chain {
+  const c = new Chain(endpoint, payer);
+  c.keepLog = false;
+  if (!readRpc) return c;
+  const own = c.fetch, account = rpcFetch({ maxRps: READ_RPC_MAX_RPS });
+  const route: typeof fetch = (input, init) => {
+    const m = methodsOf(init?.body);
+    return m.length > 0 && m.every((x) => READ_RPC_METHODS.has(x)) ? account(readRpc, init) : own(input, init);
+  };
+  c.conn = new Connection(endpoint, { commitment: "confirmed", fetch: route, disableRetryOnRateLimit: true });
+  return c;
+}
+
 /** The API server. `drain(deadline)` is for a graceful stop: the server stops taking connections, answers requests
  *  that still arrive on open connections with 503, and resolves true when the running requests have ended, or false at
  *  `deadline` (ms since the epoch) with requests still running. */
@@ -134,11 +155,9 @@ export type ApiServer = http.Server & { drain(deadline: number): Promise<boolean
 
 export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   const cfg = chainConfigOf(g.d);
-  // API reads use their own connection, so that keeper and oracle transactions never wait behind them: the guardian's
-  // read connection on READ_RPC_URL (shared with the indexer, READ_RPC_MAX_RPS), else one on the guardian's endpoint
-  // with its own budget (RPC_MAX_RPS). It only reads; the admin key it holds signs nothing here.
-  const reads = g.reads ?? new Chain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
-  reads.keepLog = false;
+  // API reads use their own connection with its own request budget, so that keeper and oracle transactions never wait
+  // behind them. It only reads; the admin key it holds signs nothing here.
+  const reads = readChain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
   /** Every sign-in and operator action goes to the guardian log and the store; no API route serves them. */
   const audit = (e: AuditEntry) => {
     console.log(`[audit] ${e.at} ${e.kind} user=${JSON.stringify(e.username)} client=${e.client} ${e.ok ? "ok" : "refused"}: ${e.detail}`);
