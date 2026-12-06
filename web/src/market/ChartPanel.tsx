@@ -162,7 +162,9 @@ function Readout({ store, win, range, single, label }: { store: ReturnType<typeo
     <div className={s.readout} aria-live="off">
       <div className={s.priceLine}>
         <p className={s.readPrice} data-testid="mark" title={hover ? undefined : `${price(win.lastE6)} (€m)`}>
-          {hover ? <Num>{eurMillions(BigInt(Math.round(shown.value * 1e6)))}</Num> : <AnimatedNumber text={eurMillions(win.lastE6)} value={win.lastE6} indicator />}
+          {/* The crosshair's value uses the same box as the live value, triangle slot included, so the label beside it
+              never moves when the pointer enters or leaves the chart. It does not roll. */}
+          {hover ? <AnimatedNumber key="hover" text={eurMillions(BigInt(Math.round(shown.value * 1e6)))} value={shown.value} indicator still /> : <AnimatedNumber key="live" text={eurMillions(win.lastE6)} value={win.lastE6} indicator />}
         </p>
         {label}
       </div>
@@ -171,7 +173,10 @@ function Readout({ store, win, range, single, label }: { store: ReturnType<typeo
           <span>One oracle update so far</span>
         ) : (
           <span className={ratio > 0n ? s.up : ratio < 0n ? s.down : s.flat}>
-            <Num>{changePercentE6(ratio)}</Num>
+            {/* A fixed width, so the time after it stays in place when the change has no sign (0.00%) or fewer digits. */}
+            <span className={s.change}>
+              <Num>{changePercentE6(ratio)}</Num>
+            </span>
             {span && <span className={s.span}> {span}</span>}
           </span>
         )}
