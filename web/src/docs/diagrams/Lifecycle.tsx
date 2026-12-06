@@ -61,5 +61,5 @@ function Steps() {
 
 /** The generated drawing on wide columns, the step list on narrow ones. */
 export function Lifecycle() {
-  return <Generated light={light} dark={dark} width={1100} height={528} alt={ALT} min={800} fallback={<Steps />} />;
+  return <Generated light={light} dark={dark} width={1100} height={528} alt={ALT} min={560} fallback={<Steps />} />;
 }
