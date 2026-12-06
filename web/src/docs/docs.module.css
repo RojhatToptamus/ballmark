@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: var(--w-docs-nav) minmax(0, var(--w-docs));
   gap: var(--space-12);
-  justify-content: center;
+  justify-content: start;
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 0 var(--gutter) var(--space-16);
@@ -232,10 +232,11 @@
   margin: var(--space-2) 0;
 }
 
-/* Beside the page list, the layout is centered: half of the leftover page width is free right of the column. */
+/* The page list sits at the left edge of the page, in line with the logo. A wide figure takes the page width right of
+   the page list, up to --w-figure. */
 @media (width >= 64rem) {
   .figureWide {
-    width: min(var(--w-figure), max(100%, calc(100% + (100vw - var(--w-docs-nav) - var(--space-12) - var(--w-docs)) / 2 - var(--gutter))));
+    width: min(var(--w-figure), max(100%, calc(min(100vw, var(--page-max)) - 2 * var(--gutter) - var(--w-docs-nav) - var(--space-12))));
   }
 }
 
