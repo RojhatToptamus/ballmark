@@ -8,7 +8,7 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { api, ApiFailure, type Decision } from "../lib/api";
 import { describeFailure, describeRefusal } from "../lib/failure";
-import { changePercentE6, priceMillions, fullTime, integer, MINUS, percentBps, units } from "../lib/format";
+import { changePercentE6, eurMillions, fullTime, integer, MINUS, percentBps, units } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useFixings, useMarketState } from "../network/queries";
@@ -227,7 +227,7 @@ function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
     <article className={a.review} aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`} className={a.claimTitle}>
         <Link to={`/transfers/${encodeURIComponent(c.id)}`}>
-          {c.player}, {priceMillions(fee)}
+          {c.player}, {eurMillions(fee)}
         </Link>
       </h3>
       <ClaimStatusText status={c.status} />
@@ -379,7 +379,7 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
     <>
       <label htmlFor={id} className={a.check}>
         <input id={id} type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-        I compared the official document with the claimed fee of {priceMillions(fee)}.
+        I compared the official document with the claimed fee of {eurMillions(fee)}.
       </label>
       {error && (
         <p className={a.problem} role="alert">
@@ -391,7 +391,7 @@ function SubmitConfirm({ busy, error, onCancel, onSubmit, fee }: { busy: boolean
           Cancel
         </Button>
         <Button variant="primary" disabled={!checked} loading={busy} onClick={onSubmit}>
-          Assert {priceMillions(fee)} on UMA
+          Assert {eurMillions(fee)} on UMA
         </Button>
       </div>
     </>
@@ -437,11 +437,11 @@ function Opening() {
           </dl>
           <div className={s.row}>
             <Button variant="primary" disabled={priceE6 === null} onClick={() => setConfirming("auction")}>
-              {priceE6 !== null ? `Open the market at ${priceMillions(priceE6)}` : "Open the market"}
+              {priceE6 !== null ? `Open the market at ${eurMillions(priceE6)}` : "Open the market"}
             </Button>
             {priceE6 === null && markE6 !== null && (
               <Button variant="secondary" onClick={() => setConfirming("mark")}>
-                {`Open at the current mark, ${priceMillions(markE6)}`}
+                {`Open at the current mark, ${eurMillions(markE6)}`}
               </Button>
             )}
           </div>

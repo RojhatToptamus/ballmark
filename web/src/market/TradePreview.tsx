@@ -39,7 +39,7 @@ export function TradePreviewRows({ p, stale = false }: { p: TradePreview; stale?
           units
         </PreviewRow>
         {p.averagePrice !== null && (
-          <PreviewRow label="Average price ($m)">
+          <PreviewRow label="Average price (€m)">
             <Num>{price(p.averagePrice)}</Num>
           </PreviewRow>
         )}
@@ -49,7 +49,7 @@ export function TradePreviewRows({ p, stale = false }: { p: TradePreview; stale?
               <Term
                 definition={`Orders that fill at the mark follow the mark. If an oracle update moves it before your transaction runs, they can fill up to ${percentBps(p.plan.slippageBps)} worse than this preview. The transaction fails rather than fill ${p.plan.request.side === "buy" ? "above" : "below"} this price.`}
               >
-                {p.plan.request.side === "buy" ? "Highest price accepted ($m)" : "Lowest price accepted ($m)"}
+                {p.plan.request.side === "buy" ? "Highest price accepted (€m)" : "Lowest price accepted (€m)"}
               </Term>
             }
           >

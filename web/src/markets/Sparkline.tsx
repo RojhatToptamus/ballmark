@@ -36,7 +36,7 @@ export function Sparkline({ series, size = "sm" }: { series: SparkSeries | null;
   const first = series.points[0].v, last = series.points[series.points.length - 1].v;
   const area = `${d}V${H}H${x(series.points[0].t).toFixed(2)}Z`;
   return (
-    <svg className={`${s.box} ${s[size]}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${series.label}: from ${first.toFixed(4)} to ${last.toFixed(4)} $m`} data-direction={series.direction}>
+    <svg className={`${s.box} ${s[size]}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${series.label}: from ${first.toFixed(4)} to ${last.toFixed(4)} €m`} data-direction={series.direction}>
       <title>{`${series.label}, from indexed oracle updates`}</title>
       <defs>
         <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">

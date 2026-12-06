@@ -10,7 +10,7 @@ describe("amount field keys", () => {
   });
 
   it("blocks letters, signs and spaces", () => {
-    for (const key of ["j", "k", "e", "E", "-", "+", " ", "$", "/"]) expect(blocksKey(key, false, "", 0, 0)).toBe(true);
+    for (const key of ["j", "k", "e", "E", "-", "+", " ", "€", "/"]) expect(blocksKey(key, false, "", 0, 0)).toBe(true);
   });
 
   it("allows one decimal separator, also in place of a selected one", () => {
@@ -45,7 +45,7 @@ describe("typed text", () => {
 
 describe("pasted text", () => {
   it.each([
-    ["$1,234.50", "1234.50"],
+    ["€1,234.50", "1234.50"],
     ["1.234,5", "1234.5"],
     ["12,5", "12.5"],
     ["1,500", "1500"],

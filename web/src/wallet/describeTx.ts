@@ -3,7 +3,7 @@
 // between. The decoder reads the instruction data; it trusts nothing the app says about the transaction.
 import type { ChainConfig } from "@ballmark/sdk";
 import { PublicKey, SystemInstruction, SystemProgram, TransactionInstruction, type VersionedMessage } from "@solana/web3.js";
-import { priceMillions, shortAddress, sol, units, usdc } from "../lib/format";
+import { eurMillions, shortAddress, sol, units, usdc } from "../lib/format";
 
 export interface TxSummary {
   /** The action, as the prompt's title: "Deposit 1,000.00 test USDC". */
@@ -77,7 +77,7 @@ export function describeTransaction(m: VersionedMessage, chain: ChainConfig): Tx
       button: "Sign trade",
       rows: [
         { label: "Orders it fills", value: `${trades.length} resting ${trades.length === 1 ? "order" : "orders"}${reduce ? ", reducing your position" : ""}` },
-        ...(worst !== null ? [{ label: buy ? "Highest price" : "Lowest price", value: priceMillions(worst) }] : []),
+        ...(worst !== null ? [{ label: buy ? "Highest price" : "Lowest price", value: eurMillions(worst) }] : []),
       ],
     };
   }
@@ -85,7 +85,7 @@ export function describeTransaction(m: VersionedMessage, chain: ChainConfig): Tx
   if (place) {
     const slot = place.data[1] ?? 0, isBuy = place.data[3] === 1, price = u64(place.data, 14), qty = u64(place.data, 30);
     return {
-      title: `Place a ${isBuy ? "buy" : "sell"} order${qty === null ? "" : ` for ${units(qty, "floor")} units`}${price === null ? "" : ` at ${priceMillions(price)}`}`,
+      title: `Place a ${isBuy ? "buy" : "sell"} order${qty === null ? "" : ` for ${units(qty, "floor")} units`}${price === null ? "" : ` at ${eurMillions(price)}`}`,
       button: "Sign order",
       rows: [{ label: "Order slot", value: `${slot + 1} of 8 in your order book. An order already in this slot is replaced.` }],
     };

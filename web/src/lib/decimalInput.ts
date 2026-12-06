@@ -16,7 +16,7 @@ export function typedDecimal(text: string, decimals = true): string | null {
 }
 
 /**
- * Cleans pasted text: "$1,234.50" is "1234.50", "1.234,5" is "1234.5", "12,5" is "12.5", "1,500" is "1500". With
+ * Cleans pasted text: "€1,234.50" is "1234.50", "1.234,5" is "1234.5", "12,5" is "12.5", "1,500" is "1500". With
  * both a dot and a comma, the last one is the decimal separator. A single comma followed by exactly three digits, or
  * several commas or dots, group thousands. Any separator after the first decimal point is dropped.
  */

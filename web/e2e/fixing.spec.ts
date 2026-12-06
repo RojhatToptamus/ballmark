@@ -37,7 +37,7 @@ test("the fixing banner follows the claim from the challenge period to the walk"
   const banner = page.getByRole("region", { name: "Transfer fixing" });
   await expect(banner).toContainText("Challenge period on UMA");
   await expect(banner).toContainText("The market trades as usual.");
-  await expect(banner.getByRole("link", { name: /^Demo Player, \$[\d.]+m$/ })).toHaveAttribute("href", `/transfers/${CLAIM}`);
+  await expect(banner.getByRole("link", { name: /^Demo Player, €[\d.]+m$/ })).toHaveAttribute("href", `/transfers/${CLAIM}`);
   carrying = true;
   await expect(banner).toContainText("Transfer fixing in progress", { timeout: 30_000 });
   await expect(banner).toContainText("New positions are off on-chain.");

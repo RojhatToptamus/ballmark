@@ -6,7 +6,7 @@ import type { MarkPoint, TransferClaimView } from "@ballmark/sdk/api-types";
 import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { useNow } from "../hooks/useNow";
-import { absolute, changePercentE6, priceMillions, fullTime, integer, price } from "../lib/format";
+import { absolute, changePercentE6, eurMillions, fullTime, integer, price } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
 import { claimLabel } from "../pages/claims";
@@ -29,12 +29,12 @@ type Timed = MarkPoint & { blockTime: number };
 function chartMarkers(points: Timed[], claims: TransferClaimView[]): ChartMarker[] {
   const out: ChartMarker[] = [];
   const opening = points.find((p) => p.kind === "opening");
-  if (opening) out.push({ id: "opening", time: opening.blockTime, price: Number(opening.price) / 1e6, kind: "opening", text: `Opening at ${priceMillions(BigInt(opening.price))}, ${fullTime(opening.blockTime * 1000)}` });
+  if (opening) out.push({ id: "opening", time: opening.blockTime, price: Number(opening.price) / 1e6, kind: "opening", text: `Opening at ${eurMillions(BigInt(opening.price))}, ${fullTime(opening.blockTime * 1000)}` });
   for (const c of claims) {
     const start = c.execution?.startedSlot;
     if (start === null || start === undefined) continue;
     const first = points.find((p) => p.slot >= start);
-    if (first) out.push({ id: c.id, time: first.blockTime, price: Number(first.price) / 1e6, kind: "fixing", text: `Transfer ${priceMillions(BigInt(c.feeEur))}, ${claimLabel[c.status].toLowerCase()}. Started ${fullTime(first.blockTime * 1000)}. Select to open it.` });
+    if (first) out.push({ id: c.id, time: first.blockTime, price: Number(first.price) / 1e6, kind: "fixing", text: `Transfer ${eurMillions(BigInt(c.feeEur))}, ${claimLabel[c.status].toLowerCase()}. Started ${fullTime(first.blockTime * 1000)}. Select to open it.` });
   }
   return out.sort((a, b) => a.time - b.time);
 }
@@ -90,7 +90,7 @@ export function ChartPanel() {
     <div className={s.heading}>
       <h2 className={s.title}>Mark</h2>
       <InfoTip label="About the mark">
-        The price every position is valued at, as a transfer fee{state ? ` (${price(BigInt(state.markPrice))} = ${priceMillions(BigInt(state.markPrice))})` : ""}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation. Every point is a confirmed oracle update, in your time zone; the line moves in steps because the mark holds until the next update.
+        The price every position is valued at, as a transfer fee{state ? ` (${price(BigInt(state.markPrice))} = ${eurMillions(BigInt(state.markPrice))})` : ""}. It comes from this market's own trades and moves to the official fee when a transfer is approved. It is not a valuation. Every point is a confirmed oracle update, in your time zone; the line moves in steps because the mark holds until the next update.
         {network?.kind === "test" && network.name === "localnet" && " On a local validator, history starts when the operator began indexing."}
       </InfoTip>
     </div>
@@ -161,8 +161,8 @@ function Readout({ store, win, range, single, label }: { store: ReturnType<typeo
   return (
     <div className={s.readout} aria-live="off">
       <div className={s.priceLine}>
-        <p className={s.readPrice} data-testid="mark" title={hover ? undefined : `${price(win.lastE6)} ($m)`}>
-          {hover ? <Num>{priceMillions(BigInt(Math.round(shown.value * 1e6)))}</Num> : <AnimatedNumber text={priceMillions(win.lastE6)} value={win.lastE6} indicator />}
+        <p className={s.readPrice} data-testid="mark" title={hover ? undefined : `${price(win.lastE6)} (€m)`}>
+          {hover ? <Num>{eurMillions(BigInt(Math.round(shown.value * 1e6)))}</Num> : <AnimatedNumber text={eurMillions(win.lastE6)} value={win.lastE6} indicator />}
         </p>
         {label}
       </div>

@@ -28,7 +28,7 @@ export function TradesTape() {
           <tr>
             <th scope="col" className={t.time}>Time</th>
             <th scope="col">Taker</th>
-            <th scope="col" className={t.num}>Price ($m)</th>
+            <th scope="col" className={t.num}>Price (€m)</th>
             <th scope="col" className={t.num}>Size (units)</th>
             {ops.size > 0 && <th scope="col">Parties</th>}
           </tr>
