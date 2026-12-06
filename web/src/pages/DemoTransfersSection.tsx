@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { api } from "../lib/api";
-import { describeFailure, describeRefusal } from "../lib/failure";
+import { describeRefusal } from "../lib/failure";
 import { fullTime } from "../lib/format";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -64,7 +64,7 @@ export function DemoTransfersSection() {
           </Dialog>
         </>
       ) : state.isError ? (
-        <Failure title="Self-service settings unavailable">{describeFailure(state.error)}</Failure>
+        <Failure title="Self-service settings unavailable" error={state.error} />
       ) : (
         <Loading />
       )}
