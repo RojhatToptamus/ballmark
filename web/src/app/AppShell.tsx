@@ -2,7 +2,7 @@
 // page and every width; the network control explains the connection and turns into a warning only when data is
 // delayed or the service is down. Pages render only after the network is identified and the configuration is
 // checked against the chain.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { DisclosureLink } from "../disclosure/RiskDisclosure";
@@ -13,11 +13,13 @@ import { Button } from "../ui/Button";
 import { Close, MenuIcon } from "../ui/icons";
 import { OutageProvider, useOutage } from "../network/outage";
 import { RegionBoundary } from "../ui/RegionBoundary";
+import { Segmented } from "../ui/Segmented";
 import { Delayed } from "../ui/states";
 import { WalletButton } from "../wallet/WalletButton";
 import { CreditsLink } from "./Credits";
 import { NetworkControl } from "./NetworkControl";
 import { PageGate } from "./PageGate";
+import { type Theme, useTheme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 import s from "./AppShell.module.css";
 
@@ -110,14 +112,17 @@ function OutageNotice() {
   );
 }
 
-function FooterLinks() {
+/** The footer's links. The phone menu leaves out Docs, which it already lists with the pages. */
+function FooterLinks({ docs = true }: { docs?: boolean }) {
   return (
     <ul className={s.footerLinks}>
-      <li>
-        <Link to="/docs" className={s.quietLink}>
-          Docs
-        </Link>
-      </li>
+      {docs && (
+        <li>
+          <Link to="/docs" className={s.quietLink}>
+            Docs
+          </Link>
+        </li>
+      )}
       <li>
         <DisclosureLink />
       </li>
@@ -134,10 +139,18 @@ function FooterLinks() {
   );
 }
 
-/** Phones: navigation, theme and the footer links in a drawer from the right. */
+/**
+ * Phones: the menu opens under a copy of the navbar, so the logo, the network, the wallet and the button stay where
+ * they were and the menu button becomes the close button in the same place. Below it: the pages as rows (the selected
+ * one filled, as in the documentation's page list), the theme as a segmented control, and the footer's notice and
+ * links. It is a modal dialog: focus moves to the current page, stays inside, Esc closes and focus returns to the menu
+ * button. Nothing on the page moves.
+ */
 function MobileMenu({ pathname }: { pathname: string }) {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
+  const { theme, toggle } = useTheme();
+  const current = useRef<HTMLAnchorElement>(null);
   return (
     <RadixDialog.Root open={open} onOpenChange={setOpen}>
       <RadixDialog.Trigger asChild>
@@ -146,30 +159,61 @@ function MobileMenu({ pathname }: { pathname: string }) {
         </Button>
       </RadixDialog.Trigger>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className={s.drawerScrim} />
-        <RadixDialog.Content className={s.drawer} aria-describedby={undefined}>
-          <div className={s.drawerHead}>
-            <RadixDialog.Title className={s.drawerTitle}>Menu</RadixDialog.Title>
-            <RadixDialog.Close asChild>
-              <Button variant="ghost" icon aria-label="Close menu">
-                <Close />
-              </Button>
-            </RadixDialog.Close>
+        <RadixDialog.Overlay className={s.sheetScrim} />
+        <RadixDialog.Content
+          className={s.sheet}
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            if (!current.current) return;
+            e.preventDefault();
+            current.current.focus();
+          }}
+        >
+          <RadixDialog.Title className="visually-hidden">Menu</RadixDialog.Title>
+          <div className={s.sheetBar}>
+            <div className={s.headerInner}>
+              <Link to="/" className={s.brand} aria-label="Ballmark, markets">
+                <Lockup collapse />
+              </Link>
+              <div className={s.tools}>
+                <NetworkControl />
+                <WalletButton compact />
+                <RadixDialog.Close asChild>
+                  <Button variant="ghost" icon aria-label="Close menu">
+                    <Close />
+                  </Button>
+                </RadixDialog.Close>
+              </div>
+            </div>
           </div>
-          <nav aria-label="Main" className={s.drawerNav}>
-            {NAV.map((n) => (
-              <NavLink key={n.to} to={n.to} className={s.drawerLink} aria-current={n.match(pathname) ? "page" : undefined} data-active={n.match(pathname)}>
-                {n.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className={s.drawerRow}>
-            <span>Theme</span>
-            <ThemeToggle />
-          </div>
-          <div className={s.drawerFoot}>
-            <p>Test network. Test USDC has no value.</p>
-            <FooterLinks />
+          <div className={s.sheetBody}>
+            <nav aria-label="Main" className={s.sheetNav}>
+              {NAV.map((n) => {
+                const active = n.match(pathname);
+                return (
+                  <NavLink key={n.to} ref={active ? current : undefined} to={n.to} className={s.sheetLink} aria-current={active ? "page" : undefined} data-active={active}>
+                    {n.label}
+                  </NavLink>
+                );
+              })}
+            </nav>
+            <div className={s.sheetRow}>
+              <span className={s.sheetLabel}>Theme</span>
+              <Segmented<Theme>
+                size="sm"
+                label="Theme"
+                value={theme}
+                onChange={(next) => next !== theme && toggle()}
+                options={[
+                  { value: "light", label: "Light" },
+                  { value: "dark", label: "Dark" },
+                ]}
+              />
+            </div>
+            <div className={s.sheetFoot}>
+              <p>Test network. Test USDC has no value.</p>
+              <FooterLinks docs={false} />
+            </div>
           </div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
