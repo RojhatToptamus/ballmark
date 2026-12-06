@@ -17,6 +17,8 @@ class FakeNode {
   txs: { signature: string; slot: number; price: bigint; liquidate?: { portfolio: PublicKey; rawClose: bigint; fee: bigint; shortfall: bigint } }[] = [];
   first = 0;
   slot = 100;
+  /** The node does not serve getFirstAvailableBlock, as some RPC providers do not. */
+  noFirstBlock = false;
   /** Transactions of other followed addresses (the Dex, the LimitMatcher program) that carry no core event, newest first. */
   other = new Map<string, { signature: string; slot: number }[]>();
   /** Every signature passed to getTransactions. */
@@ -47,7 +49,7 @@ class FakeNode {
     market.writeBigUInt64LE(20n, L.MktOff.tradeFeeBps);
     return {
       getSlot: async () => { node.calls++; return node.slot; },
-      getFirstAvailableBlock: async () => node.first,
+      getFirstAvailableBlock: async () => { if (node.noFirstBlock) throw new Error("failed to get first available block: Method not found"); return node.first; },
       getAccountInfo: async () => ({ data: market, owner: cfg.percolator, lamports: 1, executable: false }),
       getProgramAccounts: async () => [],
       getMultipleAccountsInfo: async (keys: unknown[]) => keys.map(() => null),
@@ -247,4 +249,22 @@ test("a batch that fails because one of its transactions was purged after listin
   assert.equal(ix.health.lastError, null);
   assert.deepEqual(store.marks().map((m) => m.slot), [20]);
   assert.match(store.events().items.map((e) => e.message).join(" | "), /1 transaction\(s\) of this market were no longer available from the RPC node/);
+});
+
+test("a node without getFirstAvailableBlock: polls complete after a restart and a late transaction is still held", async () => {
+  const node = new FakeNode(), store = new Store(":memory:");
+  node.add(10, 5_000_000n);
+  await new Indexer(node.conn(), cfg, store, 1_000).poll();
+  node.noFirstBlock = true;
+  node.add(11, 5_010_000n);
+  node.add(12, 5_020_000n);
+  node.late.set("sig12", 1);
+  const restarted = new Indexer(node.conn(), cfg, store, 1_000);
+  await restarted.poll();
+  assert.ok(restarted.health.lastPollAt, "the first poll after a restart completes (GET /health needs it)");
+  assert.equal(restarted.health.lastError, null);
+  assert.deepEqual(store.marks().map((m) => m.slot), [10, 11]);
+  await restarted.poll();
+  assert.deepEqual(store.marks().map((m) => m.slot), [10, 11, 12]);
+  assert.equal(store.events().items.length, 0, "no gap is reported when the node cannot tell");
 });
