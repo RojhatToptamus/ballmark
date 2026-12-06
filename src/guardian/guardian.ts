@@ -24,7 +24,7 @@ import { Client, type UserView } from "../client.ts";
 import { Deployment, type OracleSetup } from "../deployment.ts";
 import * as O from "../oracle/programs.ts";
 import * as L from "../percolator/index.ts";
-import { CLUSTER, E6, GUARDIAN, READ_RPC } from "../config.ts";
+import { CLUSTER, E6, GUARDIAN, READ_RPC, READ_RPC_MAX_RPS } from "../config.ts";
 import type { AuctionState, MarketEvent, MarketPhase, MarketState, OracleUpdateKind } from "../sdk/api-types.ts";
 import { portfolioFilters } from "../sdk/accounts.ts";
 import { TxFailure } from "../sdk/errors.ts";
@@ -88,6 +88,10 @@ function liquidationDetails(x: OpenLeg, before: UserView, pre: L.Market, post: L
 
 export class Guardian {
   client: Client; state: State; store: Store; indexer: Indexer;
+  /** Reads off the critical path on READ_RPC_URL (null without it). The indexer and the API reads share its request
+   *  spacing (READ_RPC_MAX_RPS), and web3.js does not retry its HTTP 429 answers, so that a rate limit cannot snowball:
+   *  an API read fails and the indexer pauses instead. */
+  reads: Chain | null = null;
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
@@ -109,12 +113,14 @@ export class Guardian {
     this.dataDir = dataDir;
     this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
-    // The indexer has its own connection, without web3.js's automatic HTTP 429 retries: on a public endpoint those
-    // retries keep the getTransaction budget used up; the indexer pauses. On the guardian's endpoint it shares the
-    // request spacing of `chain`; on READ_RPC_URL it has its own (RPC_MAX_RPS, as every Chain).
-    const indexerConn = READ_RPC
-      ? new Connection(READ_RPC, { commitment: "confirmed", fetch: new Chain(READ_RPC, chain.payer).fetch, disableRetryOnRateLimit: true })
-      : new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
+    if (READ_RPC) {
+      this.reads = new Chain(READ_RPC, chain.payer, READ_RPC_MAX_RPS);
+      this.reads.keepLog = false;
+      this.reads.conn = new Connection(READ_RPC, { commitment: "confirmed", fetch: this.reads.fetch, disableRetryOnRateLimit: true });
+    }
+    // The indexer's connection does not retry HTTP 429 itself: on a public endpoint those retries keep the
+    // getTransaction budget used up; the indexer pauses. Without READ_RPC_URL it shares the request spacing of `chain`.
+    const indexerConn = this.reads?.conn ?? new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
     this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs, { oracleProgram: d.oracle.oracleProgram });
     oracle.onChange((c, what) => void this.claimChanged(c, what).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
