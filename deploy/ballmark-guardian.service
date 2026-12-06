@@ -11,6 +11,8 @@ StartLimitIntervalSec=0
 [Service]
 User=ballmark
 WorkingDirectory=/opt/ballmark/current
+# The release's non-secret settings first (optional), then the server's own file, whose values win
+EnvironmentFile=-/opt/ballmark/current/deploy/production.env
 EnvironmentFile=/opt/ballmark/guardian.env
 ExecStart=/usr/bin/node --import tsx scripts/guardian.ts
 Restart=always

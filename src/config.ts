@@ -130,8 +130,13 @@ export const PROPOSALS = {
 export const GUARDIAN = {
   oiCapUsd: 25_000n * E6,        // nominal open-interest cap; maxOi (units) = oiCapUsd / mark
   tickMs: Number(envInt("GUARDIAN_TICK_MS", 1_000)),
-  crankSlots: 25n,               // follower update at most every ~10 s while there is premium
+  /** Follower update while there is premium, at most every GUARDIAN_CRANK_SLOTS slots (default 150, about 1 min).
+   *  EwmaOracle steps by min(dt, 4,800) / 4,800 of the premium, so a slower crank takes larger steps along almost the
+   *  same path; every crank that moves the mark is followed by a keeper run, which is the main cost. */
+  crankSlots: envInt("GUARDIAN_CRANK_SLOTS", 150),
   heartbeatSlots: 150n,          // otherwise re-send the mark every ~1 min (staleness limit is 9,000 slots)
+  /** RefreshLeg instructions per keeper transaction (one fee instead of one per position). */
+  refreshBatch: Number(envInt("GUARDIAN_REFRESH_BATCH", 15)),
   apiPort,
   apiHost: process.env.GUARDIAN_HOST || "127.0.0.1",
   /** Behind a reverse proxy: take the client address from the last X-Forwarded-For entry (the proxy's own). */

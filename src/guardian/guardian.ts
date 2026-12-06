@@ -34,6 +34,7 @@ import type { TransferClaim, TransferOracle } from "./transfer-oracle.ts";
 import { clearAuction, Clearing } from "./auction.ts";
 import { RequestError } from "./request-error.ts";
 import { acquireLock } from "./lock.ts";
+import { inGroups } from "./batch.ts";
 import { Store, type LiquidationDetails } from "./store.ts";
 import { Indexer } from "./indexer.ts";
 import { eventMessage, price, quantity, type EventBody } from "./events.ts";
@@ -195,11 +196,8 @@ export class Guardian {
     if (!this.keeperEnabled) return;
     const refreshed = new Set<string>(), unrefreshable = new Set<string>();
     const refresh = async (xs: OpenLeg[], label: string) => {
-      // one by one, so that a failing account does not block the others
-      for (const x of xs) {
-        try { await this.chain.send(label, [this.client.refreshIx(x.pubkey)]); refreshed.add(x.pubkey.toBase58()); }
-        catch (e) { if (!(e instanceof TxFailure)) throw e; unrefreshable.add(x.pubkey.toBase58()); }
-      }
+      const r = await this.refreshLegs(xs.map((x) => x.pubkey), label);
+      r.refreshed.forEach((k) => refreshed.add(k)); r.failed.forEach((k) => unrefreshable.add(k));
     };
     // stale legs not yet tried in this run; `loss`: the next refresh adds money to the pool (as settleFirewallLoss)
     const staleLegs = async () => {
@@ -216,6 +214,17 @@ export class Guardian {
     await refresh(rest.losses, "keeper: RefreshLeg (loss)");
     await refresh(rest.others, "keeper: RefreshLeg (gain)");
     await this.liquidateBelowMargin(unrefreshable);
+  }
+
+  /** RefreshLeg for each portfolio, up to GUARDIAN.refreshBatch per transaction. A transaction fails as a whole, and
+   *  preflight rejects it before it costs a fee; then its group is sent again one by one, so that a failing account
+   *  (107: already under its margin) does not block the others. Returns the portfolios refreshed and those that failed. */
+  async refreshLegs(portfolios: PublicKey[], label: string): Promise<{ refreshed: Set<string>; failed: Set<string> }> {
+    const ix = (p: PublicKey) => this.client.refreshIx(p);
+    const r = await inGroups(portfolios, GUARDIAN.refreshBatch,
+      (group) => this.chain.send(group.length > 1 ? `${label} ×${group.length}` : label, group.map(ix)).then(() => {}),
+      (e) => e instanceof TxFailure);
+    return { refreshed: new Set(r.done.map((p) => p.toBase58())), failed: new Set(r.failed.map((p) => p.toBase58())) };
   }
 
   /** Liquidate (mode 0) every position that is below its maintenance margin or could not be refreshed, as far as the
@@ -394,17 +403,21 @@ export class Guardian {
   }
 
   /** Opening: clear the resting orders at one price, snap the empty market's mark to it, open the market. Runs while
-   *  no tick runs, so that no heartbeat decided before the opening lands after it. */
-  open(): Promise<Clearing> { return this.exclusive(() => this.openNow()); }
-  private async openNow(): Promise<Clearing> {
+   *  no tick runs, so that no heartbeat decided before the opening lands after it.
+   *  `atMark`: when no orders cross, open at the market's current mark instead: the listing price of a new market, or
+   *  the last mark after a deficit reset. The operator decides this; nothing opens a market by itself. */
+  open(opts: { atMark?: boolean } = {}): Promise<Clearing> { return this.exclusive(() => this.openNow(opts.atMark === true)); }
+  private async openNow(atMark: boolean): Promise<Clearing> {
     if (this.state.opened) throw new RequestError("market is already open", 409);
     if (this.state.opening) throw new RequestError("the opening is in progress", 409);
     if (this.state.deficitReset) throw new RequestError("a deficit reset is in progress", 409);
     if ((await this.feed()).active || this.state.fixing) throw new RequestError("a transfer fixing is in progress; the market can open when it has finished", 409);
     const data = await this.chain.data(this.d.market), mk = L.parseMarket(data);
     if (mk.status !== L.STATUS.ACTIVE || L.deficitMode(data)) throw new RequestError(`the market is ${mk.statusName}${L.deficitMode(data) ? " in deficit mode" : ""}; it cannot open now`, 409);
-    const { c } = await this.clearing(mk);
-    if (c.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
+    const { c: auction } = await this.clearing(mk);
+    if (atMark && auction.qty > 0n) throw new RequestError(`resting orders cross at ${price(auction.price)}; open at the auction price instead`, 409);
+    if (!atMark && auction.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
+    const c: Clearing = atMark ? { price: mk.markPrice, qty: 0n, bids: auction.bids, asks: auction.asks } : auction;
     if (c.price <= 0n || c.price > L.MAX_PRICE || this.capFor(c.price) <= 1n)
       throw new RequestError(`the clearing price ${c.price} is outside the core's price range or gives no open-interest cap; the market stays closed`, 409);
     while ((await this.chain.slot()) <= mk.lastOracleSlot) await this.chain.waitSlots(1);
@@ -480,7 +493,7 @@ export class Guardian {
     }
     // pay out what the pool holds (see README, "Haircut order in a deficit"), then reopen closed: maxOi = 1 and Reopen in one
     // transaction, so the market never trades at the old mark. maxOi = 1 still admits 0.000001-unit positions.
-    for (const x of legs) await this.chain.send("deficit reset: RefreshLeg", [this.client.refreshIx(x.pubkey)]).catch(() => {});
+    await this.refreshLegs(legs.map((x) => x.pubkey), "deficit reset: RefreshLeg");
     try {
       const sig = await this.chain.send("deficit reset 3/3: SetMaxOi 1 + Reopen", [
         L.setMaxOi(this.P(), { market: this.d.market, admin: this.admin.publicKey, maxOi: 1n }),

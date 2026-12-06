@@ -2,7 +2,7 @@
 // The switching itself runs on the server and is tested there (deploy/README.md, "Tests").
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXIT, Failure, crashLooping, failedCritical, mmOrders, mmShouldQuote, parseArgs, pruneList, releaseIdOf } from "../../deploy/ballmark-deploy.mjs";
+import { EXIT, Failure, crashLooping, failedCritical, parseServices, mmOrders, mmShouldQuote, parseArgs, pruneList, releaseIdOf } from "../../deploy/ballmark-deploy.mjs";
 
 test("a release file name carries its id: UTC time and 12 hex digits of the commit", () => {
   assert.equal(releaseIdOf("ballmark-20261205150000-0123456789ab.tgz"), "20261205150000-0123456789ab");
@@ -52,4 +52,12 @@ test("a guardian that systemd restarted twice during the wait counts as failed a
   assert.equal(crashLooping(3, 4), false);
   assert.equal(crashLooping(3, 5), true);
   assert.equal(crashLooping(0, 1, 1), true);
+});
+
+test("a release's service list accepts unit names and loopback health URLs only", () => {
+  assert.deepEqual(parseServices([{ unit: "ballmark-guardian" }, { unit: "ballmark-agents", health: "http://127.0.0.1:8789/health" }]),
+    [{ unit: "ballmark-guardian", health: null }, { unit: "ballmark-agents", health: "http://127.0.0.1:8789/health" }]);
+  for (const bad of [{ unit: "../x" }, { unit: "Ballmark" }, { unit: "a;b" }, { unit: "ballmark-agents", health: "http://example.org/health" },
+    { unit: "ballmark-agents", health: "https://127.0.0.1:8789/health" }, { unit: "ballmark-agents", health: "http://127.0.0.1:8789/health?x=$(id)" }])
+    assert.throws(() => parseServices([bad]), Failure, JSON.stringify(bad));
 });
