@@ -325,8 +325,26 @@ export interface ProposalInput {
   documentContentType?: string;
 }
 
-/** POST /fixings/:id/{review,approve,reject} with header `x-admin-token`. */
-export interface DecisionInput { by?: string; note?: string }
+/** POST /fixings/:id/{review,approve,reject}: needs the operator's session cookie. The claim history records
+ *  "operator" as `by`. */
+export interface DecisionInput { note?: string }
+
+// ---------------------------------------------------------------- operator sign-in
+
+/** POST /auth/login. On success the answer sets an HttpOnly session cookie (SameSite=Strict, 1 hour). A wrong
+ *  username or password gives 401 without saying which; after 5 failed attempts from one address, 429 with
+ *  `retry-after` and `retryAfterSeconds` for 15 minutes. */
+export interface LoginInput { username: string; password: string }
+/** Answer of POST /auth/login, POST /auth/logout and GET /auth/session. The sign-in routes and the operator routes
+ *  (POST /fixings/:id/{review,approve,reject}, POST /admin/open) send no CORS headers and refuse requests from
+ *  another origin (403). Without a session the operator routes answer 401. */
+export interface AuthSession {
+  signedIn: boolean;
+  /** Set when signed in. */
+  username?: string;
+  /** When the session ends (ISO 8601); set when signed in. */
+  expiresAt?: string;
+}
 
 // ---------------------------------------------------------------- GET /auction
 

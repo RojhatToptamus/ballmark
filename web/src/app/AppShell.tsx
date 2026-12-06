@@ -89,11 +89,6 @@ function FooterLinks() {
           Charts by TradingView
         </a>
       </li>
-      <li>
-        <Link to="/admin" className={s.quietLink}>
-          Operator
-        </Link>
-      </li>
     </ul>
   );
 }

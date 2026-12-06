@@ -11,7 +11,6 @@
 // cancelling, withdrawing, the failure kinds (insufficient collateral, rejected signature, RPC failure; expiry is
 // covered by tests/unit/transactions.test.ts), the indexed history (GET /history, /accounts/:owner/activity) against the confirmed transactions, the
 // single-guardian lock, and a guardian restart.
-import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
@@ -22,8 +21,9 @@ import { Guardian } from "../src/guardian/guardian.ts";
 import { UmaTransferOracle } from "../src/guardian/transfer-oracle.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
+import { hashPassword } from "../src/guardian/auth.ts";
 import * as sdk from "../src/sdk/index.ts";
-import { Report, usd, Q, until } from "./harness.ts";
+import { Report, usd, Q, until, testOperator } from "./harness.ts";
 
 if (CLUSTER === "custom") throw new Error("the wallet run uses the test faucet; it runs on localnet or devnet only");
 const r = new Report();
@@ -36,11 +36,11 @@ for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.j
 out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
-const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
+const OPERATOR = testOperator();
 const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const faucetCfg = { ...FAUCET, perIpPerHour: 1_000 };
-const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, faucetCfg) });
+const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, faucetCfg) });
 g.start();
 
 // ------------------------------------------------------------------ wallet side: API client and SDK only
@@ -103,7 +103,8 @@ await send(bob, sdk.placeOrderIxs(cfg, bob.owner, bob, { index: 1, side: "ask", 
 const closed = await sdk.previewTake(conn, cfg, alice.owner, alice, { side: "buy", qty: Q(10), excludeOwner: alice.owner }, await bookUntil("bob's ask at 1.00", (o) => o.some((x) => x.index === 1 && x.book.equals(bob.book))));
 check(closed.failure?.codeName === "oiLimitExceeded" && closed.dropped.length === 0, `an order inside the band is refused by the core before the opening (open-interest cap 1): "${closed.failure ? sdk.describeFailure(closed.failure) : "no failure"}"`);
 await send(bob, sdk.cancelOrderIxs(cfg, bob.owner, bob, 1));
-const opened = await api.open(ADMIN_TOKEN);
+await api.login(OPERATOR.username, OPERATOR.password);
+const opened = await api.open();
 check(opened.phase === "OPEN" && opened.markPrice === "5000000", `the operator opened the market at ${usd(BigInt(opened.markPrice))}`);
 
 out("\n## 3. A take at the mark, previewed and executed");
@@ -209,7 +210,7 @@ check(/already running/.test(refused), `a second guardian for the same market re
 g.stop();
 server.close();
 const restarted = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
-const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
+const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
 restarted.start();
 // the client's kept-alive connection to the old server is reset once, so a failed request counts as "not yet"
 await until("the restarted guardian is healthy", () => api.health().then((h) => h.ok, () => false));
