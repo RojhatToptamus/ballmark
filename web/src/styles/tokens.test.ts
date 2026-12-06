@@ -98,6 +98,17 @@ describe("color tokens", () => {
       expect(contrast(color(vars, fg), color(vars, bg))).toBeGreaterThanOrEqual(min);
     });
 
+    // Surfaces form a hierarchy and every control fill stands out from each surface it sits on (DESIGN.md 0.5): the
+    // page, the panel and the overlay are apart, and a fill differs from each of them by a visible lightness step in
+    // every state. Measured in OKLCH lightness, which follows perceived lightness.
+    it(`${theme}: the panel stands apart from the page`, () => {
+      expect(Math.abs(color(vars, "--surface-panel").l - color(vars, "--surface-page").l)).toBeGreaterThanOrEqual(0.03);
+    });
+    it.each(["--fill", "--fill-hover", "--fill-active", "--fill-focus"])(`${theme}: %s stands out from the page, the panel and the overlay`, (fill) => {
+      for (const surface of ["--surface-page", "--surface-panel", "--surface-overlay"])
+        expect(Math.abs(color(vars, fill).l - color(vars, surface).l), `${fill} on ${surface}`).toBeGreaterThanOrEqual(0.025);
+    });
+
     it(`${theme}: every color is inside sRGB`, () => {
       const out = Object.keys(vars).filter((k) => /^oklch\(/.test(resolve(vars, k)) && !inGamut(color(vars, k)));
       expect(out).toEqual([]);
