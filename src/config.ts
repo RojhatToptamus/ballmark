@@ -46,16 +46,16 @@ async function detectCluster(): Promise<ClusterName> {
 }
 export const CLUSTER: ClusterName = await detectCluster();
 export const IS_LOCAL = CLUSTER === "localnet";
-/** Endpoint of the guardian's reads off its critical path: the indexer and the API reads (GET /book, /state,
- *  /accounts). null: the guardian's own endpoint (SOLANA_RPC_URL). The keeper, the oracle cranks, the faucet and every
- *  transaction stay on SOLANA_RPC_URL. It can carry an API key: it is never published, and messages name no URL. When
+/** Endpoint of the API's account reads (READ_RPC_METHODS in guardian/api.ts). null: the guardian's own endpoint
+ *  (SOLANA_RPC_URL). getProgramAccounts, the indexer's transaction history, the keeper, the oracle cranks, the faucet
+ *  and every transaction stay on SOLANA_RPC_URL. It can carry an API key: it is never published, and messages name no URL. When
  *  the node answers at start, it must serve the same cluster. */
 export const READ_RPC: string | null = process.env.READ_RPC_URL || null;
 if (READ_RPC) {
   const found = clusterOf(READ_RPC, await genesisHash(READ_RPC));
   if (found && found !== CLUSTER) throw new Error(`READ_RPC_URL serves ${found}, but the guardian runs on ${CLUSTER}`);
 }
-/** Requests per second on READ_RPC_URL, for the indexer and the API reads together (default 5, 0 = no spacing). Keep
+/** Requests per second on READ_RPC_URL (default 5, 0 = no spacing). Keep
  *  it, plus the agents' AGENTS_RPC_MAX_RPS on the same key, below the provider's limit: above it, every read fails. */
 export const READ_RPC_MAX_RPS = Number(envInt("READ_RPC_MAX_RPS", 5));
 /** RPC endpoint published to browsers in GET /config. Off localnet it must be set: the guardian's own endpoint can

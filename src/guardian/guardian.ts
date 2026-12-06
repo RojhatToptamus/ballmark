@@ -24,7 +24,7 @@ import { Client, type UserView } from "../client.ts";
 import { Deployment, type OracleSetup } from "../deployment.ts";
 import * as O from "../oracle/programs.ts";
 import * as L from "../percolator/index.ts";
-import { CLUSTER, E6, GUARDIAN, READ_RPC, READ_RPC_MAX_RPS } from "../config.ts";
+import { CLUSTER, E6, GUARDIAN } from "../config.ts";
 import type { AuctionState, MarketEvent, MarketPhase, MarketState, OracleUpdateKind } from "../sdk/api-types.ts";
 import { portfolioFilters } from "../sdk/accounts.ts";
 import { TxFailure } from "../sdk/errors.ts";
@@ -86,22 +86,8 @@ function liquidationDetails(x: OpenLeg, before: UserView, pre: L.Market, post: L
   };
 }
 
-/** The read connection on READ_RPC_URL, or null without it: request spacing READ_RPC_MAX_RPS, and no automatic retry of
- *  HTTP 429 answers by web3.js, so that a rate limit cannot snowball. Pass one to every Guardian of a process. */
-export function readChain(payer: Keypair): Chain | null {
-  if (!READ_RPC) return null;
-  const c = new Chain(READ_RPC, payer, READ_RPC_MAX_RPS);
-  c.keepLog = false;
-  c.conn = new Connection(READ_RPC, { commitment: "confirmed", fetch: c.fetch, disableRetryOnRateLimit: true });
-  return c;
-}
-
 export class Guardian {
   client: Client; state: State; store: Store; indexer: Indexer;
-  /** Reads off the critical path on READ_RPC_URL (null without it). The indexer and the API reads share its request
-   *  spacing (READ_RPC_MAX_RPS), and web3.js does not retry its HTTP 429 answers, so that a rate limit cannot snowball:
-   *  an API read fails and the indexer pauses instead. */
-  reads: Chain | null = null;
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
@@ -112,9 +98,7 @@ export class Guardian {
   keeperEnabled = true;
   /** Test hook: no oracle update, keeper run or fixing step while paused. The indexer keeps running. */
   paused = false;
-  /** `reads`: the read connection on READ_RPC_URL, to share one request limit among several guardians in a process
-   *  (readChain). Left out, the guardian makes its own when READ_RPC_URL is set. */
-  constructor(public chain: Chain, public d: Deployment, public admin: Keypair, public oracle: TransferOracle, dataDir: string, private say: (s: string) => void = console.log, reads?: Chain | null) {
+  constructor(public chain: Chain, public d: Deployment, public admin: Keypair, public oracle: TransferOracle, dataDir: string, private say: (s: string) => void = console.log) {
     if (!d.oracle) throw new Error("this market's oracle authority is a key; the guardian runs markets with the on-chain oracle only");
     this.acc = d.oracle;
     this.client = new Client(chain, d);
@@ -125,10 +109,10 @@ export class Guardian {
     this.dataDir = dataDir;
     this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
-    this.reads = reads === undefined ? readChain(chain.payer) : reads;
-    // The indexer's connection does not retry HTTP 429 itself: on a public endpoint those retries keep the
-    // getTransaction budget used up; the indexer pauses. Without READ_RPC_URL it shares the request spacing of `chain`.
-    const indexerConn = this.reads?.conn ?? new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
+    // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
+    // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
+    // It needs transaction history, so it stays on the guardian's endpoint, also with READ_RPC_URL set.
+    const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
     this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs, { oracleProgram: d.oracle.oracleProgram });
     oracle.onChange((c, what) => void this.claimChanged(c, what).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }
