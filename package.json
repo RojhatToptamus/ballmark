@@ -8,7 +8,7 @@
     "node": ">=22.9"
   },
   "scripts": {
-    "typecheck": "tsc -p . && tsc -p tsconfig.sdk.json",
+    "typecheck": "tsc -p . && tsc -p tsconfig.sdk.json && tsc -p agents",
     "build:programs": "bash programs/build.sh",
     "build:evm": "cd evm && forge build",
     "deploy:evm": "tsx --env-file-if-exists=.env scripts/deploy-evm.ts",
@@ -19,12 +19,12 @@
     "bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap.ts",
     "guardian": "tsx --env-file-if-exists=.env scripts/guardian.ts",
     "admin:hash": "tsx scripts/admin-hash.ts",
-    "mm": "tsx --env-file-if-exists=.env scripts/market-maker.ts",
+    "agents": "tsx --env-file-if-exists=.env agents/src/main.ts",
     "demo:localnet": "tsx --env-file-if-exists=.env scripts/demo-localnet.ts",
     "test:e2e": "tsx --env-file-if-exists=.env tests/e2e.ts",
     "test:deficit": "EXIT_WINDOW_SLOTS=20 tsx --env-file-if-exists=.env tests/e2e-deficit.ts",
     "test:wallet": "tsx --env-file-if-exists=.env tests/e2e-wallet.ts",
-    "test:unit": "SOLANA_RPC_URL=http://127.0.0.1:8899 SOLANA_CLUSTER=localnet tsx --test tests/unit/*.test.ts",
+    "test:unit": "SOLANA_RPC_URL=http://127.0.0.1:8899 SOLANA_CLUSTER=localnet tsx --test tests/unit/*.test.ts agents/test/*.test.ts",
     "test:close-band": "SOLANA_CLUSTER=localnet BALLMARK_DATA=data/litesvm tsx tests/close-band.ts",
     "test:opening-dust": "tsx --env-file-if-exists=.env tests/opening-dust.ts",
     "test:close-exact": "tsx --env-file-if-exists=.env tests/close-exact.ts",
