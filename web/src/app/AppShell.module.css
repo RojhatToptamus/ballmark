@@ -26,7 +26,7 @@
   top: 0;
   z-index: var(--z-header);
   border-bottom: var(--hairline) solid var(--line);
-  background: var(--surface-panel);
+  background: var(--surface-page);
 }
 
 .headerInner {

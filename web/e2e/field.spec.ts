@@ -90,8 +90,8 @@ test("an amount above the balance shows the error at once, as one red edge and n
   const max = ticket.getByRole("button", { name: "Max", exact: true });
   await expect(max).toBeEnabled();
   const deposit = await styles(page.getByRole("button", { name: "Deposit", exact: true }));
-  const share = await styles(max);
-  expect(share.background).toBe(deposit.background);
+  // Both buttons may have just become enabled: their fill changes over 120 ms, so the color is read once it settled.
+  await expect.poll(async () => (await styles(max)).background).toBe(deposit.background);
   expect(await max.evaluate((n) => (globalThis as unknown as Win).getComputedStyle(n).color)).toBe(await page.getByRole("button", { name: "Deposit", exact: true }).evaluate((n) => (globalThis as unknown as Win).getComputedStyle(n).color));
 
   for (const scheme of ["light", "dark"] as const) {

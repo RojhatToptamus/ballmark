@@ -56,7 +56,7 @@ export function OrderBook() {
       {data && <Stale error={book.isError ? book.error : null} />}
       {data && levels ? (
         // An empty book keeps its shape: each empty side says so next to the middle row (DESIGN.md 0.9).
-        <div className={s.table} role="table" aria-label="Order book" aria-describedby="book-mid">
+        <div className={s.table} data-empty={data.orders.length === 0 || undefined} role="table" aria-label="Order book" aria-describedby="book-mid">
             <div className={s.head} role="row">
               <span role="columnheader">Price (€m)</span>
               <span role="columnheader">Size</span>
@@ -150,7 +150,7 @@ function Mid({ id, auction, mark, bestAsk, bestBid, decimals }: { id: string; au
   return (
     <div className={s.mid} role="row" id={id}>
       <span role="cell" className={s.mark}>
-        {auction && spread === null && <span className={s.midLabel}>Nothing fills before the opening</span>}
+        {auction && spread === null && <span className={s.midNote}>Nothing fills before the opening</span>}
         {mark !== null && (
           <>
             <span title={`${price(mark)} (€m)`}>

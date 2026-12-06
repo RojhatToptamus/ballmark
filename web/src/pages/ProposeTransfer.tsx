@@ -206,7 +206,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
           value={proposer}
           onChange={(e) => setProposer(e.target.value)}
           error={show(problems.proposer)}
-          help="Shown publicly with the proposal."
+          help="Required. Shown publicly with the proposal: a name, an organization or a handle."
         />
 
         {propose.isError && (

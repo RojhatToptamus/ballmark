@@ -1,10 +1,10 @@
-/* The opening auction in the chart's place (DESIGN.md 10.5): the same height as the chart region, so the page keeps
-   its shape when the market opens. The indicative price is the region's one display value. */
+/* The opening auction in the chart's place (DESIGN.md 10.5). It takes the height of its content: holding the chart's
+   height would leave an empty gap between the figures and the steps. The page changes shape once, when the market
+   opens and the chart replaces this view. The indicative price is the region's one display value. */
 .root {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  min-height: calc(var(--chart-readout-h) + var(--h-chart) + var(--control-sm) + 2 * var(--space-2));
 }
 
 .lead {
@@ -55,12 +55,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* How it works sits at the foot of the region: the facts above are what changes, this is what stays. */
+/* How it works follows the figures: what changes first, then what stays. */
 .how {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: auto;
   padding: var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--fill-subtle);
@@ -85,10 +84,4 @@
 .steps li::marker {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-}
-
-@media (width < 48rem) {
-  .root {
-    min-height: calc(var(--chart-readout-h) + var(--h-chart-mobile) + var(--control-sm) + 2 * var(--space-2));
-  }
 }

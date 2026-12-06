@@ -74,6 +74,17 @@
   line-height: var(--leading-caption);
 }
 
+/* An empty book takes the height of its rows only: the header, each empty side and the middle row. The panel then
+   ends under them instead of standing as a tall empty column (DESIGN.md 0.9). Orders arriving later grow the book
+   to its full height without moving anything: the chart beside it is taller, and nothing sits under the book. */
+.table[data-empty] {
+  height: auto;
+}
+
+.table[data-empty] .side {
+  height: auto;
+}
+
 /* An empty side: one quiet row next to the middle row, so the book keeps its shape and says which side is empty. */
 .emptySide {
   display: flex;
@@ -172,6 +183,13 @@
 .mark {
   font-size: var(--text-body);
   font-weight: var(--weight-medium);
+}
+
+/* Before the opening the middle row holds a note instead of the mark: quiet, aligned with the prices. */
+.midNote {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
 }
 
 .midLabel {

@@ -42,12 +42,16 @@
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 
-/* The order book is dense (0.3): its panel padding is 16 px. */
+/* The order book is dense (0.3): its panel padding is 16 px. An empty book ends under its rows (OrderBook). */
 .book {
   grid-area: book;
   align-self: stretch;
   padding: var(--space-4);
   border-radius: var(--radius-xl);
+}
+
+.book:has([data-empty]) {
+  align-self: start;
 }
 
 .side {
