@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: var(--w-docs-nav) minmax(0, var(--w-docs));
   gap: var(--space-12);
-  justify-content: center;
+  justify-content: start;
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 0 var(--gutter) var(--space-16);
@@ -230,13 +230,6 @@
   flex-direction: column;
   gap: var(--space-3);
   margin: var(--space-2) 0;
-}
-
-/* Beside the page list, the layout is centered: half of the leftover page width is free right of the column. */
-@media (width >= 64rem) {
-  .figureWide {
-    width: min(var(--w-figure), max(100%, calc(100% + (100vw - var(--w-docs-nav) - var(--space-12) - var(--w-docs)) / 2 - var(--gutter))));
-  }
 }
 
 .caption {

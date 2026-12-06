@@ -334,6 +334,47 @@ ol.steps {
   display: block;
 }
 
+/* Click to open a generated figure at full size, on the page color; any click or Esc closes it. */
+.zoomIn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.zoomOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+  background: var(--surface-page);
+  animation: zoom-fade var(--dur-2) var(--ease-out);
+}
+
+.zoomContent {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+  animation: zoom-fade var(--dur-2) var(--ease-out);
+}
+
+.zoomContent:focus-visible {
+  outline: none;
+}
+
+.zoomContent img {
+  max-width: none;
+}
+
+@keyframes zoom-fade {
+  from { opacity: 0; }
+}
+
 .archList {
   display: flex;
   flex-direction: column;

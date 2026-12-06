@@ -40,8 +40,8 @@ export function Sub({ id, title }: { id: string; title: string }) {
   );
 }
 
-/** A figure on a panel. `wide`: a generated diagram (docs/diagrams) without a panel, which brings its own regions and
- *  grows into the free space right of the text column, up to its drawn width. */
+/** A figure on a panel. `wide`: a generated diagram (docs/diagrams) without a panel, which brings its own regions. It
+ *  fits the text column; a click opens it at full size. */
 export function Figure({ caption, children, label, wide }: { caption: ReactNode; children: ReactNode; label?: string; wide?: boolean }) {
   return (
     <figure className={wide ? s.figureWide : s.figure} aria-label={label}>

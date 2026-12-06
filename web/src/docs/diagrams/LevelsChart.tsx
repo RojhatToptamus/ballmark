@@ -20,7 +20,7 @@ export function LevelsChart() {
   return (
     <div ref={ref} className={s.chart}>
       {width > 0 && (
-        <svg width={W} height={H} role="img" aria-label="Liquidation levels: Ana's long has none. Ben's short is liquidatable above 12.49 and its collateral is used up at 14.99. Cem's short is liquidatable above 8.37 and its collateral is used up at 10.04.">
+        <svg width={W} height={H} role="img" aria-label="Liquidation levels: Alice's long has none. Bob's short is liquidatable above 12.49 and its collateral is used up at 14.99. Charlie's short is liquidatable above 8.37 and its collateral is used up at 10.04.">
           {ticks.map((t) => (
             <g key={t}>
               <line className={s.grid} x1={x(t)} x2={x(t)} y1={pad.t} y2={H - pad.b} />

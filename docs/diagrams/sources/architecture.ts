@@ -13,8 +13,9 @@ const d = new Diagram(
   "Off-chain: the guardian service, the web app, the trader's wallet and the test agents. On Ethereum Sepolia: " +
     "Ballmark's TransferFeeOracle contract asserts a transfer fee on UMA's Optimistic Oracle V3 and publishes the " +
     "settled fee to the Wormhole core contract. On Solana devnet: the Wormhole core program verifies the signed " +
-    "message, FixingFeed holds the fee as the target price, EwmaOracle updates the mark in the Percolator core, and " +
-    "the LimitMatcher sends fills to the Percolator core.",
+    "message, FixingFeed holds the fee as the target price, and EwmaOracle updates the mark in the Percolator core. " +
+    "Traders and the test agents place orders in the LimitMatcher and take orders through the Percolator core, " +
+    "which fills them from the LimitMatcher's order books.",
 );
 
 // Grid: off-chain column, then three chain columns. Rows A and B on Sepolia, C and D on Solana.
@@ -41,8 +42,8 @@ const uma = d.card(C1, B, CW, { title: "Optimistic Oracle V3", meta: "UMA" });
 
 const whs = d.card(C2, C, CW, { title: "Wormhole core", meta: "Wormhole" });
 const feed = d.card(C3, C, CW, { title: "FixingFeed", meta: "Ballmark", ballmark: true });
-const lm = d.card(C1, D, CW, { title: "LimitMatcher", meta: "Percolator · patch 0001" });
-const core = d.card(C2, D, CW, { title: "Percolator core", meta: "Percolator · patch 0001", focus: true });
+const lm = d.card(C1, C, CW, { title: "LimitMatcher", meta: "Percolator · patch 0001" });
+const core = d.card(C1, D, CW, { title: "Percolator core", meta: "Percolator · patch 0001", focus: true });
 const ewma = d.card(C3, D, CW, { title: "EwmaOracle", meta: "Percolator · patch 0002" });
 
 // ---- the fee path, numbered in order. A step number sits on its connector.
@@ -74,13 +75,15 @@ d.edge([[ewma.x, ewma.cy], [core.r, core.cy]], { kind: "path" });
 d.badge((ewma.x + core.r) / 2, ewma.cy, 7);
 d.label((ewma.x + core.r) / 2, ewma.cy - 16, "mark update", { anchor: "middle" });
 
-// ---- trades
-d.edge([[lm.r, lm.cy], [core.x, core.cy]]);
-d.label((lm.r + core.x) / 2, lm.cy - 12, "fills", { anchor: "middle" });
-d.edge([[wallet.r, wallet.cy], [300, wallet.cy], [300, 536], [lm.x, 536]]);
-d.label(240, wallet.cy - 8, "signed trades", { anchor: "middle" });
-d.edge([[agents.r, 560], [lm.x, 560]]);
-d.label(240, 552, "orders", { anchor: "middle" });
+// ---- orders and trades. The trader and the test agents do the same things: placing an order is a LimitMatcher
+// instruction, taking orders is a core instruction (TradeWithMatcher), and the core then calls the LimitMatcher.
+d.edge([[wallet.r, lm.cy], [lm.x, lm.cy]]);
+d.label(300, lm.cy - 8, "place orders", { anchor: "middle" });
+d.edge([[agents.r, core.cy], [core.x, core.cy]]);
+d.label(300, core.cy - 8, "take orders", { anchor: "middle" });
+d.edge([[224, lm.cy], [224, core.cy]], { head: "none", gap: false });
+d.edge([[core.cx, core.y], [lm.cx, lm.b]]);
+d.label(core.cx + 12, 484, "fill orders");
 d.edge([[web.cx, web.b], [wallet.cx, wallet.y]]);
 d.label(web.cx + 12, 328, "sign request");
 
@@ -89,8 +92,8 @@ d.edge([[web.cx, web.y], [guardian.cx, guardian.b]], { kind: "service" });
 d.label(web.cx + 12, 172, "reads");
 d.edge([[guardian.r, 92], [tfo.x, 92]], { kind: "service" });
 d.label(276, 84, "assert · settle · publish", { anchor: "middle" });
-d.edge([[guardian.r, 112], [232, 112], [232, 312], [460, 312], [460, 336]], { kind: "service" });
-d.label(346, 304, "crank · keeper · relay", { anchor: "middle" });
+d.edge([[guardian.r, 112], [232, 112], [232, 312], [600, 312], [600, 336]], { kind: "service" });
+d.label(416, 304, "crank · keeper · relay", { anchor: "middle" });
 
 d.legend(44, 640, [
   { kind: "path", text: "Fee path" },
