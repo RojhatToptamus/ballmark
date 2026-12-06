@@ -50,6 +50,7 @@ export const DEFAULTS = {
   site: null,
   domain: null,
   guardianService: "ballmark-guardian",
+  /** The market maker of releases without deploy/services.json (their background services are the guardian and this). */
   mmService: "ballmark-mm",
   /** Public key of the market maker's wallet: its orders in GET /book show that it quotes. */
   mmOwner: null,
@@ -65,9 +66,10 @@ export const DEFAULTS = {
   minFreeMegabytes: 1500,
   /** Phases in which nothing is switched: a transfer fixing (the walk), a deficit reset, a wind-down. */
   busyPhases: ["FIXING_CARRYING", "DEFICIT", "WIND_DOWN"],
-  unitFiles: ["ballmark-guardian.service", "ballmark-mm.service"],
   systemdDir: "/etc/systemd/system",
   caddyfile: "/etc/caddy/Caddyfile",
+  /** The guardian's environment file (as in its systemd unit), for the configuration check of a staged release. */
+  guardianEnv: "/opt/ballmark/guardian.env",
 };
 
 export function loadConfig(file = process.env.BALLMARK_DEPLOY_CONFIG ?? "/etc/ballmark/deploy.json") {
@@ -207,6 +209,79 @@ export function mmOrders(book, owner) {
 /** Whether the market maker is expected to quote now: the market is open, no transfer is on its way, the oracle is fresh. */
 export const mmShouldQuote = (state, cfg) => state?.phase === "OPEN" && state.activeClaimId === null && state.oracleAgeSlots < cfg.maxOracleAgeSlots;
 
+// ---------------------------------------------------------------------------------------------------------- services
+const unitExists = (cfg, unit) => fs.existsSync(path.join(cfg.systemdDir, `${unit}.service`)) || run("systemctl", ["cat", `${unit}.service`]).code === 0;
+
+/**
+ * The services a release runs besides the guardian, from its deploy/services.json:
+ * `{"services":[{"unit":"ballmark-guardian"},{"unit":"ballmark-agents","health":"http://127.0.0.1:8789/health"}]}`.
+ * A release without the file runs the market maker (ballmark-mm) when its unit file is installed; its quotes are read
+ * from the book. `health`: a loopback URL that answers { ok, problems[], marketMaker: { quoting, expected } }.
+ */
+export function releaseServices(cfg, dir) {
+  const file = path.join(dir ?? "/nonexistent", "deploy", "services.json");
+  if (!dir || !fs.existsSync(file)) return cfg.mmService && fs.existsSync(path.join(cfg.systemdDir, `${cfg.mmService}.service`)) ? [{ unit: cfg.mmService, health: null, book: true }] : [];
+  const j = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!Array.isArray(j?.services)) throw new Failure(`${file}: "services" must be a list`);
+  return parseServices(j.services, file).filter((x) => x.unit !== cfg.guardianService);
+}
+export function parseServices(list, where = "services.json") {
+  return list.map((x) => {
+    if (!/^[a-z][a-z0-9-]*$/.test(x?.unit ?? "")) throw new Failure(`${where}: bad unit name ${JSON.stringify(x?.unit)}`);
+    if (x.health !== undefined && x.health !== null && !/^http:\/\/127\.0\.0\.1:\d{2,5}\/[\w/-]*$/.test(x.health)) throw new Failure(`${where}: health of ${x.unit} must be a loopback http URL`);
+    return { unit: x.unit, health: x.health ?? null };
+  });
+}
+
+/** Whether the market maker quotes now, and whether it is expected to: from a service's health (marketMaker), or from
+ *  the book for a release without one. null when nothing reports it. */
+export function makerState(cfg, services) {
+  for (const x of services.filter((y) => y.health)) {
+    const j = json(http(x.health, { timeout: 3 }));
+    if (j?.marketMaker) return { quoting: !!j.marketMaker.quoting, expected: !!j.marketMaker.expected };
+  }
+  if (services.some((x) => x.book) && cfg.mmOwner) {
+    const st = json(http(`${cfg.api}/state`)), q = mmOrders(json(http(`${cfg.api}/book`)), cfg.mmOwner);
+    return { quoting: q.bids + q.asks > 0, expected: mmShouldQuote(st, cfg) };
+  }
+  return null;
+}
+
+/**
+ * Moves the background services from one release's list to another's: stops and disables the services that `to` no
+ * longer runs, then enables and restarts each service of `to`. With `check`, waits until each stays up for 15 s,
+ * answers its health URL with ok, and, when the market maker quoted before (`mmBaseline`), quotes again.
+ */
+async function applyServices(cfg, from, to, { label, check = true, mmBaseline = null } = {}) {
+  const keep = new Set(to.map((x) => x.unit));
+  for (const x of from) if (!keep.has(x.unit) && unitExists(cfg, x.unit)) { run("systemctl", ["disable", "--now", x.unit]); log(`stopped and disabled ${x.unit}`); }
+  for (const x of to) { must("systemctl", ["enable", "--quiet", x.unit]); must("systemctl", ["restart", x.unit]); }
+  if (!check || !to.length) return;
+  await sleep(2_000);
+  const started = Object.fromEntries(to.map((x) => [x.unit, serviceProp(x.unit, "ExecMainStartTimestampMonotonic")]));
+  await sleep(15_000);
+  for (const x of to)
+    if (!active(x.unit) || serviceProp(x.unit, "ExecMainStartTimestampMonotonic") !== started[x.unit])
+      throw new Failure(`${x.unit} of ${label} does not stay up: ${serviceProp(x.unit, "ActiveState")}, restarted by systemd`);
+  const until = Date.now() + cfg.mmWaitSeconds * 1000;
+  for (const x of to.filter((y) => y.health)) {
+    for (;;) {
+      const j = json(http(x.health, { timeout: 3 }));
+      if (j?.ok === true) break;
+      if (Date.now() > until) throw new Failure(`${x.unit} of ${label} is not healthy: ${j ? (j.problems ?? []).join("; ") || "ok=false" : "no answer"}`);
+      await sleep(5_000);
+    }
+  }
+  if (mmBaseline) {
+    for (;;) {
+      const m = makerState(cfg, to);
+      if (!m || m.quoting || !m.expected) break;
+      if (Date.now() > until) throw new Failure(`the market maker of ${label} placed no orders within ${cfg.mmWaitSeconds} s, although it quoted before`);
+      await sleep(5_000);
+    }
+  }
+}
+
 /**
  * The checks of a running deployment. `remote`: a public URL to check from outside (the deploy workflow); otherwise
  * the local API and the public site resolved to this host. Each result: { name, ok, critical, detail }.
@@ -235,14 +310,20 @@ export function runChecks(cfg, { remote = null, expect = {}, mmBaseline = null }
   const marks = json(get(`${api}/history/mark?limit=5`));
   add("mark history", Array.isArray(marks?.points), marks ? `${marks.points.length} recent points` : "no answer");
 
-  // the market maker (not checked from outside: its service runs here)
-  if (!remote && cfg.mmService && enabled(cfg.mmService)) {
-    add("market maker service", active(cfg.mmService), `${serviceProp(cfg.mmService, "ActiveState")}, ${serviceProp(cfg.mmService, "NRestarts")} automatic restarts`);
-    if (cfg.mmOwner && book) {
-      const q = mmOrders(book, cfg.mmOwner), quoting = q.bids + q.asks > 0, should = mmShouldQuote(state, cfg);
-      // Critical only when it quoted before the switch: it also stops by design (loss limit, position limit, a transfer).
-      add("market maker quotes", !should || quoting || mmBaseline === false, `${q.bids} bids, ${q.asks} asks; expected to quote: ${should}; quoted before: ${mmBaseline}`, mmBaseline === true);
+  // the background services of the current release (not checked from outside: they run here)
+  if (!remote) {
+    const services = releaseServices(cfg, linkTarget(paths(cfg).current));
+    for (const x of services) {
+      if (!unitExists(cfg, x.unit)) { add(`service ${x.unit}`, false, "unit not installed"); continue; }
+      add(`service ${x.unit}`, active(x.unit), `${serviceProp(x.unit, "ActiveState")}, ${serviceProp(x.unit, "NRestarts")} automatic restarts`);
+      if (x.health) {
+        const j = json(http(x.health, { timeout: 3 }));
+        add(`${x.unit} health`, j?.ok === true, j ? `ok=${j.ok}${j.problems?.length ? `, problems: ${j.problems.join("; ")}` : ""}` : "no answer");
+      }
     }
+    const m = makerState(cfg, services);
+    // Critical only when it quoted before the switch: it also stops by design (loss limit, position limit, a transfer, a pause).
+    if (m) add("market maker quotes", !m.expected || m.quoting || mmBaseline === false, `quoting: ${m.quoting}; expected to quote: ${m.expected}; quoted before: ${mmBaseline}`, mmBaseline === true);
   }
 
   // the web app through Caddy (from here: the public name resolved to this host)
@@ -292,11 +373,13 @@ async function stage(cfg, args) {
       must("tar", ["-xzf", src, "-C", tmp, "--strip-components=1", "--no-same-owner"]);
       const rel = JSON.parse(fs.readFileSync(path.join(tmp, "web", "dist", "release.json"), "utf8"));
       if (rel.release !== id || !SHA1_RE.test(rel.sha ?? "") || !rel.sha.startsWith(id.slice(15))) throw new Failure(`web/dist/release.json names ${rel.release} (${rel.sha}), not ${id}`);
-      for (const f of ["package.json", "pnpm-lock.yaml", "scripts/guardian.ts", "scripts/market-maker.ts", "web/dist/index.html"])
+      for (const f of ["package.json", "pnpm-lock.yaml", "scripts/guardian.ts", "web/dist/index.html"])
         if (!fs.existsSync(path.join(tmp, f))) throw new Failure(`the release has no ${f}`);
+      releaseServices(cfg, tmp); // refuses a malformed deploy/services.json before anything else
       must("chown", ["-R", `${cfg.appUser}:${cfg.appUser}`, tmp]);
       log(`installing dependencies of ${id}`);
       must("runuser", ["-u", cfg.appUser, "--", "env", `HOME=${cfg.base}`, "pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], { cwd: tmp });
+      checkGuardianConfig(cfg, tmp, id);
       fs.renameSync(tmp, dir);
     }
     fs.rmSync(src, { force: true });
@@ -307,6 +390,25 @@ async function stage(cfg, args) {
     prune(cfg, s);
     return EXIT.OK;
   });
+}
+/**
+ * Runs the release's configuration check (GUARDIAN_CHECK_CONFIG=1) with the server's guardian environment, as the
+ * service user, parsed by systemd exactly as for the service. A release whose guardian would not start on this
+ * server (a missing or invalid setting) is refused before any switch. Releases without the check mode are staged as
+ * before; the readiness check after the switch still catches them.
+ */
+export function checkGuardianConfig(cfg, dir, id) {
+  const entry = path.join(dir, "scripts", "guardian.ts");
+  if (!fs.existsSync(entry) || !fs.readFileSync(entry, "utf8").includes("GUARDIAN_CHECK_CONFIG")) {
+    log(`release ${id} has no configuration check mode; skipped`);
+    return;
+  }
+  // the same files in the same order as the guardian's unit: the release's non-secret settings, then the server's
+  const r = run("systemd-run", ["--wait", "--pipe", "--quiet", "--collect", `--uid=${cfg.appUser}`, "-p", `EnvironmentFile=-${path.join(dir, "deploy", "production.env")}`, "-p", `EnvironmentFile=${cfg.guardianEnv}`,
+    "-p", `WorkingDirectory=${dir}`, "-p", "RuntimeMaxSec=90", "-E", "GUARDIAN_CHECK_CONFIG=1", "/usr/bin/node", "--import", "tsx", "scripts/guardian.ts"], { stdio: ["ignore", "pipe", "pipe"] });
+  const lines = r.out.trim();
+  if (lines) log(`configuration check of ${id}:\n${lines}`);
+  if (r.code !== 0) throw new Failure(`release ${id} refused: its guardian's configuration check failed on this server (exit ${r.code}); see the lines above`);
 }
 function callerHome() {
   const user = process.env.CALLER || process.env.SUDO_USER;
@@ -319,7 +421,7 @@ function callerHome() {
 /** Files outside the release that a release brings: the systemd units and the Caddyfile. Returns the copies to restore. */
 function installHostFiles(cfg, dir) {
   const saved = [], changed = [];
-  for (const u of cfg.unitFiles) {
+  for (const u of [`${cfg.guardianService}.service`, ...releaseServices(cfg, dir).map((x) => `${x.unit}.service`)]) {
     const from = path.join(dir, "deploy", u), to = path.join(cfg.systemdDir, u);
     if (!fs.existsSync(from)) continue;
     const old = fs.existsSync(to) ? fs.readFileSync(to) : null, neu = fs.readFileSync(from);
@@ -374,7 +476,7 @@ function backupData(cfg, tag) {
  * interrupted switch is finished by `auto`.
  */
 async function switchTo(cfg, s, to, { mmBaseline }) {
-  const p = paths(cfg), dir = releaseDir(cfg, to);
+  const p = paths(cfg), dir = releaseDir(cfg, to), leaving = releaseServices(cfg, linkTarget(p.current));
   const step = (phase) => { s.trial.phase = phase; writeState(cfg, s); log(`switch to ${to}: ${phase}`); };
   step("host-files");
   s.trial.hostFiles = installHostFiles(cfg, dir);
@@ -391,24 +493,8 @@ async function switchTo(cfg, s, to, { mmBaseline }) {
   step("switching-web");
   carryAssets(linkTarget(p.web), path.join(dir, "web", "dist"));
   pointAt(p.web, path.join(dir, "web", "dist"));
-  if (cfg.mmService && enabled(cfg.mmService)) {
-    step("restarting-market-maker");
-    must("systemctl", ["restart", cfg.mmService]);
-    await sleep(2_000);
-    const started = serviceProp(cfg.mmService, "ExecMainStartTimestampMonotonic");
-    await sleep(15_000);
-    if (!active(cfg.mmService) || serviceProp(cfg.mmService, "ExecMainStartTimestampMonotonic") !== started)
-      throw new Failure(`the market maker of ${to} does not stay up: ${serviceProp(cfg.mmService, "ActiveState")}, restarted by systemd`);
-    if (mmBaseline && cfg.mmOwner) {
-      const until = Date.now() + cfg.mmWaitSeconds * 1000;
-      for (;;) {
-        const state = json(http(`${cfg.api}/state`)), q = mmOrders(json(http(`${cfg.api}/book`)), cfg.mmOwner);
-        if (q.bids + q.asks > 0 || !mmShouldQuote(state, cfg)) break;
-        if (Date.now() > until) throw new Failure(`the market maker of ${to} placed no orders within ${cfg.mmWaitSeconds} s, although it quoted before`);
-        await sleep(5_000);
-      }
-    }
-  }
+  step("starting-services");
+  await applyServices(cfg, leaving, releaseServices(cfg, dir), { label: to, mmBaseline });
 }
 
 /**
@@ -418,7 +504,12 @@ async function switchTo(cfg, s, to, { mmBaseline }) {
  */
 async function switchBack(cfg, s, to, reason) {
   const p = paths(cfg), dir = releaseDir(cfg, to);
+  // the services of the release being left: from the release on trial, else from the current link
+  const leaving = releaseServices(cfg, s.trial?.id && fs.existsSync(releaseDir(cfg, s.trial.id)) && s.trial.id !== to ? releaseDir(cfg, s.trial.id) : linkTarget(p.current));
   log(`switching back to ${to}: ${reason}`);
+  // stop the services that `to` does not run while their unit files are still installed, then put the old files back
+  const target = new Set(releaseServices(cfg, dir).map((x) => x.unit));
+  for (const x of leaving) if (!target.has(x.unit) && unitExists(cfg, x.unit)) { run("systemctl", ["disable", "--now", x.unit]); log(`stopped and disabled ${x.unit}`); }
   restoreHostFiles(s.trial?.hostFiles);
   run("systemctl", ["stop", cfg.guardianService]);
   pointAt(p.current, dir);
@@ -438,7 +529,9 @@ async function switchBack(cfg, s, to, reason) {
   }
   if (!ready.ok) throw new Failure(`ROLLBACK FAILED: the guardian of ${to} is not ready either: ${ready.detail}`, EXIT.ROLLBACK_FAILED);
   pointAt(p.web, path.join(dir, "web", "dist"));
-  if (cfg.mmService && enabled(cfg.mmService)) run("systemctl", ["restart", cfg.mmService]);
+  // restore the units first (above), then the services of `to`; a failure here does not undo the guardian
+  try { await applyServices(cfg, leaving, releaseServices(cfg, dir), { label: to, check: false }); }
+  catch (e) { log(`the services of ${to} did not all start: ${e.message}`); }
 }
 
 /** The market is quiet and the running release healthy: a switch may start. Returns null, or why not. */
@@ -484,8 +577,8 @@ async function activateLocked(cfg, args) {
   const why = blocker(cfg, { force: args.force });
   if (why) { s.deferredAt = new Date().toISOString(); record(s, "deferred", { id: to, reason: why }); writeState(cfg, s); return EXIT.DEFERRED; }
   if (!fs.existsSync(releaseDir(cfg, to))) throw new Failure(`release ${to} is not installed`);
-  const before = json(http(`${cfg.api}/book`)), stateBefore = json(http(`${cfg.api}/state`));
-  const mmBaseline = cfg.mmOwner && mmShouldQuote(stateBefore, cfg) ? mmOrders(before, cfg.mmOwner).bids + mmOrders(before, cfg.mmOwner).asks > 0 : null;
+  const maker = makerState(cfg, releaseServices(cfg, linkTarget(paths(cfg).current)));
+  const mmBaseline = maker?.expected ? maker.quoting : null;
   s.trial = { id: to, from, phase: "starting", startedAt: new Date().toISOString(), deadline: null, mmBaseline };
   record(s, "switch started", { id: to, from });
   writeState(cfg, s);
