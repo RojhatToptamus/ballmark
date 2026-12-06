@@ -55,6 +55,9 @@ if (READ_RPC) {
   const found = clusterOf(READ_RPC, await genesisHash(READ_RPC));
   if (found && found !== CLUSTER) throw new Error(`READ_RPC_URL serves ${found}, but the guardian runs on ${CLUSTER}`);
 }
+/** Requests per second on READ_RPC_URL, for the indexer and the API reads together (default 5, 0 = no spacing). Keep
+ *  it, plus the agents' AGENTS_RPC_MAX_RPS on the same key, below the provider's limit: above it, every read fails. */
+export const READ_RPC_MAX_RPS = Number(envInt("READ_RPC_MAX_RPS", 5));
 /** RPC endpoint published to browsers in GET /config. Off localnet it must be set: the guardian's own endpoint can
  *  carry a private API key. null when it is missing. */
 export const PUBLIC_RPC: string | null = process.env.PUBLIC_RPC_URL ?? (IS_LOCAL ? RPC : null);

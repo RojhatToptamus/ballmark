@@ -194,7 +194,9 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 
 API reads use their own RPC connection with its own `RPC_MAX_RPS` budget, so keeper and oracle transactions never
 wait behind them. With `READ_RPC_URL` set, the API reads and the indexer use that endpoint, and the guardian's own
-`SOLANA_RPC_URL` carries only the loop, the keeper, the faucet and the transactions. `GET /state` and `GET /health` are cached for 1 second, `GET /book` for 1 second, `GET /auction`
+`SOLANA_RPC_URL` carries only the loop, the keeper, the faucet and the transactions. The indexer and the API reads then
+share one request limit on that endpoint (`READ_RPC_MAX_RPS`, default 5), and a cached read starts no second load
+while one runs. `GET /state` and `GET /health` are cached for 1 second, `GET /book` for 1 second, `GET /auction`
 for 2 seconds and `GET /config` for 10 seconds.
 
 A transfer fee is the price the mark is carried to, so a proposal and an approval are refused when the fee is above

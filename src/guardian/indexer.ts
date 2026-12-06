@@ -111,7 +111,7 @@ export class Indexer {
       if (purgedFrom !== null) await this.recordPurged(purgedFrom, slot);
       // oldest first; a list is newest first, so a higher position is older within the same slot
       const todo = [...found].filter(([sig]) => !this.store.isSeen(sig)).sort(([, a], [, b]) => a.slot - b.slot || b.pos - a.pos);
-      let missing = 0, firstAvailable: number | null = null;
+      let missing = 0, firstAvailable: number | null | undefined;
       /** Slot of the oldest listed transaction the node did not return: processing stops there until it does. */
       let heldAt: number | null = null;
       batches: for (let i = 0; i < todo.length; i += this.batchSize) {
@@ -127,9 +127,9 @@ export class Indexer {
           if (s.ok && !tx) {
             // a node of a load-balanced endpoint can list a transaction before it can return it: keep it unseen and
             // ask again, unless it is older than the node's history or was asked for too often
-            firstAvailable ??= await this.conn.getFirstAvailableBlock();
+            if (firstAvailable === undefined) firstAvailable = await this.firstAvailable();
             const tries = (this.tries.get(sig) ?? 0) + 1;
-            if (s.slot >= firstAvailable && tries < MAX_TRIES) { this.tries.set(sig, tries); heldAt = s.slot; break batches; }
+            if (s.slot >= (firstAvailable ?? 0) && tries < MAX_TRIES) { this.tries.set(sig, tries); heldAt = s.slot; break batches; }
             this.tries.delete(sig);
             missing++;
           } else this.tries.delete(sig);
@@ -187,8 +187,8 @@ export class Indexer {
    *  lost to this store. */
   private async checkGap(slot: number) {
     const last = this.store.meta<number>("indexedThrough") ?? 0;
-    const first = last > 0 ? await this.conn.getFirstAvailableBlock() : 0;
-    if (first > last + 1) this.gap(last, first, slot);
+    const first = last > 0 ? await this.firstAvailable() : 0;
+    if (first !== null && first > last + 1) this.gap(last, first, slot);
     this.gapChecked = true;
   }
   private gap(last: number, first: number, slot: number) {
@@ -199,8 +199,16 @@ export class Indexer {
    *  now starts after `from` and after the slot the store had indexed through; otherwise the purged slots lie below
    *  everything the store still needed (for example older transactions of the shared LimitMatcher program). */
   private async recordPurged(from: number, slot: number) {
-    const last = this.store.meta<number>("indexedThrough") ?? 0, first = await this.conn.getFirstAvailableBlock();
-    if (first > from && first > last + 1) this.gap(last, first, slot);
+    const last = this.store.meta<number>("indexedThrough") ?? 0, first = await this.firstAvailable();
+    if (first !== null && first > from && first > last + 1) this.gap(last, first, slot);
+  }
+
+  /** The first slot of the node's history, or null when the node does not tell: not every RPC provider serves
+   *  getFirstAvailableBlock, and the gap checks are a report, not a condition for indexing. A rate-limit answer is
+   *  passed on, so that the indexer pauses. */
+  private async firstAvailable(): Promise<number | null> {
+    try { return await this.conn.getFirstAvailableBlock(); }
+    catch (e) { if (RATE_LIMITED.test((e as Error).message)) throw e; return null; }
   }
 
   /** Signatures of `address` from the newest down to slot `from`, newest first. A node that cleans up its ledger can

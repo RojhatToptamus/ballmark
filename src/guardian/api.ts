@@ -8,7 +8,7 @@ import fs from "fs";
 import { PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS, READ_RPC } from "../config.ts";
+import { CLUSTER, DATA, DEMO_TRANSFERS, GUARDIAN, IS_LOCAL, OPS, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
 import type { AuctionState, AuthSession, BookSnapshot, DemoSwitch, DemoTransfersState, Health, MarketSummary, OpsHealth, OpsProblem, TransferRulesInfo, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
@@ -78,14 +78,16 @@ const portfolioSummary = (v: Awaited<ReturnType<Guardian["client"]["view"]>>): P
 const healthyWithinMs = Math.max(60_000, 20 * GUARDIAN.tickMs);
 
 /** A loader whose result is reused for `ms`; concurrent callers share one request, failures are not cached. */
-function cached<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
-  let at = 0, value: Promise<T> | null = null;
+export function cached<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
+  // `ms` counts from the end of a load, and no load starts while one runs: when reads queue behind a request limit,
+  // requests share the running load instead of adding more reads to the queue.
+  let at = 0, value: Promise<T> | null = null, loading = false;
   return () => {
-    if (!value || Date.now() - at > ms) {
-      at = Date.now();
+    if (!value || (!loading && Date.now() - at > ms)) {
+      loading = true;
       const v = load();
       value = v;
-      v.catch(() => { if (value === v) value = null; });
+      v.then(() => { at = Date.now(); }, () => { if (value === v) value = null; }).finally(() => { loading = false; });
     }
     return value;
   };
@@ -132,9 +134,10 @@ export type ApiServer = http.Server & { drain(deadline: number): Promise<boolean
 
 export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   const cfg = chainConfigOf(g.d);
-  // API reads use their own connection with its own request budget (RPC_MAX_RPS), on READ_RPC_URL when it is set, so
-  // that keeper and oracle transactions never wait behind them. It only reads; the admin key it holds signs nothing here.
-  const reads = new Chain(READ_RPC ?? g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
+  // API reads use their own connection, so that keeper and oracle transactions never wait behind them: the guardian's
+  // read connection on READ_RPC_URL (shared with the indexer, READ_RPC_MAX_RPS), else one on the guardian's endpoint
+  // with its own budget (RPC_MAX_RPS). It only reads; the admin key it holds signs nothing here.
+  const reads = g.reads ?? new Chain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
   reads.keepLog = false;
   /** Every sign-in and operator action goes to the guardian log and the store; no API route serves them. */
   const audit = (e: AuditEntry) => {
