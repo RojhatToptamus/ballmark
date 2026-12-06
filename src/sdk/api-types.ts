@@ -35,6 +35,15 @@ export interface Health {
   indexer: { lastSlot: number | null; lagSlots: number | null; lastError: string | null };
 }
 
+// ---------------------------------------------------------------- GET /health/ops  (200 when ok, 503 otherwise)
+
+/** What the operator must act on, by category only (the route is public): no amounts, addresses or identifiers. */
+export type OpsProblem = "guardian_sol_low" | "relay_eth_low" | "oracle_stale" | "claim_review_long" | "claim_delivery_late" | "figures_unavailable";
+export interface OpsHealth {
+  ok: boolean;
+  problems: { code: OpsProblem; message: string }[];
+}
+
 // ---------------------------------------------------------------- GET /config
 
 /** Everything a browser needs to read and trade this deployment. Contains no secret. */

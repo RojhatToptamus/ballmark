@@ -167,6 +167,8 @@ request.
 - systemd restarts the guardian, the market maker and Caddy after any crash, without a limit, and starts them at boot.
 - Google Cloud Monitoring checks `/`, `/api/health` and `/deploy-status.json` every 5 minutes from several regions and
   sends an email when one fails from more than one region.
+- `/api/health/ops` answers 503 when the operator must act (admin SOL below 2, relay ETH below 0.01, a stale oracle, a
+  stuck transfer claim; levels in `OPS_*`). An uptime check on it turns those into the same email alert.
 - The boot disk has a daily snapshot schedule (7 kept).
 
 ## What this deployment does not give
