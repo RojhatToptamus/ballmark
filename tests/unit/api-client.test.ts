@@ -40,6 +40,10 @@ test("operator decisions carry the session cookie of the sign-in and a JSON body
   await api.logout();
   await api.open();
   assert.equal((calls[3].init.headers as Record<string, string>).cookie, undefined, "the cleared cookie is not sent again");
+  assert.deepEqual(JSON.parse(String(calls[3].init.body)), {}, "an opening at the auction price sends no option");
+  await api.open({ atMark: true });
+  assert.equal(calls[4].url, "http://x/admin/open");
+  assert.deepEqual(JSON.parse(String(calls[4].init.body)), { atMark: true });
 });
 
 test("a faucet cooldown becomes an ApiRequestError with the wait", async () => {
