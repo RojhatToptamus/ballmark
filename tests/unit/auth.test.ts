@@ -153,6 +153,9 @@ test("operator routes: 401 without a session, 403 from another origin, no CORS; 
       assert.equal(r.headers.get("access-control-allow-origin"), null, p);
     }
     assert.deepEqual((await call("GET", "/auth/session")).body, { signedIn: false });
+    const check0 = await call("GET", "/auth/check");
+    assert.equal(check0.status, 401, "the proxy's check refuses a request without a session");
+    assert.equal(check0.headers.get("access-control-allow-origin"), null);
 
     const host = new URL(base).host;
     const wrongUser = await call("POST", "/auth/login", { body: { username: "nobody", password: PASSWORD } });
@@ -170,6 +173,10 @@ test("operator routes: 401 without a session, 403 from another origin, no CORS; 
     const cookie = pair(login.headers.get("set-cookie")!);
     assert.match(cookie, /^ballmark_session=/, "localnet: no Secure flag, no __Host- prefix");
     assert.equal((await call("GET", "/auth/session", { headers: { cookie } })).body.username, USER);
+    const check1 = await call("GET", "/auth/check", { headers: { cookie } });
+    assert.deepEqual([check1.status, check1.body], [204, null], "the proxy's check accepts the session, with no body");
+    for (const h of [{ origin: "https://evil.example" }, { "sec-fetch-site": "cross-site" }] as Record<string, string>[])
+      assert.equal((await call("GET", "/auth/check", { headers: { cookie, ...h } })).status, 403, `the proxy's check refuses ${JSON.stringify(h)}`);
 
     const foreign: Record<string, string>[] = [{ origin: "https://evil.example" }, { origin: `https://${host}` }, { origin: "null" }, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }];
     for (const h of foreign) assert.equal((await call("POST", "/admin/open", { body: {}, headers: { cookie, ...h } })).status, 403, JSON.stringify(h));
@@ -191,6 +198,7 @@ test("operator routes: 401 without a session, 403 from another origin, no CORS; 
     const out = await call("POST", "/auth/logout", { body: {}, headers: { cookie } });
     assert.match(out.headers.get("set-cookie")!, /^ballmark_session=; Path=\/; Max-Age=0/);
     assert.equal((await call("POST", "/admin/open", { body: {}, headers: { cookie } })).status, 401, "the session ended at logout");
+    assert.equal((await call("GET", "/auth/check", { headers: { cookie } })).status, 401, "the proxy's check refuses the ended session");
 
     // the audit: every sign-in and every operator action, with the username, the client and the time; in the store only
     const audit = store.audit().reverse().map((e) => `${e.kind} ${e.username} ${e.client} ${e.ok ? "ok" : "refused"} ${e.detail}`);

@@ -20,6 +20,7 @@ import { Empty, Failure, Loading, Skeleton } from "../ui/states";
 import a from "./AdminPage.module.css";
 import { ClaimStatusText } from "./claims";
 import { DocumentView } from "./DocumentView";
+import { AgentsSection } from "./agents/AgentsSection";
 import s from "./pages.module.css";
 
 const SESSION_KEY = ["auth-session"];
@@ -142,7 +143,7 @@ function OperatorView() {
     <div className={s.page}>
       <PageHeader
         title="Operator"
-        meta="Review transfer proposals and open the market."
+        meta="Review transfer proposals, open the market and control the operator's agents."
         actions={
           <Button size="sm" loading={logout.isPending} onClick={() => logout.mutate()}>
             Sign out
@@ -176,6 +177,8 @@ function OperatorView() {
               <Loading />
             )}
           </section>
+
+          <AgentsSection />
         </>
       )}
     </div>

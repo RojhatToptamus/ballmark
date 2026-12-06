@@ -1,7 +1,7 @@
-// The test market maker's quoting rules (src/mm/quotes.ts).
+// The test market maker's quoting rules (agents/src/market-maker/quotes.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { needsReplace, quotes, type QuoteConfig, type QuoteInput } from "../../src/mm/quotes.ts";
+import { needsReplace, quotes, sizing, type QuoteConfig, type QuoteInput } from "../src/market-maker/quotes.ts";
 
 const E6 = 1_000_000n;
 const cfg: QuoteConfig = { spreadBps: 100, levels: 2, levelStepBps: 50, size: 20n * E6, maxPosition: 100n * E6, maxOracleAgeSlots: 600, quoteDuringAssertion: false };
@@ -53,4 +53,34 @@ test("a resting order is replaced when it is missing, filled in part or its pric
   assert.equal(needsReplace({ side: "bid", price: 4_950_000n, qty: 5n * E6 }, want, 25), true);
   assert.equal(needsReplace({ side: "bid", price: 4_955_000n, qty: 20n * E6 }, want, 25), false);
   assert.equal(needsReplace({ side: "bid", price: 4_970_000n, qty: 20n * E6 }, want, 25), true);
+});
+
+const notionals = { levelNotional: 500n * E6, inventoryCap: 8_000n * E6, resizeBps: 500 };
+
+test("sizes come from notionals: 500 test USDC per level and an 8,000 cap at mark 5 are 100 and 1,600 units", () => {
+  assert.deepEqual(sizing(5n * E6, notionals, null), { mark: 5n * E6, size: 100n * E6, maxPosition: 1_600n * E6 });
+  assert.deepEqual(sizing(0n, notionals, null), { mark: 0n, size: 0n, maxPosition: 0n });
+});
+
+test("sizes are derived again only after the mark moved more than 5% from the sizing mark", () => {
+  const first = sizing(5n * E6, notionals, null);
+  assert.equal(sizing(5_250_000n, notionals, first), first, "+5.0%: kept");
+  assert.equal(sizing(4_750_000n, notionals, first), first, "-5.0%: kept");
+  const up = sizing(5_250_001n, notionals, first);
+  assert.notEqual(up, first);
+  assert.equal(up.mark, 5_250_001n);
+  assert.equal(up.size, (500n * E6 * E6) / 5_250_001n);
+  // the reference is the sizing mark, not the last mark: two moves of 3% resize on the second
+  const a = sizing(5_150_000n, notionals, first), b = sizing(5_304_500n, notionals, a);
+  assert.equal(a, first);
+  assert.notEqual(b, first);
+});
+
+test("four levels per side at 1.0, 1.5, 2.0 and 2.5% from the mark, sized in notional, inside the ±3% band", () => {
+  const sz = sizing(5n * E6, notionals, null);
+  const r = quotes(input(), { ...cfg, levels: 4, spreadBps: 100, levelStepBps: 50, size: sz.size, maxPosition: sz.maxPosition });
+  assert.deepEqual(r.quotes.filter((q) => q.side === "bid").map((q) => q.price), [4_950_000n, 4_925_000n, 4_900_000n, 4_875_000n]);
+  assert.deepEqual(r.quotes.filter((q) => q.side === "ask").map((q) => q.price), [5_050_000n, 5_075_000n, 5_100_000n, 5_125_000n]);
+  assert.ok(r.quotes.every((q) => q.qty === 100n * E6 && q.price >= 4_850_000n && q.price <= 5_150_000n));
+  assert.ok(r.quotes.every((q) => (q.side === "bid" ? q.price < 5n * E6 : q.price > 5n * E6)), "never crosses the mark");
 });

@@ -1,0 +1,65 @@
+/* The operator's agents on the operator page: one card per agent, set apart by a subtle fill like a pending
+   proposal (AdminPage.module.css .review). */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--pad-panel);
+  border-radius: var(--radius-lg);
+  background: var(--fill-subtle);
+}
+
+.card + .card {
+  margin-top: var(--space-3);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.purpose,
+.reason,
+.log {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--text-2);
+}
+
+.reason {
+  color: var(--text);
+}
+
+.log a {
+  color: inherit;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.config {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--w-dropdown), 1fr));
+  gap: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

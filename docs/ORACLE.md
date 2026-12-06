@@ -161,8 +161,8 @@ assertion, before it recorded it, is resolved on the next start: the event scan 
 A delivered fee whose walk the guardian did not see (finished by others, superseded before the next tick, or replaced
 by an opening price) is closed as `DONE` or `REJECTED` from the feed.
 
-`deploy/README.md` describes a deployment on one server with systemd and Caddy; `scripts/market-maker.ts` is a test
-market maker that quotes only while the market trades normally.
+`deploy/README.md` describes a deployment on one server with systemd and Caddy; `agents/` runs a test market maker
+that quotes only while the market trades normally, and two activity bots.
 
 ## Trust assumptions
 

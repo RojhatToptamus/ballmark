@@ -34,19 +34,21 @@ export class ApiFailure extends Error {
   }
 }
 
-interface RequestInit { signal?: AbortSignal; body?: unknown }
+interface RequestInit { signal?: AbortSignal; body?: unknown; method?: "PATCH" }
 
 /** Reads must answer within 10 s. Writes get 60 s: a proposal makes the guardian download the document. */
 const READ_TIMEOUT_MS = 10_000;
 const WRITE_TIMEOUT_MS = 60_000;
 
-async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = {}): Promise<T> {
+/** One call of the guardian API (or of a service behind the same proxy, such as /agents): JSON in and out, decoded by
+ *  `decode`. Without a body it is a GET, with one a POST, unless `init.method` says otherwise. */
+export async function request<T>(path: string, decode: Decoder<T>, init: RequestInit = {}): Promise<T> {
   let res: Response;
   // A guardian that does not answer within the limit counts as unreachable; the caller's own abort is passed on.
   const limit = AbortSignal.timeout(init.body === undefined ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   try {
     res = await fetch(BASE + path, {
-      method: init.body === undefined ? "GET" : "POST",
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
       // the operator's session cookie (HttpOnly) goes to the app's own origin only
       credentials: "same-origin",

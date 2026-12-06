@@ -261,6 +261,14 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     const get = req.method === "GET", post = req.method === "POST";
     if (req.method === "OPTIONS") { res.writeHead(204, isPrivatePath(req.url) ? PRIVATE : CORS); return res.end(); }
     if (seg[0] === "auth" && seg.length === 2) {
+      // For the reverse proxy (Caddy forward_auth in front of the agents' control API), which passes on the browser's
+      // headers: 204 for a same-origin request with a valid operator session, 403 from another site, 401 otherwise.
+      if (get && seg[1] === "check") {
+        let status = 204;
+        try { requireSameOrigin(req, GUARDIAN.trustProxy); if (!auth.session(req)) status = 401; } catch { status = 403; }
+        res.writeHead(status, PRIVATE);
+        return res.end();
+      }
       if (get && seg[1] === "session") {
         const s = auth.session(req);
         return reply(200, (s ? { signedIn: true, username: s.username, expiresAt: new Date(s.expiresAt).toISOString() } : { signedIn: false }) satisfies AuthSession);

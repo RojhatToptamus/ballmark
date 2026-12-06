@@ -16,7 +16,13 @@ export default defineConfig(({ mode }) => {
   // host they were sent to. A remote guardian needs its own host name (TLS, virtual hosts); operator actions then fail
   // with 403 from the dev server, as from any other site.
   const local = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(guardian);
-  const proxy = { "/api": { target: guardian, changeOrigin: !local, rewrite: (p: string) => p.replace(/^\/api/, "") } };
+  // AGENTS_URL: the operator agents' control API (agents/), which production serves under /api/agents/ behind the
+  // operator check. The dev server forwards it without that check: run it only on your own machine.
+  const agents = env.AGENTS_URL || "http://127.0.0.1:8789";
+  const proxy = {
+    "/api/agents": { target: agents, rewrite: (p: string) => p.replace(/^\/api\/agents/, "") || "/" },
+    "/api": { target: guardian, changeOrigin: !local, rewrite: (p: string) => p.replace(/^\/api/, "") },
+  };
   return {
     plugins: [react()],
     resolve: {

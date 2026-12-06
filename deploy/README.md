@@ -10,8 +10,11 @@ keeps its state in SQLite and JSON files in one data directory.
 |---|---|
 | `Caddyfile` | TLS, the web app, and `/api` to the guardian |
 | `ballmark-guardian.service` | The guardian, one market |
-| `ballmark-mm.service` | The test market maker (optional) |
-| `guardian.env.example`, `mm.env.example` | The environment of the two services |
+| `ballmark-agents.service` | The test market maker and two activity bots (`agents/README.md`) |
+| `ballmark-agents-setup.service` | One-shot, without a sandbox: creates the agents' state folder and copies the RPC line of `guardian.env` into memory for them. The agents unit requires it |
+| `guardian.env.example`, `agents.env.example` | The environment of the services. The agents get only `agents.env` (the RPC endpoint), never `guardian.env` |
+| `production.env` | Non-secret tuning shipped with each release; `guardian.env` is loaded after it |
+| `services.json` | The services of a release and their health URLs, for the deploy tool |
 
 ## What you need
 
@@ -58,8 +61,8 @@ Run these steps as root on the server. Each step depends on the one before it.
 4. Copy the data directory into `/opt/ballmark/data` and the admin keypair into `/opt/ballmark/keys`, with mode 600 for
    every file and owner `ballmark`. Copy them over SSH (`scp`), never through a chat or a repository.
 
-5. Write `/opt/ballmark/guardian.env` from `guardian.env.example` (and `/opt/ballmark/mm.env` from `mm.env.example` for
-   the market maker). Set mode 600 and owner `ballmark` on both files.
+5. Write `/opt/ballmark/guardian.env` from `guardian.env.example` (and, optionally, `/opt/ballmark/agents.env` from
+   `agents.env.example`). Set mode 600 and owner `ballmark` on both files.
 
 6. Install the services and the Caddy configuration. In `deploy/Caddyfile`, replace `ballmark.example.org` with the domain
    first:
@@ -76,12 +79,8 @@ Run these steps as root on the server. Each step depends on the one before it.
    `sudo DOMAIN=<domain> MIGRATE_ID=<14 digits>-000000000000 SA_USER=<OS Login user of the deploy account> bash deploy/install-host.sh`.
    From then on, merges into `main` deploy (see "Automatic deployment").
 
-8. Market maker, optional. Fund it once, then start it:
-
-   ```bash
-   cd /opt/ballmark/app && sudo -u ballmark env $(grep -v '^#' /opt/ballmark/guardian.env | xargs) $(grep -v '^#' /opt/ballmark/mm.env | xargs) node --import tsx scripts/market-maker.ts fund 5000
-   systemctl enable --now ballmark-mm
-   ```
+8. Agents, optional: `systemctl enable --now ballmark-agents-setup ballmark-agents`. They fund themselves from the public faucet
+   (`agents/README.md`).
 
 ## Automatic deployment
 
@@ -92,7 +91,7 @@ Blockchain programs and markets are never deployed or upgraded by this: that sta
 |---|---|---|
 | 1 | GitHub Actions (`.github/workflows/ci.yml`) | On the merged revision: typecheck, unit and web tests, the chain suites on a local validator with a Sepolia fork, the browser tests. The job `ci-ok` passes only if every job passed. The web app is built here and packed with the commit into `ballmark-<time>-<sha>.tgz`. |
 | 2 | `deploy` job | Signs in to Google Cloud with Workload Identity Federation (no stored key), copies the release over SSH through IAP with OS Login, and runs `ballmark-deploy stage`: checksum, unpack into `releases/<id>`, `pnpm install`, and the release's configuration check (`GUARDIAN_CHECK_CONFIG=1`) with the server's `guardian.env`. A release whose guardian would not start on this server is refused here. The running release is not touched. |
-| 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, market maker restart, the checks below. Any failure switches back at once. |
+| 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, the background services of `deploy/services.json` (the agents) started and checked, the checks below. Any failure switches back at once. |
 | 4 | `deploy` job | Checks from outside (`ballmark-deploy check --remote`) and browser smoke tests (`web/smoke`) against the public site. Pass: `confirm`. Fail: `rollback`. |
 | 5 | `ballmark-deploy-auto.timer` (every minute) | A release on trial that is not confirmed within 20 minutes (workflow cancelled, runner lost) is checked again and confirmed or rolled back. A switch that was interrupted (killed process, VM restart) is rolled back. A deployment deferred in step 3 is applied as soon as the market is quiet, with the same checks and rollback. A freshly staged release is left to its workflow; one left staged for 30 minutes is applied. |
 
@@ -146,7 +145,7 @@ request.
 ### Operate
 
 - Status: `sudo ballmark-deploy status`, `curl https://<domain>/deploy-status.json`, the Actions run of the merge.
-- Logs: `journalctl -u ballmark-guardian -f`, `journalctl -u ballmark-mm -f`, `/opt/ballmark/deploy/deploy.log`.
+- Logs: `journalctl -u ballmark-guardian -f`, `journalctl -u ballmark-agents -f`, `/opt/ballmark/deploy/deploy.log`.
 - SSH: `gcloud compute ssh <vm> --zone <zone> --project <project> --tunnel-through-iap`. Port 22 is
   open only to Identity-Aware Proxy, and OS Login decides who may sign in.
 - Roll back to the previous release: Actions, workflow "ci", the deploy job of an older merge "Re-run", or on the
@@ -164,7 +163,7 @@ request.
 
 ### Recovery and monitoring
 
-- systemd restarts the guardian, the market maker and Caddy after any crash, without a limit, and starts them at boot.
+- systemd restarts the guardian, the agents and Caddy after any crash, without a limit, and starts them at boot.
 - Google Cloud Monitoring checks `/`, `/api/health` and `/deploy-status.json` every 5 minutes from several regions and
   sends an email when one fails from more than one region.
 - `/api/health/ops` answers 503 when the operator must act (admin SOL below 2, relay ETH below 0.01, a stale oracle, a
