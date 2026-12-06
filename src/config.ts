@@ -130,8 +130,13 @@ export const PROPOSALS = {
 export const GUARDIAN = {
   oiCapUsd: 25_000n * E6,        // nominal open-interest cap; maxOi (units) = oiCapUsd / mark
   tickMs: Number(envInt("GUARDIAN_TICK_MS", 1_000)),
-  crankSlots: 25n,               // follower update at most every ~10 s while there is premium
+  /** Follower update while there is premium, at most every GUARDIAN_CRANK_SLOTS slots (default 150, about 1 min).
+   *  EwmaOracle steps by min(dt, 4,800) / 4,800 of the premium, so a slower crank takes larger steps along almost the
+   *  same path; every crank that moves the mark is followed by a keeper run, which is the main cost. */
+  crankSlots: envInt("GUARDIAN_CRANK_SLOTS", 150),
   heartbeatSlots: 150n,          // otherwise re-send the mark every ~1 min (staleness limit is 9,000 slots)
+  /** RefreshLeg instructions per keeper transaction (one fee instead of one per position). */
+  refreshBatch: Number(envInt("GUARDIAN_REFRESH_BATCH", 15)),
   apiPort,
   apiHost: process.env.GUARDIAN_HOST || "127.0.0.1",
   /** Behind a reverse proxy: take the client address from the last X-Forwarded-For entry (the proxy's own). */
@@ -141,6 +146,16 @@ export const GUARDIAN = {
   /** Graceful stop (SIGTERM): how long the running tick and API requests may take before the process exits anyway.
    *  Keep it below the service's TimeoutStopSec. */
   stopTimeoutMs: Number(envInt("GUARDIAN_STOP_TIMEOUT_MS", 20_000)),
+};
+
+/** Operations health (GET /health/ops): the levels below which the operator must act. */
+export const OPS = {
+  minAdminLamports: envInt("OPS_MIN_ADMIN_LAMPORTS", 2 * LAMPORTS_PER_SOL),
+  minRelayWei: envInt("OPS_MIN_RELAY_WEI", 10_000_000_000_000_000n), // 0.01 ETH
+  maxOracleAgeSlots: 600,
+  /** A claim under review this long after its assertion is disputed or stuck (the challenge period is minutes). */
+  maxReviewSeconds: Number(envInt("OPS_MAX_REVIEW_SECONDS", 1_800)),
+  maxDeliverySeconds: 900,
 };
 
 /** Test-token faucet (POST /faucet). A test facility: it mints worthless test USDC from the admin key. */

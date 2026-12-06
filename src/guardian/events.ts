@@ -31,7 +31,9 @@ function remaining(before: string, after: string): string {
 export function eventMessage(b: EventBody, text?: string): string {
   if (text !== undefined) return text;
   switch (b.type) {
-    case "market_opened": return `The market opened at ${price(b.price)}; the opening auction matched ${quantity(b.matchedQty)}.`;
+    case "market_opened": return b.matchedQty === "0"
+      ? `The operator opened the market at its current mark, ${price(b.price)}. No resting orders crossed.`
+      : `The market opened at ${price(b.price)}; the opening auction matched ${quantity(b.matchedQty)}.`;
     case "oi_cap_changed": return b.maxOi === "1"
       ? "New positions are disabled: the open-interest cap is 0.000001 units, the smallest value above zero. An empty market still accepts one position of that size."
       : `The open-interest cap is now ${quantity(b.maxOi)}.`;

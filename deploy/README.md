@@ -91,7 +91,7 @@ Blockchain programs and markets are never deployed or upgraded by this: that sta
 | Step | Where | What happens |
 |---|---|---|
 | 1 | GitHub Actions (`.github/workflows/ci.yml`) | On the merged revision: typecheck, unit and web tests, the chain suites on a local validator with a Sepolia fork, the browser tests. The job `ci-ok` passes only if every job passed. The web app is built here and packed with the commit into `ballmark-<time>-<sha>.tgz`. |
-| 2 | `deploy` job | Signs in to Google Cloud with Workload Identity Federation (no stored key), copies the release over SSH through IAP with OS Login, and runs `ballmark-deploy stage`: checksum, unpack into `releases/<id>`, `pnpm install`. The running release is not touched. |
+| 2 | `deploy` job | Signs in to Google Cloud with Workload Identity Federation (no stored key), copies the release over SSH through IAP with OS Login, and runs `ballmark-deploy stage`: checksum, unpack into `releases/<id>`, `pnpm install`, and the release's configuration check (`GUARDIAN_CHECK_CONFIG=1`) with the server's `guardian.env`. A release whose guardian would not start on this server is refused here. The running release is not touched. |
 | 3 | `ballmark-deploy activate` | Waits up to 45 minutes while the market is in a transfer fixing, a deficit reset or a wind-down, or while the running guardian is unhealthy. Then: graceful guardian stop, copy of `data/` to `backups/`, atomic switch of `current`, guardian start, readiness check, atomic switch of the web app, market maker restart, the checks below. Any failure switches back at once. |
 | 4 | `deploy` job | Checks from outside (`ballmark-deploy check --remote`) and browser smoke tests (`web/smoke`) against the public site. Pass: `confirm`. Fail: `rollback`. |
 | 5 | `ballmark-deploy-auto.timer` (every minute) | A release on trial that is not confirmed within 20 minutes (workflow cancelled, runner lost) is checked again and confirmed or rolled back. A switch that was interrupted (killed process, VM restart) is rolled back. A deployment deferred in step 3 is applied as soon as the market is quiet, with the same checks and rollback. A freshly staged release is left to its workflow; one left staged for 30 minutes is applied. |
@@ -118,7 +118,20 @@ after the new guardian is ready, and the previous release's hashed assets stay a
 | `/usr/local/lib/ballmark/ballmark-deploy.mjs`, `/usr/local/sbin/ballmark-deploy` | the deploy tool | never: installed by hand with `install-host.sh` |
 
 A release may bring new systemd unit files or a new Caddyfile in `deploy/`: the switch validates and installs them and a
-rollback puts the previous ones back. A change to `ballmark-deploy.mjs` itself takes effect only after
+rollback puts the previous ones back.
+
+### Background services and settings
+
+- `deploy/services.json` lists the services a release runs besides the guardian, each with an optional loopback health
+  URL. At a switch, the tool installs their unit files, enables and restarts them after the guardian is ready, waits
+  until each stays up and its health answers `ok`, and stops and disables the services of the previous release that the
+  new one no longer lists. A rollback reverses this. A release without the file runs the market maker (`ballmark-mm`).
+- The market maker check stays relative: it is critical only if the maker quoted before the switch. A health URL that
+  reports `marketMaker: { quoting, expected }` replaces the reading of the order book.
+- `deploy/production.env` holds non-secret settings (for example tick and poll intervals) and travels with the release.
+  The units load it first, then `/opt/ballmark/guardian.env`, whose values win. Secrets stay in `guardian.env` on the
+  server; to move a setting into the repository, remove it from `guardian.env` once. The configuration check at staging
+  loads both files in the same order. A change to `ballmark-deploy.mjs` itself takes effect only after
 `sudo bash deploy/install-host.sh` on the server.
 
 ### State written by a newer release
@@ -154,6 +167,8 @@ request.
 - systemd restarts the guardian, the market maker and Caddy after any crash, without a limit, and starts them at boot.
 - Google Cloud Monitoring checks `/`, `/api/health` and `/deploy-status.json` every 5 minutes from several regions and
   sends an email when one fails from more than one region.
+- `/api/health/ops` answers 503 when the operator must act (admin SOL below 2, relay ETH below 0.01, a stale oracle, a
+  stuck transfer claim; levels in `OPS_*`). An uptime check on it turns those into the same email alert.
 - The boot disk has a daily snapshot schedule (7 kept).
 
 ## What this deployment does not give

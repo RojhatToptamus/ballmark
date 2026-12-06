@@ -165,6 +165,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | Request | Auth | Purpose |
 |---|---|---|
 | `GET /health` | — | Whether the guardian loop made progress recently; current slot; last error |
+| `GET /health/ops` | — | What the operator must act on, by category: low guardian SOL, low relay ETH, a stale oracle, a stuck transfer claim. HTTP 200 when nothing needs attention, 503 with `problems` (code and message, no amounts or identifiers) otherwise. Cached for 60 seconds |
 | `GET /config` | — | Public deployment data for browsers: cluster, RPC URL, program ids, Dex, mint, vault, market, player, risk parameters, faucet settings. No secrets |
 | `GET /markets` | — | The markets index (`MarketSummary[]`, today one entry: this deployment's market): player, phase, mark, long open interest, cap, the indexed opening, the mark 24 h ago, volume and number of trades in the last 24 h, a sparkline series `mark24h` (at most 48 points: the opening or the mark at the window's start, then the last mark per 30 minutes), `indexedSince`. The 24-hour figures are null unless the indexed history is complete for the whole window and the indexer is within 150 slots of the chain read; never partial sums. Cached for 1 second |
 | `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |
@@ -182,7 +183,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `POST /fixings/:id/review` | operator session | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
 | `POST /fixings/:id/approve` | operator session | Always refused (HTTP 409): nobody approves a fee, UMA decides |
 | `POST /fixings/:id/reject` | operator session | Drop a proposal that was not submitted |
-| `POST /admin/open` | operator session | Run the opening auction and open the market |
+| `POST /admin/open` | operator session | Run the opening auction and open the market. With `{"atMark": true}` and no crossing orders: open at the current mark (the listing price of a new market, or the last mark after a deficit reset) |
 | `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
 | `POST /auth/logout` | — | Ends the session and clears the cookie |
 | `GET /auth/session` | — | `{signedIn, username?, expiresAt?}` for the caller's cookie |
@@ -291,8 +292,8 @@ are in a USDC-like token (the prototype mints its own test token).
   (`premiumEwma`, capped at ±3%). The market's oracle authority is the EwmaOracle program. Its permissionless
   crank moves the mark by `mark × premium × min(dt, D) / D` with `D = 4,800` slots, and the core consumes the same
   share of the premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee.
-  The guardian sends the crank every 25 slots while there is premium and every 150 slots otherwise; anybody else can
-  send it too.
+  The guardian sends the crank every 150 slots (about a minute, `GUARDIAN_CRANK_SLOTS`); anybody else can send it
+  too. A slower crank takes larger steps along almost the same path, because each step uses `min(dt, D) / D`.
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
   stored with its hash. A proposal changes nothing. The operator submits it to UMA's Optimistic Oracle as an
   assertion with a bond (anybody can also assert on the contract directly). During UMA's challenge period the market
@@ -313,8 +314,8 @@ are in a USDC-like token (the prototype mints its own test token).
   zero (measured on localnet, `pnpm test:close-exact`).
 - **Deficit reset.** If a loss outgrows the loser's collateral, the market enters deficit mode. The guardian winds it
   down, closes the remaining positions at the mark (`ForceClosePair`), pays winners from what the losers paid in and
-  reopens the same market closed: `maxOi = 1` and Reopen go in one transaction. Ordinary trading resumes only with a new opening auction
-  (`POST /admin/open`). A fixing that the deficit interrupted finishes on the closed market first, and the opening is
+  reopens the same market closed: `maxOi = 1` and Reopen go in one transaction. Ordinary trading resumes only when the operator opens it
+  again (`POST /admin/open`): by auction, or at the current mark when no orders cross. A fixing that the deficit interrupted finishes on the closed market first, and the opening is
   refused until it is finished. Orders from before the reset keep resting, but they cannot fill at prices outside the
   band. `pnpm test:recovery` runs this with two guardian restarts. After the exit window, anyone can close
   the remaining positions and send `ResolveMarket`, which ends the market for good. The guardian then stops working on
@@ -464,8 +465,8 @@ Operational limits of this prototype:
 - Two browser tabs of one wallet can place limit orders into the same slot of its book within about a second: the
   LimitMatcher replaces an occupied slot without an error. The web app reserves slots within one tab; only a program
   change can close the gap between tabs.
-- The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
-  per transaction is a follow-up.
+- The keeper refreshes up to 15 positions per transaction (`GUARDIAN_REFRESH_BATCH`). If a group fails, it is sent
+  again one position at a time, so one position under its margin does not hold back the others.
 - State is kept in files and SQLite on one host. One operator account signs in with a password only (no second
   factor); its sessions are in memory. The API has no TLS of its own.
 
