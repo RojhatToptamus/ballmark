@@ -224,8 +224,9 @@ jobs:
       - name: Start the demo market with the UMA fork
         run: |
           set -euo pipefail
-          token="$(openssl rand -hex 32)"; echo "::add-mask::$token"
-          echo "ADMIN_TOKEN=$token" >> "$GITHUB_ENV"; export ADMIN_TOKEN="$token"
+          # a random operator test account for this run only (demo:localnet and the browser tests sign in with it)
+          user="ci-$(openssl rand -hex 4)"; password="$(openssl rand -hex 24)"; echo "::add-mask::$user"; echo "::add-mask::$password"
+          { echo "ADMIN_USER=$user"; echo "ADMIN_PASSWORD=$password"; } >> "$GITHUB_ENV"; export ADMIN_USER="$user" ADMIN_PASSWORD="$password"
           nohup pnpm demo:localnet "Demo Player" --uma --no-open > results/demo.log 2>&1 &
           # the production build for the preview below, while the demo market starts
           pnpm web:build && pnpm web:check-build

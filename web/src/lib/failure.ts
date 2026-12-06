@@ -26,7 +26,7 @@ export function describeFailure(e: unknown): string {
 /** One sentence for a refused write (a proposal, a decision): the guardian's own reason when it gave one. */
 export function describeRefusal(e: unknown): string {
   if (e instanceof ApiFailure && e.kind === "http") {
-    if (e.status === 401) return "The admin token was not accepted.";
+    if (e.status === 401) return "Your session ended. Sign in again.";
     if (e.reason) {
       logOnce(e);
       const text = e.reason.charAt(0).toUpperCase() + e.reason.slice(1);

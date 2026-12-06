@@ -19,7 +19,6 @@
 // real Wormhole guardians; the dispute part is left out, because nobody can decide UMA's vote there.
 //
 // The API listens on GUARDIAN_HOST:GUARDIAN_PORT and the fixture document server on GUARDIAN_PORT + 1.
-import crypto from "crypto";
 import fs from "fs";
 import http from "http";
 import path from "path";
@@ -41,10 +40,11 @@ import { parseFeed } from "../src/oracle/programs.ts";
 import { Fork } from "./evm.ts";
 import { Faucet } from "../src/guardian/faucet.ts";
 import { startApi } from "../src/guardian/api.ts";
+import { hashPassword } from "../src/guardian/auth.ts";
 import type { Activity, BookSnapshot, FaucetCooldown, FaucetResult, Health, MarkHistory, MarketEvent, MarketState, MarketSummary, Page, PublicConfig, Trade, TradingAccounts, TransferClaimView } from "../src/sdk/api-types.ts";
 import * as L from "../src/percolator/index.ts";
 import { LM } from "../src/percolator/index.ts";
-import { Report, usd, Q, near, until } from "./harness.ts";
+import { Report, usd, Q, near, until, testOperator, apiCaller } from "./harness.ts";
 
 if (CLUSTER === "custom") throw new Error("the e2e run mints test USDC from the admin key; it runs on localnet or devnet only");
 const r = new Report();
@@ -86,21 +86,18 @@ out(`- market \`${d.market.toBase58()}\` (CreateMarket \`${d.signatures.createMa
 let mk = await c.market();
 check(mk.imBps === 10_000n && mk.maxOi === 1n && mk.status === L.STATUS.ACTIVE, `market created 1x (imBps ${mk.imBps}) and closed (maxOi ${mk.maxOi}); placeholder price ${usd(mk.markPrice)}`);
 
-const ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
+const OPERATOR = testOperator();
 const oracle = new UmaTransferOracle(DATA, d.market, { evm, vaas, emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations });
 const g = new Guardian(chain, d, admin, oracle, DATA, (s) => console.log(s));
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
-const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, adminToken: ADMIN_TOKEN, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });
+const api = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, { ...FAUCET, perIpPerHour: 1_000 }) });
 g.start();
 const API = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
 const DOCS = `http://127.0.0.1:${GUARDIAN.apiPort + 1}`;
 // The guardian downloads a document from a private address only on a local validator, so elsewhere it is uploaded.
 const fixture = fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt"));
 const document = CLUSTER === "localnet" ? { documentUrl: `${DOCS}/sample-disclosure.txt` } : { documentBase64: fixture.toString("base64"), documentContentType: "text/plain; charset=utf-8" };
-const call = async (method: string, p: string, body?: unknown, adminAuth = false) => {
-  const res = await fetch(API + p, { method, headers: { "content-type": "application/json", ...(adminAuth ? { "x-admin-token": ADMIN_TOKEN } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { status: res.status, body: await res.json() as any };
-};
+const call = apiCaller(API, OPERATOR);
 // the fixture document is served over HTTP so that the oracle really downloads it
 const docServer = http.createServer((_q, res) => { res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }); res.end(fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt"))); }).listen(GUARDIAN.apiPort + 1, "127.0.0.1");
 
@@ -167,7 +164,7 @@ out("\n## 4. Opening auction");
 check((await chain.simulate(await c.bilateralIxs(alice, bob, 0, Q(1)))) === 114, "before the opening the core rejects opening a position (114 oiLimitExceeded)");
 await c.placeOrder(alice, { index: 0, side: "bid", price: Q(5.1), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
 await c.placeOrder(bob, { index: 0, side: "ask", price: Q(4.9), qty: Q(200), flags: LM.FLAG.PRICE_IMPROVE });
-check((await call("POST", "/admin/open")).status === 401, "an opening request without the admin token is rejected (HTTP 401)");
+check((await call("POST", "/admin/open")).status === 401, "an opening request without a session is rejected (HTTP 401)");
 const opening = await call("POST", "/admin/open", {}, true);
 mk = await c.market();
 check(opening.status === 200 && mk.markPrice === Q(5) && mk.maxOi === Q(5000), `auction: bid 5.10 and ask 4.90 → mark ${usd(mk.markPrice)}; open-interest cap ${usd(mk.maxOi)} units (25,000 USDC / mark)`);
@@ -226,7 +223,7 @@ await ticks(3);
 mk = await c.market();
 check(mk.maxOi !== 1n && mk.markPrice < Q(5.01) && oracle.get(id)!.status === "PROPOSED", "a proposal alone changes nothing: after 3 guardian ticks the mark and the cap are unchanged, status PROPOSED");
 check((await call("POST", `/fixings/${id}/approve`, {}, true)).status === 409, "nobody can approve a fee: POST /fixings/:id/approve is refused (HTTP 409); UMA decides");
-check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a non-admin cannot have the guardian submit the proposal (HTTP 401)");
+check((await call("POST", `/fixings/${id}/review`, {})).status === 401, "a caller without the operator session cannot have the guardian submit the proposal (HTTP 401)");
 const reviewed = (await call("POST", `/fixings/${id}/review`, { note: "document checked; submitting to UMA" }, true)).body as TransferClaimView;
 const onUma = await evm.assertion(reviewed.uma?.assertionId ?? "0x");
 check(reviewed.status === "UNDER_REVIEW" && onUma !== null && onUma.feeEur === F && onUma.market.equals(d.market.toBuffer()) && !onUma.resolved && reviewed.uma!.challengeEndsAt === onUma.expiresAt,
