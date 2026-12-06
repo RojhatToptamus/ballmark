@@ -23,7 +23,7 @@ Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server:
 - Environment: the release's `deploy/production.env` (non-secret tuning), the RPC endpoint, and the optional
   `/opt/ballmark/agents.env`, which wins. `deploy/ballmark-agents-setup.service`, a
   one-shot unit without a sandbox that the agents unit requires, creates `data/agents/` and copies the `SOLANA_RPC_URL`
-  line of `guardian.env` into `/run/ballmark-agents-env/rpc.env` (memory only, mode 600). `guardian.env` itself is not
+  line of `guardian.env` into `/run/ballmark-agents-env/rpc.env` (memory only, root only). `guardian.env` itself is not
   loaded and not readable by the agents. The log names the RPC source the agents chose, never its address.
 - Files: `guardian.env`, `/opt/ballmark/keys` and the backups are inaccessible. Of `/opt/ballmark/data` the agents see
   only `data/agents/` (read and write: their state, configuration, bot keys and the disclosure file) and the maker's key

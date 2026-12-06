@@ -2,7 +2,8 @@
 # - the agents' own state folder /opt/ballmark/data/agents, which the agents unit binds into its namespace (systemd
 #   sets up that namespace for every step of the agents unit, also for root steps, so the folder must exist first);
 # - the RPC endpoint: the SOLANA_RPC_URL line of guardian.env, copied verbatim into /run/ballmark-agents-env/rpc.env
-#   (memory only, mode 600, owner ballmark). systemd reads it when it starts the agents; they cannot read guardian.env.
+#   (memory only, root only: created under umask 077 in a 0700 folder). systemd reads it as root when it starts the
+#   agents; the agents process can read neither this file nor guardian.env.
 # A oneshot that stays active. The agents unit requires it, so restarting this unit restarts the agents, which is how
 # a changed endpoint takes effect: systemctl restart ballmark-agents-setup.
 [Unit]
@@ -12,9 +13,9 @@ Description=Ballmark agents: state folder and RPC endpoint
 Type=oneshot
 RemainAfterExit=yes
 RuntimeDirectory=ballmark-agents-env
-RuntimeDirectoryMode=0755
+RuntimeDirectoryMode=0700
 ExecStart=/usr/bin/install -d -o ballmark -g ballmark -m 700 /opt/ballmark/data/agents
-ExecStart=/bin/sh -c 'grep -E "^SOLANA_RPC_URL=" /opt/ballmark/guardian.env > /run/ballmark-agents-env/rpc.env || true; chown ballmark: /run/ballmark-agents-env/rpc.env; chmod 600 /run/ballmark-agents-env/rpc.env'
+ExecStart=/bin/sh -c 'umask 077; grep -E "^SOLANA_RPC_URL=" /opt/ballmark/guardian.env > /run/ballmark-agents-env/rpc.env || true'
 
 [Install]
 WantedBy=multi-user.target

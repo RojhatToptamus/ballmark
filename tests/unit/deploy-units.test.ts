@@ -55,6 +55,13 @@ test("what a sandboxed unit binds or reads from /run is made by a unit it requir
   }
 });
 
+test("the RPC line is written root-only from the start", () => {
+  const s = readUnit("ballmark-agents-setup");
+  assert.deepEqual(s.get("RuntimeDirectoryMode"), ["0700"]);
+  const copy = (s.get("ExecStart") ?? []).find((v) => v.includes("rpc.env"))!;
+  assert.match(copy, /^\/bin\/sh -c 'umask 077; /, "the file is created mode 600, never readable by others for a moment");
+});
+
 test("the agents never load guardian.env and cannot read it", () => {
   const u = readUnit("ballmark-agents");
   assert.ok(!(u.get("EnvironmentFile") ?? []).some((f) => f.includes("guardian.env")));
