@@ -6,6 +6,7 @@ import { networkLabel } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useHealth, useMarketState } from "../network/queries";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
+import { Skeleton } from "../ui/states";
 import s from "./NetworkControl.module.css";
 
 type Tone = "ok" | "warn" | "down" | "idle";
@@ -49,9 +50,17 @@ export function NetworkControl() {
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" className={s.trigger} data-alert={alert} data-tone={status.tone} aria-label={`${name}, test network. ${status.text}. Connection details`}>
-          <span className={s.dot} aria-hidden="true" />
-          <span className={s.name}>{name}</span>
+          {/* The state's word comes first: the slot is reserved for it, so the dot and the name never move. */}
           {alert && <span className={s.state}>{status.short}</span>}
+          {/* Until the configuration names the network, one placeholder holds the place of the dot and the name. */}
+          {config.isPending && network === null ? (
+            <Skeleton width="calc(6ch + var(--space-4))" className={s.nameSkeleton} />
+          ) : (
+            <>
+              <span className={s.dot} aria-hidden="true" />
+              <span className={s.name}>{name}</span>
+            </>
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent label="Connection">

@@ -184,7 +184,9 @@
   --w-equity: 136px;
   --w-wallet: 172px;
   --w-wallet-compact: 104px;
-  --w-network: 112px;
+  /* The network control at its widest state, "Localnet Delayed", so a warning appearing moves nothing. */
+  --w-network: 160px;
+  /* Below 1024 px the network control shows the name only. */
   --w-network-compact: 96px;
   --w-address: 120px;
   --col-price: 112px;

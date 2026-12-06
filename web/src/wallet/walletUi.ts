@@ -13,6 +13,18 @@ export interface WalletUi {
   error: WalletError | null;
 }
 
+/** Where the wallet adapter stores the name of the last connected wallet; it reconnects to it on the next visit. */
+export const WALLET_STORAGE_KEY = "ballmark.wallet";
+
+/** Whether a wallet connected on an earlier visit, so the adapter will try to reconnect to it. */
+export function hasStoredWallet(): boolean {
+  try {
+    return localStorage.getItem(WALLET_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export const WalletUiContext = createContext<WalletUi | null>(null);
 
 export function useWalletUi(): WalletUi {
