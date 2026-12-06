@@ -55,6 +55,13 @@ test("what a sandboxed unit binds or reads from /run is made by a unit it requir
   }
 });
 
+test("a hidden path inside a temporary file system is optional (\"-\"), or the namespace fails", () => {
+  for (const s of services) {
+    const u = readUnit(s), tmp = words(u, "TemporaryFileSystem").map((t) => t.replace(/:.*$/, ""));
+    for (const p of words(u, "InaccessiblePaths")) if (tmp.some((t) => p.startsWith(`${t}/`))) assert.ok(false, `${s}: ${p} lies inside ${tmp.join(", ")}; prefix it with -`);
+  }
+});
+
 test("the RPC line is written root-only from the start", () => {
   const s = readUnit("ballmark-agents-setup");
   assert.deepEqual(s.get("RuntimeDirectoryMode"), ["0700"]);
