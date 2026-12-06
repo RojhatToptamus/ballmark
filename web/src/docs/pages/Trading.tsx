@@ -6,7 +6,7 @@ export function Trading() {
   return (
     <DocPage
       title="Trading"
-      lead="How prices, orders, collateral and costs work. One example runs through these pages: Ana, Ben and Cem open positions when the market opens at 5.00."
+      lead="How prices, orders, collateral and costs work. One example runs through these pages: Alice, Bob and Charlie open positions when the market opens at 5.00."
     >
       <Section id="prices" title="Four prices">
         <div className={s.tableWrap}>
@@ -63,12 +63,12 @@ export function Trading() {
           most units can trade between different wallets, sets the mark there and raises the open-interest cap.
         </p>
         <p>
-          In the example, Ana bids for <N>300</N> units at <N>5.00</N>, Ben offers <N>200</N> at <N>4.90</N> and Cem offers{" "}
+          In the example, Alice bids for <N>300</N> units at <N>5.00</N>, Bob offers <N>200</N> at <N>4.90</N> and Charlie offers{" "}
           <N>100</N> at <N>5.00</N>. All <N>300</N> units can trade at <N>5.00</N>, so the market opens there.
         </p>
         <p>
           The auction sets the price. It does not fill orders. Orders placed before the opening fill at the opening price when
-          someone takes them, here Ana with one market order. Each side pays the <N>0.2%</N> trade fee.
+          someone takes them, here Alice with one market order. Each side pays the <N>0.2%</N> trade fee.
         </p>
       </Section>
 
@@ -105,8 +105,8 @@ export function Trading() {
           </table>
         </div>
         <p>
-          Profit and loss is size × the change of the mark. If the mark moves from <N>5.00</N> to <N>6.00</N>, Ana gains{" "}
-          <N>300</N>, Ben loses <N>200</N> and Cem loses <N>100</N>. Your realized profit can be withdrawn while the position stays
+          Profit and loss is size × the change of the mark. If the mark moves from <N>5.00</N> to <N>6.00</N>, Alice gains{" "}
+          <N>300</N>, Bob loses <N>200</N> and Charlie loses <N>100</N>. Your realized profit can be withdrawn while the position stays
           open.
         </p>
         <p>
@@ -118,7 +118,7 @@ export function Trading() {
 
       <Section id="costs" title="What a fill costs">
         <p>
-          Ana, Ben and Cem traded at the mark and paid only the trade fee. A fill away from the mark costs more. Say Dan buys{" "}
+          Alice, Bob and Charlie traded at the mark and paid only the trade fee. A fill away from the mark costs more. Say Dan buys{" "}
           <N>40</N> units at <N>{mark(DAN.exec)}</N>, the top of the band, while <N>300</N> units are open:
         </p>
         <div className={s.tableWrap}>

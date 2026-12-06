@@ -58,22 +58,22 @@ export function TransferFees() {
           moves the mark at most 3% toward the fee. After each step the keeper settles positions and liquidates those below their
           maintenance margin. From <N>5.00</N> to <N>10.00</N> this takes {WALK.length - 1} updates.
         </p>
-        <Figure caption={`A fee of $10 million arrives while the mark is 5.00. Ben (short 200) loses ${usd(FIXING.benLoss)} and stays open. Cem (short 100) passes the liquidation level at update ${FIXING.step}.`}>
+        <Figure caption={`A fee of $10 million arrives while the mark is 5.00. Bob (short 200) loses ${usd(FIXING.bobLoss)} and stays open. Charlie (short 100) passes the liquidation level at update ${FIXING.step}.`}>
           <WalkChart />
         </Figure>
         <ol>
           <li>
-            At <N>{mark(FIXING.at)}</N>, Cem's equity of <N>{usd(FIXING.cemEquityAt)}</N> is below the maintenance margin of{" "}
-            <N>{usd(FIXING.cemMmAt)}</N>. The keeper closes Cem's short at the mark. Cem pays <N>{usd(FIXING.liqFee)}</N> and keeps{" "}
-            <N>{usd(FIXING.cemLeft)}</N>.
+            At <N>{mark(FIXING.at)}</N>, Charlie's equity of <N>{usd(FIXING.charlieEquityAt)}</N> is below the maintenance margin of{" "}
+            <N>{usd(FIXING.charlieMmAt)}</N>. The keeper closes Charlie's short at the mark. Charlie pays <N>{usd(FIXING.liqFee)}</N> and keeps{" "}
+            <N>{usd(FIXING.charlieLeft)}</N>.
           </li>
           <li>
-            Nobody takes Cem's short over, so <D to="/docs/liquidation#adl">ADL</D> cuts Ana's long from <N>300</N> to{" "}
-            <N>200</N> units. Ana keeps the <N>{usd(FIXING.anaFirst)}</N> earned so far.
+            Nobody takes Charlie's short over, so <D to="/docs/liquidation#adl">ADL</D> cuts Alice's long from <N>300</N> to{" "}
+            <N>200</N> units. Alice keeps the <N>{usd(FIXING.aliceFirst)}</N> earned so far.
           </li>
           <li>
-            The remaining 200 units gain <N>{usd(FIXING.anaSecond)}</N> up to the fee. Ana's profit is{" "}
-            <N>{usd(FIXING.anaProfit)}</N>, not <N>{usd(FIXING.anaFull)}</N>, which is exactly what Ben and Cem lost.
+            The remaining 200 units gain <N>{usd(FIXING.aliceSecond)}</N> up to the fee. Alice's profit is{" "}
+            <N>{usd(FIXING.aliceProfit)}</N>, not <N>{usd(FIXING.aliceFull)}</N>, which is exactly what Bob and Charlie lost.
           </li>
         </ol>
         <p>
