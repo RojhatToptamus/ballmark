@@ -81,6 +81,16 @@ export interface PublicConfig {
 export interface OperatorAccount { wallet: Base58; label: string; role: "market-maker" | "activity-bot"; purpose: string }
 /** `autoSubmit`: proposals go to UMA without an operator decision, if the fee is between `minFeeBps` and `maxFeeBps`
  *  of the mark (10,000 = the mark), no other fee is on its way, and `cooldownSeconds` have passed since the last fixing. */
+/** The operator's switch for self-service transfer fees, as stored. */
+export interface DemoSwitch { enabled: boolean; changedAt: string | null; changedBy: string | null }
+/** GET /admin/demo-transfers (operator session): the switch, the fixed limits and the usage against them. `active`: the
+ *  switch is on and the player is fictional. `relay`: the guardian has an EVM connection. Wei as integer strings. */
+export interface DemoTransfersState extends DemoSwitch {
+  fictional: boolean; active: boolean; relay: boolean;
+  limits: { maxPerDay: number; maxWeiPerDay: U64; maxOpenBonds: number; minFeeBps: number; maxFeeBps: number; cooldownSeconds: number };
+  usage: { submissions24h: number; weiSpent24h: U64; openBonds: number };
+}
+
 export interface TransferRulesInfo { autoSubmit: boolean; minFeeBps: number; maxFeeBps: number; cooldownSeconds: number }
 
 /** The on-chain oracle of the market and the EVM contract its feed accepts fees from. Addresses only. */
@@ -333,6 +343,8 @@ export interface TransferClaimView {
   status: ClaimStatus;
   history: { at: string; status: ClaimStatus; by: string; note?: string }[];
   execution: { fromMark: U64 | null; startedSlot: number | null; finishedSlot: number | null; steps: number | null } | null;
+  /** Submitted by the guardian on its own (self-service on a demo market). Absent from older guardians. */
+  selfService?: boolean;
   /** The assertion on UMA's Optimistic Oracle, once the claim was submitted; null for a proposal. Times in unix seconds. */
   uma: { assertionId: string; asserter: string; assertedAt: number; challengeEndsAt: number; txHash: string; block: number;
     disputed: boolean; wormholeSequence: string | null; delivered: boolean } | null;

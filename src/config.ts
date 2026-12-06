@@ -164,6 +164,10 @@ export const DEMO_TRANSFERS = {
   minFactorBps: envInt("DEMO_FEE_MIN_BPS", 5_000),   // 0.5 times the mark
   maxFactorBps: envInt("DEMO_FEE_MAX_BPS", 20_000),  // 2 times the mark
   cooldownSeconds: Number(envInt("DEMO_FEE_COOLDOWN_SECONDS", 1_800)),
+  /** Submissions, EVM fees (wei) and outstanding bonds the self-service may use (24-hour windows for the first two). */
+  maxPerDay: Number(envInt("DEMO_FEE_MAX_PER_DAY", 6)),
+  maxWeiPerDay: envInt("DEMO_FEE_MAX_WEI_PER_DAY", 20_000_000_000_000_000n), // 0.02 ETH
+  maxOpenBonds: Number(envInt("DEMO_FEE_MAX_OPEN_BONDS", 2)),
 };
 
 /** Test-token faucet (POST /faucet). A test facility: it mints worthless test USDC from the admin key. */

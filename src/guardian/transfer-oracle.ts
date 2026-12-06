@@ -15,7 +15,7 @@ import path from "path";
 import crypto from "crypto";
 import type { PublicKey } from "@solana/web3.js";
 import { CLUSTER, DOCUMENTS_ALLOW_PRIVATE_HOSTS, E6, GUARDIAN, PROPOSALS } from "../config.ts";
-import type { AssertedEvent, EvmOracle } from "../oracle/evm.ts";
+import type { AssertedEvent, EvmOracle, FeeMeter } from "../oracle/evm.ts";
 import type { VaaSource } from "../oracle/wormhole.ts";
 import * as L from "../percolator/index.ts";
 import { downloadDocument } from "./download.ts";
@@ -37,6 +37,11 @@ export interface TransferClaim {
   execution?: { fromMark?: string; startedSlot?: string; finishedSlot?: string; steps?: number };
   /** The assertion on UMA, from the moment it exists. */
   uma?: UmaAssertion;
+  /** Submitted by the guardian on its own (self-service on a demo market, demo-transfers.ts): recorded before the
+   *  assertion is sent, so that a restart in between still counts it. */
+  selfService?: { requestedAt: string };
+  /** Fees of the EVM transactions the guardian sent for this claim, in wei, from their receipts. */
+  evmFees?: { at: string; wei: string }[];
 }
 export interface UmaAssertion {
   assertionId: string; asserter: string; assertedAt: number; challengeEndsAt: number; txHash: string; block: number;
@@ -59,7 +64,7 @@ export interface TransferOracle {
   byAssertion(assertionId: string): TransferClaim | undefined;
   /** REVIEW: the operator submits a proposal to UMA as an assertion and posts the bond (PROPOSED → UNDER_REVIEW).
    *  REJECT: the operator drops a proposal that was not submitted. APPROVE does not exist: UMA decides. */
-  decide(id: string, decision: "REVIEW" | "APPROVE" | "REJECT", by: string, note?: string): Promise<TransferClaim>;
+  decide(id: string, decision: "REVIEW" | "APPROVE" | "REJECT", by: string, note?: string, opts?: { selfService?: boolean }): Promise<TransferClaim>;
   /** The claim to show as the market's current one: a fixing in progress, else a verified fee on its way, else an
    *  assertion in its challenge period. */
   active(): TransferClaim | undefined;
@@ -85,6 +90,7 @@ export function claimView(c: TransferClaim): TransferClaimView {
     id: c.id, player: c.player, feeEur: c.feeEur, source: c.source, proposer: c.proposer, proposedAt: c.proposedAt,
     document, status: c.status, history: c.history, uma: c.uma ? { ...c.uma } : null,
     execution: e ? { fromMark: e.fromMark ?? null, startedSlot: slot(e.startedSlot), finishedSlot: slot(e.finishedSlot), steps: e.steps ?? null } : null,
+    selfService: c.selfService !== undefined,
   };
 }
 
@@ -208,7 +214,13 @@ export class UmaTransferOracle implements TransferOracle {
   private uma(e: AssertedEvent, challengeSeconds: number): UmaAssertion {
     return { assertionId: e.assertionId, asserter: e.asserter, assertedAt: e.assertedAt, challengeEndsAt: e.assertedAt + challengeSeconds, txHash: e.txHash, block: e.block, disputed: false, wormholeSequence: null, delivered: false };
   }
-  async decide(id: string, decision: "REVIEW" | "APPROVE" | "REJECT", by: string, note?: string) {
+  /** Record the fees a call spent on a claim. */
+  private charge(c: TransferClaim, meter: FeeMeter) {
+    if (meter.wei <= 0n) return;
+    (c.evmFees ??= []).push({ at: new Date().toISOString(), wei: meter.wei.toString() });
+    this.save();
+  }
+  async decide(id: string, decision: "REVIEW" | "APPROVE" | "REJECT", by: string, note?: string, opts: { selfService?: boolean } = {}) {
     const c = this.must(id);
     if (decision === "APPROVE") throw new RequestError("a transfer fee is not approved here: UMA decides. Take the proposal under review to submit it to UMA", 409);
     if (decision === "REJECT") {
@@ -220,10 +232,12 @@ export class UmaTransferOracle implements TransferOracle {
     const problem = feeProblem(BigInt(c.feeEur));
     if (problem) throw new RequestError(`${problem}; drop this proposal instead`, 409);
     const { evm } = this.link, { liveness } = await evm.info();
+    if (opts.selfService) { c.selfService = { requestedAt: new Date().toISOString() }; this.save(); }
     this.submitting.add(c.id);
     let e: AssertedEvent;
-    try { e = await evm.assert(this.market, BigInt(c.feeEur), c.player, evidenceOf(c)); }
-    finally { this.submitting.delete(c.id); }
+    const meter: FeeMeter = { wei: 0n };
+    try { e = await evm.assert(this.market, BigInt(c.feeEur), c.player, evidenceOf(c), meter); }
+    finally { this.submitting.delete(c.id); this.charge(c, meter); }
     // The event scan may have taken the assertion up while the transaction confirmed: it then belongs to this claim.
     if (c.uma?.assertionId.toLowerCase() === e.assertionId.toLowerCase()) return c;
     c.uma = this.uma(e, liveness);
@@ -301,13 +315,16 @@ export class UmaTransferOracle implements TransferOracle {
       this.changed(c, "disputed");
     }
     if (!a.resolved) {
-      if (!(await l.evm.settle(u.assertionId))) return; // the challenge period runs, or the vote is not in
+      const meter: FeeMeter = { wei: 0n };
+      const settled = await l.evm.settle(u.assertionId, meter).finally(() => this.charge(c, meter));
+      if (!settled) return; // the challenge period runs, or the vote is not in
       a = (await l.evm.assertion(u.assertionId))!;
     }
     if (!a.truthful) { this.move(c, "REJECTED", "UMA", "UMA resolved the assertion as not true"); return; }
     if (c.status === "UNDER_REVIEW") this.move(c, "APPROVED", "UMA", a.disputed ? "UMA's vote confirmed the assertion" : "the challenge period ended without a dispute");
     if (u.wormholeSequence === null) {
-      const seq = a.published ? await l.evm.publishedSequence(u.assertionId, u.block) : await l.evm.publish(u.assertionId);
+      const meter: FeeMeter = { wei: 0n };
+      const seq = a.published ? await l.evm.publishedSequence(u.assertionId, u.block) : await l.evm.publish(u.assertionId, meter).finally(() => this.charge(c, meter));
       if (seq === null) return;
       u.wormholeSequence = seq.toString(); this.save();
     }
