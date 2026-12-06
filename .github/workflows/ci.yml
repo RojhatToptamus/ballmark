@@ -138,7 +138,9 @@ jobs:
 
   programs:
     needs: changes
-    if: needs.changes.outputs.chain == 'true' || needs.changes.outputs.web == 'true'
+    # Also on every push to main, when the suites are reused: caches are per branch, and pull requests read main's,
+    # so main must save the ELF cache of every program change. ci-ok needs this job only when the suites run.
+    if: needs.changes.outputs.chain == 'true' || needs.changes.outputs.web == 'true' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -149,6 +151,11 @@ jobs:
         with:
           path: programs/elf
           key: elf-v1-${{ hashFiles('programs/build.sh', 'programs/patches/**', 'programs/oracle/**', 'programs/SHA256SUMS') }}
+      - name: Swap space for the Lean build (lean-svm's proofs exceed the runner's memory)
+        if: steps.elf.outputs.cache-hit != 'true'
+        run: |
+          sudo fallocate -l 6G /mnt/lean-swap && sudo chmod 600 /mnt/lean-swap && sudo mkswap /mnt/lean-swap >/dev/null && sudo swapon /mnt/lean-swap
+          free -m
       - name: Build the programs (Lean), only when their inputs changed
         if: steps.elf.outputs.cache-hit != 'true'
         run: bash programs/build.sh
