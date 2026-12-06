@@ -21,8 +21,8 @@ keeps its state in SQLite and JSON files in one data directory.
 - A server with 2 vCPU, 2 to 4 GB of memory and 20 GB of disk, running Debian 12 or Ubuntu 24.04, with ports 80 and 443
   open. The guardian does not run a validator, so a small virtual server is enough.
 - A domain name, or a subdomain, with an A record (and an AAAA record if the server has IPv6) that points at the server.
-- A private devnet RPC endpoint for the guardian. The public endpoint limits the request rate (see "Devnet" in the
-  top-level `README.md`).
+- A private devnet RPC endpoint for the guardian. The public endpoint limits the request rate (see "Devnet" in
+  [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md)).
 - A Sepolia RPC endpoint for the relay.
 - The deployment's data directory (`deployment.devnet.json`, `programs.devnet.json` and the stores) and the admin
   keypair of the market, from the machine that ran `pnpm bootstrap`.
