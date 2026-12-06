@@ -23,7 +23,11 @@ const NAV = [
   { to: "/", label: "Markets", match: (p: string) => p === "/" || p.startsWith("/markets") },
   { to: "/portfolio", label: "Portfolio", match: (p: string) => p.startsWith("/portfolio") },
   { to: "/transfers", label: "Transfers", match: (p: string) => p.startsWith("/transfers") },
+  { to: "/docs", label: "Docs", match: (p: string) => p.startsWith("/docs") },
 ];
+
+/** The documentation needs no network: it renders even when the RPC node or the guardian does not answer. */
+const ungated = (pathname: string) => pathname === "/docs" || pathname.startsWith("/docs/");
 
 export function AppShell() {
   const { pathname } = useLocation();
@@ -56,13 +60,19 @@ export function AppShell() {
         </div>
       </header>
       <main id="content" className={s.main} tabIndex={-1}>
-        <PageGate apiProblem={apiAddressProblem}>
-          <RegionBoundary key={pathname} name="This page">
-            <div className={s.route}>
-              <Outlet />
-            </div>
+        {ungated(pathname) ? (
+          <RegionBoundary name="This page">
+            <Outlet />
           </RegionBoundary>
-        </PageGate>
+        ) : (
+          <PageGate apiProblem={apiAddressProblem}>
+            <RegionBoundary key={pathname} name="This page">
+              <div className={s.route}>
+                <Outlet />
+              </div>
+            </RegionBoundary>
+          </PageGate>
+        )}
       </main>
       <footer className={s.footer}>
         <div className={s.footerInner}>
@@ -77,6 +87,11 @@ export function AppShell() {
 function FooterLinks() {
   return (
     <ul className={s.footerLinks}>
+      <li>
+        <Link to="/docs" className={s.quietLink}>
+          Docs
+        </Link>
+      </li>
       <li>
         <DisclosureLink />
       </li>

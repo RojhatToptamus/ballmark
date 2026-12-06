@@ -1,0 +1,437 @@
+/* Documentation (DESIGN.md section 0): text on the page tone, figures on panels, no lines, no cards. Reading text is
+   16/24 in a 640 px column; tables and captions use the body and caption sizes. */
+
+.layout {
+  display: grid;
+  grid-template-columns: var(--w-docs-nav) minmax(0, var(--w-docs));
+  gap: var(--space-12);
+  justify-content: center;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 0 var(--gutter) var(--space-16);
+}
+
+/* ---- page list */
+.sidebar {
+  position: sticky;
+  top: calc(var(--header-h) + var(--space-8));
+  align-self: start;
+  padding-top: var(--space-8);
+}
+
+.navTitle {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+}
+
+.sidebar .navTitle {
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.navLink[data-active="true"] {
+  background: var(--fill);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .navLink:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .navLink[data-active="true"]:hover {
+    background: var(--fill);
+  }
+}
+
+.phoneMenu {
+  display: none;
+}
+
+/* ---- article */
+.article {
+  min-width: 0;
+}
+
+.pageHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-8) 0 var(--space-6);
+}
+
+.title {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  font-weight: var(--weight-semibold);
+}
+
+.lead {
+  color: var(--text-2);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  max-width: var(--w-prose);
+}
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  color: var(--text-2);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+}
+
+.prose > p,
+.prose > ul,
+.prose > ol,
+.section > p,
+.section > ul,
+.section > ol {
+  max-width: var(--w-prose);
+}
+
+.prose strong {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.prose ul,
+.prose ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-6);
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}
+
+.prose li::marker {
+  color: var(--text-3);
+}
+
+.prose code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--fill);
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-8);
+}
+
+.h2 {
+  color: var(--text);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  font-weight: var(--weight-semibold);
+  scroll-margin-top: calc(var(--header-h) + var(--space-6));
+}
+
+.h3 {
+  padding-top: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+  font-weight: var(--weight-medium);
+  scroll-margin-top: calc(var(--header-h) + var(--space-6));
+}
+
+.anchor {
+  color: inherit;
+}
+
+.anchor::after {
+  content: "#";
+  margin-left: var(--space-2);
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .anchor:hover {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .anchor:hover::after {
+    opacity: 1;
+  }
+}
+
+.anchor:focus-visible::after {
+  opacity: 1;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.formula {
+  max-width: var(--w-prose);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--fill-subtle);
+  color: var(--text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- figures: a panel on the page tone */
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--pad-panel);
+  border-radius: var(--radius-xl);
+  background: var(--surface-panel);
+}
+
+.caption {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+/* ---- notes: fill, no border */
+.risk,
+.testnet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: var(--w-prose);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.risk {
+  background: var(--warning-tint);
+  color: var(--text);
+}
+
+.testnet {
+  background: var(--fill);
+  color: var(--text-2);
+}
+
+.noteTitle {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+/* ---- tables: no lines (DESIGN.md 0.5); space and a quiet header separate */
+.tableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.table td {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-2);
+  vertical-align: top;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+}
+
+.table td:first-child {
+  color: var(--text);
+}
+
+.table tbody tr:nth-child(even) td {
+  background: var(--fill-subtle);
+}
+
+.table tbody tr:nth-child(even) td:first-child {
+  padding-left: var(--space-2);
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.table tbody tr:nth-child(odd) td:first-child {
+  padding-left: var(--space-2);
+}
+
+.table th:first-child {
+  padding-left: var(--space-2);
+}
+
+.table tbody tr:nth-child(even) td:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.wide {
+  min-width: var(--w-dialog-md);
+}
+
+.right {
+  text-align: right !important;
+}
+
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.live {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+/* ---- previous and next */
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: var(--w-docs);
+  margin-top: var(--space-16);
+}
+
+.pagerLink {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.pagerNext {
+  margin-left: auto;
+  text-align: right;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pagerLink:hover {
+    background: var(--fill-hover);
+    color: var(--text);
+    text-decoration: none;
+  }
+}
+
+.pagerLabel {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-regular);
+}
+
+/* ---- narrow screens: the page list becomes a menu above the article */
+@media (width < 64rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .phoneMenu {
+    display: block;
+    margin-top: var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--surface-panel);
+  }
+
+  .phoneMenu[open] {
+    padding-bottom: var(--space-2);
+  }
+
+  .phoneMenu nav {
+    padding: 0 var(--space-2);
+  }
+
+  .phoneSummary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--control-lg);
+    padding: 0 var(--space-4);
+    color: var(--text);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .phoneSummary::-webkit-details-marker {
+    display: none;
+  }
+
+  .phoneSummary::after {
+    content: "";
+    width: var(--space-2);
+    height: var(--space-2);
+    margin-left: auto;
+    border-right: var(--rule) solid var(--icon);
+    border-bottom: var(--rule) solid var(--icon);
+    transform: rotate(45deg) translateY(calc(-1 * var(--inset)));
+  }
+
+  .phoneMenu[open] .phoneSummary::after {
+    transform: rotate(225deg);
+  }
+}

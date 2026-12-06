@@ -187,6 +187,9 @@
   --w-tooltip: 280px;
   --w-drawer: 320px;
   --w-prose: 640px;
+  /* Documentation: the page list and the article column (text stays at --w-prose, figures use the column). */
+  --w-docs-nav: 208px;
+  --w-docs: 720px;
   --w-field: 360px;
   --w-fact: 256px;
   --w-search: 280px;
