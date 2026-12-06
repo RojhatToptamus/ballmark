@@ -215,7 +215,7 @@ test("a keeper liquidation shows its size and ADL only if it executed as simulat
   store.setLiquidation("sig12", details("2000000")); // the executed fee differs from the simulation
   await ix.poll();
   const ev = store.events({ limit: 50 }).items, at = (sig: string, type: string) => ev.filter((e) => e.signature === sig && e.type === type);
-  assert.equal(at("sig11", "liquidation")[0]?.message, "A position of 95 units was liquidated at the mark €5.00m; liquidation fee 1.00 test USDC.");
+  assert.equal(at("sig11", "liquidation")[0]?.message, "A position of 95 units was liquidated at the mark $5.00m; liquidation fee 1.00 test USDC.");
   assert.equal(at("sig11", "adl").length, 1);
   assert.match(at("sig12", "guardian")[0]?.message ?? "", /executed differently from its simulation/);
   assert.equal(at("sig12", "adl").length, 0, "no ADL details from a simulation that did not match");

@@ -1,13 +1,13 @@
 // One transfer claim: where it stands on its way from UMA through Wormhole to the mark, fee, source, the stored
 // official document with its SHA-256, the assertion on UMA, the execution on-chain and every step taken on it.
 import { Link, useParams } from "react-router";
-import { DASH, eurMillions, fixed, fullTime, integer, shortAddress } from "../lib/format";
+import { DASH, fullTime, integer, shortAddress, usdFee, usdMillions } from "../lib/format";
 import { lifecycle, stageSummary, type StepState } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
 import { useNetwork } from "../network/NetworkProvider";
 import { Tag, type TagTone } from "../ui/Tag";
 import { useFixing } from "../network/queries";
-import { Eur } from "../ui/Num";
+import { Price } from "../ui/Num";
 import { ArrowLeft } from "../ui/icons";
 import { PageHeader } from "../ui/PageHeader";
 import { Failure, Loading } from "../ui/states";
@@ -43,7 +43,7 @@ export function TransferPage() {
       ) : (
         <>
           <PageHeader
-            title={`${c.player}, ${eurMillions(BigInt(c.feeEur))}`}
+            title={`${c.player}, ${usdMillions(BigInt(c.feeUsd))}`}
             meta={stageSummary(c, now).text}
             actions={<ClaimStatusText status={c.status} />}
           />
@@ -73,9 +73,9 @@ export function TransferPage() {
               <div className={s.fact}>
                 <dt>Fixed fee</dt>
                 <dd>
-                  €{fixed(BigInt(c.feeEur) * 1_000_000n, 0)}{" "}
+                  {usdFee(BigInt(c.feeUsd))}{" "}
                   <span className={s.muted}>
-                    (target mark <Eur value={BigInt(c.feeEur)} />)
+                    (target mark <Price value={BigInt(c.feeUsd)} />)
                   </span>
                 </dd>
               </div>
@@ -189,7 +189,7 @@ export function TransferPage() {
               <dl className={s.facts}>
                 <div className={s.fact}>
                   <dt>Mark before</dt>
-                  <dd>{c.execution.fromMark ? <Eur value={BigInt(c.execution.fromMark)} /> : DASH}</dd>
+                  <dd>{c.execution.fromMark ? <Price value={BigInt(c.execution.fromMark)} /> : DASH}</dd>
                 </div>
                 <div className={s.fact}>
                   <dt>Started at slot</dt>

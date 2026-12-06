@@ -6,7 +6,7 @@ import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { Avatar } from "../identity/Avatar";
-import { changePercentE6, DASH, eurMillions, price, units, usdc } from "../lib/format";
+import { changePercentE6, DASH, usdMillions, price, units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useLiveMarketState } from "../network/queries";
@@ -47,7 +47,8 @@ export function MarketsPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "oi", dir: "desc" });
   const q = useDeferredValue(query);
   const spark = useSparks(markets.data, now);
-  const all = markets.data ?? null;
+  // a retired market leaves the list; its page stays reachable by its own address for the holders
+  const all = useMemo(() => markets.data?.filter((m) => m.phase !== "RETIRED") ?? null, [markets.data]);
   const watched = useMemo(() => (all ? all.filter((m) => watch.list.includes(m.address)) : null), [all, watch.list]);
   const rows = useMemo(() => {
     const base = filter === "watchlist" ? watched : all;
@@ -130,12 +131,12 @@ export function MarketsPage() {
               </tr>
             </thead>
             <tbody>
-              {rows ? rows.map((m) => <Row key={m.id} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonRow />}
+              {rows ? rows.map((m) => <Row key={m.slug} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonRow />}
             </tbody>
           </table>
           </div>
           <ul className={s.cards} aria-busy={!rows || undefined} aria-label="Markets">
-            {rows ? rows.map((m) => <Card key={m.id} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonCard />}
+            {rows ? rows.map((m) => <Card key={m.slug} m={m} now={now} spark={spark(m)} watched={watch.list.includes(m.address)} onWatch={() => watch.toggle(m.address)} />) : <SkeletonCard />}
           </ul>
           {empty && <div className={s.empty}>{empty}</div>}
         </>
@@ -179,7 +180,7 @@ function SortMenu({ sort, onChange }: { sort: { key: SortKey; dir: SortDir }; on
   );
 }
 
-/** The phase label, refined with the oracle's age for this deployment's market (a stale oracle pauses it). */
+/** The phase label, refined with the oracle's age for the selected market (a stale oracle pauses it). */
 function usePhase(m: MarketSummary): { label: string; tone: TagTone } {
   const { config } = useNetwork();
   const live = useLiveMarketState().data;
@@ -204,14 +205,14 @@ function CardState({ m }: { m: MarketSummary }) {
 
 function Identity({ m, size }: { m: MarketSummary; size: "md" | "lg" }) {
   const facts = [m.player.club, m.player.position].filter(Boolean).join(" · ");
-  // the operator runs activity bots on this deployment's market (GET /config operatorAccounts)
+  // the operator runs activity bots on its test markets (GET /config operatorAccounts)
   const { config } = useNetwork();
-  const bots = (config.data?.operatorAccounts ?? []).some((a) => a.role === "activity-bot") && config.data?.market.id === m.id;
+  const bots = (config.data?.operatorAccounts ?? []).some((a) => a.role === "activity-bot");
   return (
     <span className={s.identity}>
-      <Avatar club={m.player.club} player={m.player.name} marketId={m.id} size={size} />
+      <Avatar club={m.player.club} player={m.player.name} marketId={m.slug} size={size} />
       <span className={s.names}>
-        <Link to={`/markets/${m.id}`} className={s.name}>
+        <Link to={`/markets/${m.slug}`} className={s.name}>
           {m.player.name}
         </Link>
         <span className={s.facts}>
@@ -261,8 +262,8 @@ function Row({ m, now, spark, watched, onWatch }: ItemProps) {
       <td className={s.sparkCell}>
         <Sparkline series={pre ? NOT_OPEN : spark} />
       </td>
-      <td className={s.numeric} title={pre ? "No traded price before the opening" : `${price(mark)} (€m)`}>
-        {pre ? DASH : <AnimatedNumber className={s.strong} text={eurMillions(mark)} value={mark} />}
+      <td className={s.numeric} title={pre ? "No traded price before the opening" : `${price(mark)} ($m)`}>
+        {pre ? DASH : <AnimatedNumber className={s.strong} text={usdMillions(mark)} value={mark} />}
       </td>
       <td className={s.numeric}>
         <ChangeCell v={change24h(m, now)} />
@@ -303,7 +304,7 @@ function Card({ m, now, spark, watched, onWatch }: ItemProps) {
         <Sparkline size="lg" series={pre ? NOT_OPEN : spark} />
       </div>
       <div className={s.cardPrice}>
-        <span className={s.cardMark}>{pre ? DASH : <Num>{eurMillions(mark)}</Num>}</span>
+        <span className={s.cardMark}>{pre ? DASH : <Num>{usdMillions(mark)}</Num>}</span>
         <ChangeCell v={change24h(m, now)} />
       </div>
       <dl className={s.cardStats}>

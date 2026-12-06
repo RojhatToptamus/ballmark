@@ -84,3 +84,19 @@ test("four levels per side at 1.0, 1.5, 2.0 and 2.5% from the mark, sized in not
   assert.ok(r.quotes.every((q) => q.qty === 100n * E6 && q.price >= 4_850_000n && q.price <= 5_150_000n));
   assert.ok(r.quotes.every((q) => (q.side === "bid" ? q.price < 5n * E6 : q.price > 5n * E6)), "never crosses the mark");
 });
+
+test("makers A and B of a market interleave: 8 distinct levels a side inside the band, 6,000 test USDC per side", async () => {
+  const { MAKER_A_DEFAULTS: A, MAKER_B_DEFAULTS: B } = await import("../src/config.ts");
+  const side = (c: typeof A, s: "bid" | "ask") => {
+    const sz = sizing(5n * E6, { levelNotional: BigInt(c.levelNotionalUsdc) * E6, inventoryCap: BigInt(c.inventoryCapUsdc) * E6, resizeBps: c.resizeBps }, null);
+    return quotes(input({ freeCollateral: BigInt(c.collateralTargetUsdc) * E6 }), { ...cfg, levels: c.levels, spreadBps: c.spreadBps, levelStepBps: c.levelStepBps, size: sz.size, maxPosition: sz.maxPosition }).quotes.filter((q) => q.side === s);
+  };
+  const bids = [...side(A, "bid"), ...side(B, "bid")].sort((x, y) => (x.price > y.price ? -1 : 1));
+  assert.deepEqual(bids.map((q) => q.price), [4_975_000n, 4_960_000n, 4_945_000n, 4_930_000n, 4_915_000n, 4_900_000n, 4_885_000n, 4_870_000n]);
+  assert.equal(bids.reduce((s, q) => s + q.qty, 0n), 1_200n * E6, "6,000 test USDC at the mark of 5: 4 × 100 + 4 × 200 units");
+  const asks = [...side(A, "ask"), ...side(B, "ask")];
+  assert.equal(new Set(asks.map((q) => q.price)).size, 8);
+  assert.ok(asks.every((q) => q.price <= 5_150_000n));
+  // the collateral target covers the cap plus twice the larger side
+  for (const c of [A, B]) assert.ok(c.collateralTargetUsdc >= c.inventoryCapUsdc + 2 * c.levels * c.levelNotionalUsdc);
+});

@@ -11,6 +11,8 @@
 //   6. opening          — uniform-price auction over resting orders; the admin sets the price in the feed of the
 //                         closed, empty market
 //   7. deficit exit     — wind-down, force-close, reopen closed (maxOi = 1); trading resumes only with a new opening
+//   7b. retirement      — the operator retires a test market: closed to new positions (maxOi = 1) for good; holders
+//                         close and withdraw as usual, and the crank and the keeper keep running
 //   8. indexer          — keeps this market's on-chain history in the store (indexer.ts)
 // Everything financial happens in on-chain instructions; this service only decides which ones to send.
 // With the admin key it can close the market, set the opening price of an empty market and, through the core's
@@ -46,6 +48,9 @@ interface State {
   opened: boolean; openingPrice?: string;
   opening?: { price: string; matchedQty: string; fromMark: string; startedSlot: string; steps: number };
   deficitReset?: { startedSlot: string; windDown?: boolean };
+  /** The operator retired this test market (retire()): it stays closed to new positions. Nobody's position is closed by
+   *  it: holders close and withdraw as usual. */
+  retired?: boolean;
   /** A fixing this guardian is carrying out: the feed's price and assertion when it started. */
   fixing?: { price: string; assertionId: string | null; fromMark: string; startedSlot: string; steps: number; closed: boolean };
   afterReset?: boolean;
@@ -126,7 +131,7 @@ export class Guardian {
   }
   private claimChanged = (c: TransferClaim, what?: "disputed") => what === "disputed"
     ? this.record({ type: "guardian", level: "info" }, null, `Transfer claim ${c.id} was disputed on UMA. It waits for UMA's vote; the market trades as usual.`)
-    : this.record({ type: "fixing", claimId: c.id, status: c.status, feeEur: c.feeEur });
+    : this.record({ type: "fixing", claimId: c.id, status: c.status, feeUsd: c.feeUsd });
   private failed(e: unknown) {
     const msg = errorText(e); // no endpoint address with its key reaches the log, GET /health or GET /events
     this.health.lastError = `${new Date().toISOString()} ${msg}`;
@@ -411,6 +416,7 @@ export class Guardian {
    *  nothing opens a market by itself. */
   open(opts: { atMark?: boolean } = {}): Promise<Clearing> { return this.exclusive(() => this.openNow(opts.atMark === true)); }
   private async openNow(atMark: boolean): Promise<Clearing> {
+    if (this.state.retired) throw new RequestError("the market is retired; it does not open again", 409);
     if (this.state.opened) throw new RequestError("market is already open", 409);
     if (this.state.opening) throw new RequestError("the opening is in progress", 409);
     if (this.state.deficitReset) throw new RequestError("a deficit reset is in progress", 409);
@@ -466,6 +472,24 @@ export class Guardian {
     await this.record({ type: "market_opened", price: price.toString(), matchedQty: matchedQty.toString() }, sig ?? capSig);
   }
 
+  /** Retire a test market (operator): close it to new positions for good (maxOi = 1, as during a fixing walk). No
+   *  position is closed by it: holders close against resting orders and withdraw as usual, and the crank and the keeper
+   *  keep running, so the oracle stays fresh. Allowed for a market of a fictional player only. */
+  retire(): Promise<void> {
+    return this.exclusive(async () => {
+      if (!this.d.player.fictional) throw new RequestError("only a market of a fictional player can be retired", 409);
+      if (this.state.retired) throw new RequestError("the market is already retired", 409);
+      if (this.state.opening || this.state.fixing || this.state.deficitReset || (await this.feed()).active)
+        throw new RequestError("an opening, a transfer fixing or a deficit reset is in progress; retire the market when it has finished", 409);
+      const mk = await this.client.market();
+      const sig = mk.maxOi === 1n ? null : await this.setMaxOi("retire: SetMaxOi 1", 1n);
+      // not opened: the guardian never restores the cap, and a fixing leaves it closed
+      this.state = { ...this.state, opened: false, retired: true };
+      this.save();
+      await this.record({ type: "guardian", level: "info" }, sig, "The operator retired this test market. New positions are off for good. Open positions stay: their holders can close them and withdraw their collateral as usual.");
+    });
+  }
+
   /** Opening auction for GET /auction: the indicative clearing on the current books before the opening. */
   /** `client`: the connection to read with (the API passes its own, so that its reads never delay the guardian). */
   async auction(client: Client = this.client): Promise<AuctionState> {
@@ -518,14 +542,15 @@ export class Guardian {
     await this.record({ type: "deficit", stage: "reset_done" }, sig);
   }
 
-  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, a fixing in progress, opening.
-   *  An assertion on UMA that is not yet a fixing does not change the phase: the market is open and trades as usual
-   *  (GET /state names it in `activeClaimId`). */
+  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, retirement, a fixing in progress,
+   *  opening. An assertion on UMA that is not yet a fixing does not change the phase: the market is open and trades as
+   *  usual (GET /state names it in `activeClaimId`). */
   phase(mk: L.Market, deficit: boolean): MarketPhase {
     if (mk.status === L.STATUS.WINDDOWN) return "WIND_DOWN";
     if (mk.status === L.STATUS.RESOLVED) return "RESOLVED";
     if (mk.status === L.STATUS.TOMBSTONED) return "TOMBSTONED";
     if (deficit) return "DEFICIT";
+    if (this.state.retired) return "RETIRED";
     // a fixing on a market that is not open (before the opening, or one that a deficit reset interrupted) is shown
     if (this.state.fixing) return "FIXING_CARRYING";
     return this.state.opened ? "OPEN" : "PRE_OPENING";

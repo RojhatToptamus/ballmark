@@ -9,7 +9,7 @@ keeps its state in SQLite and JSON files in one data directory.
 | File | Use |
 |---|---|
 | `Caddyfile` | TLS, the web app, and `/api` to the guardian |
-| `ballmark-guardian.service` | The guardian, one market |
+| `ballmark-guardian.service` | The guardian, every market. Before it starts, it creates the markets of `deploy/markets.json` that have no record yet |
 | `ballmark-agents.service` | The test market maker and two activity bots (`agents/README.md`) |
 | `ballmark-agents-setup.service` | One-shot, without a sandbox: creates the agents' state folder and copies the RPC line of `guardian.env` into memory for them. The agents unit requires it |
 | `guardian.env.example`, `agents.env.example` | The environment of the services. The agents get only `agents.env` (the RPC endpoint), never `guardian.env` |

@@ -81,12 +81,12 @@ export function parseFeed(d: Buffer): Feed {
   };
 }
 /** Payload of the Wormhole message that TransferFeeOracle.publish sends (evm/src/TransferFeeOracle.sol). */
-export interface FeePayload { market: PublicKey; feeEur: bigint; assertedAt: bigint; assertionId: string }
+export interface FeePayload { market: PublicKey; feeUsd: bigint; assertedAt: bigint; assertionId: string }
 export function encodeFeePayload(p: FeePayload): Buffer {
-  const b = Buffer.alloc(81); b.writeUInt8(1, 0); p.market.toBuffer().copy(b, 1); b.writeBigUInt64BE(p.feeEur, 33); b.writeBigUInt64BE(p.assertedAt, 41); Buffer.from(p.assertionId.slice(2), "hex").copy(b, 49);
+  const b = Buffer.alloc(81); b.writeUInt8(1, 0); p.market.toBuffer().copy(b, 1); b.writeBigUInt64BE(p.feeUsd, 33); b.writeBigUInt64BE(p.assertedAt, 41); Buffer.from(p.assertionId.slice(2), "hex").copy(b, 49);
   return b;
 }
 export function decodeFeePayload(b: Buffer): FeePayload {
   if (b.length !== 81 || b[0] !== 1) throw new Error("not a transfer-fee payload");
-  return { market: new PublicKey(b.subarray(1, 33)), feeEur: b.readBigUInt64BE(33), assertedAt: b.readBigUInt64BE(41), assertionId: `0x${b.subarray(49, 81).toString("hex")}` };
+  return { market: new PublicKey(b.subarray(1, 33)), feeUsd: b.readBigUInt64BE(33), assertedAt: b.readBigUInt64BE(41), assertionId: `0x${b.subarray(49, 81).toString("hex")}` };
 }

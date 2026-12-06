@@ -15,7 +15,7 @@ const pair: Decoder<[number, number]> = (v, p) => {
 };
 const logEntry = object<AgentLogEntry>({ at: isoDate, what: str, signatures: optional(array(str)), error: optional(str) });
 const agentView = object<AgentView>({
-  id: str, kind: literal({ "market-maker": true, "activity-bot": true }), label: str, purpose: str, wallet: str,
+  id: str, market: str, kind: literal({ "market-maker": true, "activity-bot": true }), label: str, purpose: str, wallet: str,
   state: literal({ running: true, blocked: true, paused: true, stopped: true }), blockedReason: nullable(str),
   operator: literal({ active: true, paused: true, stopped: true }),
   sol: nullable(u64), walletUsdc: nullable(u64), equity: nullable(u64), pendingProfit: nullable(u64),

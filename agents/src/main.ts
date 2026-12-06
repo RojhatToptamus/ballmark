@@ -1,6 +1,8 @@
-// Ballmark agents: the operator's test market maker and two activity bots in one process. They are ordinary clients
-// of the protocol: the public SDK, the guardian's public API (GET /config, /state, /book, POST /faucet) and their own
-// wallets; no admin key, no operator session.
+// Ballmark agents: the operator's test market makers and activity bots of every market, in one process. They are
+// ordinary clients of the protocol: the public SDK, the guardian's public API (GET /markets, /m/<slug>/config, /state,
+// /book, POST /faucet) and their own wallets; no admin key, no operator session. The market created before market
+// slugs existed keeps its maker (MM_KEYPAIR) and two bots; every other market gets two makers and two bots, with keys
+// in BALLMARK_DATA/agents/keys/<id>.json. On a retired market the agents stay blocked: the makers cancel their orders.
 //
 //   node --import tsx agents/src/main.ts        (pnpm agents)
 //
@@ -14,10 +16,10 @@ import { Connection } from "@solana/web3.js";
 import { createApiClient } from "../../src/sdk/api-client.ts";
 import { chainConfig } from "../../src/sdk/config.ts";
 import { rpcFetch } from "../../src/sdk/rpc.ts";
-import type { PublicConfig } from "../../src/sdk/api-types.ts";
+import type { MarketSummary } from "../../src/sdk/api-types.ts";
 import { errorText, redactUrls } from "../../src/redact.ts";
 import { startControlApi } from "./control-api.ts";
-import { operatorAccounts, roster } from "./roster.ts";
+import { marketRoster, operatorAccounts, roster } from "./roster.ts";
 import { agentsDir, loadOrCreateKeypair, writeDisclosure } from "./store.ts";
 import { Supervisor } from "./supervisor.ts";
 
@@ -38,49 +40,51 @@ const ROUND_MS = int("AGENTS_ROUND_MS", 10_000, 1_000, 600_000), PORT = int("AGE
 
 const STARTED = Date.now();
 // The control API answers first, from memory, before anything reads the chain or asks the faucet.
-let sup: Supervisor | null = null;
-const server = await startControlApi(() => sup, { startedAt: STARTED, botIds: ["activity-1", "activity-2"] }, PORT);
+const sups: Supervisor[] = [];
+const server = await startControlApi(() => sups, { startedAt: STARTED, botIds: [] }, PORT);
 log(`control API on 127.0.0.1:${PORT}`);
 
-let stopping = false, loop: Promise<void> | null = null;
+let stopping = false;
+const loops: Promise<void>[] = [];
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, async () => {
   if (stopping) return;
   stopping = true;
   log(`${sig}: stopping`);
-  if (sup) {
-    sup.stop();
-    await loop;
-    await sup.cancelAll();
-    sup.persist();
-  }
+  for (const s of sups) s.stop();
+  await Promise.all(loops);
+  for (const s of sups) { await s.cancelAll(); s.persist(); }
   server.close();
   log("stopped");
   process.exit(0);
 });
 
 const keys = path.join(agentsDir(DATA), "keys");
-const defs = roster({
-  maker: loadOrCreateKeypair(process.env.MM_KEYPAIR ?? path.join(DATA, "market-maker.json"), "market maker keypair"),
-  bots: [loadOrCreateKeypair(path.join(keys, "activity-1.json"), "activity bot keypair"), loadOrCreateKeypair(path.join(keys, "activity-2.json"), "activity bot keypair")],
-});
-if (writeDisclosure(DATA, operatorAccounts(defs))) log(`wrote ${path.join(agentsDir(DATA), "operator-accounts.json")}`);
-
 const api = createApiClient(GUARDIAN_URL);
-let pub: PublicConfig | null = null;
-while (!pub && !stopping) {
-  try { pub = await api.config(); } catch (e) { log(`waiting for the guardian at ${redactUrls(GUARDIAN_URL)}: ${errorText(e)}`); await sleep(5_000); }
+let markets: MarketSummary[] | null = null;
+while (!markets && !stopping) {
+  try { markets = await api.markets(); } catch (e) { log(`waiting for the guardian at ${redactUrls(GUARDIAN_URL)}: ${errorText(e)}`); await sleep(5_000); }
 }
-if (pub && !stopping) {
-  const cfg = chainConfig(pub);
-  // The operator's own endpoint when there is one: a rate-limited public endpoint can keep the maker from quoting. The
-  // agents use well under one request a second, capped by AGENTS_RPC_MAX_RPS so that they leave the guardian its budget.
-  const rpc = process.env.AGENTS_RPC_URL || process.env.SOLANA_RPC_URL || pub.rpcUrl;
-  const source = process.env.AGENTS_RPC_URL ? "AGENTS_RPC_URL" : process.env.SOLANA_RPC_URL ? "SOLANA_RPC_URL (the operator's endpoint)" : "the public endpoint of GET /config";
-  log(`RPC source: ${source}`); // the source only, never the address: it can carry an API key
-  const conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps: int("AGENTS_RPC_MAX_RPS", 3, 0, 1_000) }) });
-  const s = new Supervisor({ conn, api, cfg, pub, data: DATA, roundMs: ROUND_MS, startedAt: STARTED });
-  await s.load(defs);
-  sup = s;
-  log(`${pub.cluster} market ${pub.market.player.name} (${cfg.market.toBase58()}), RPC ${redactUrls(rpc)}; agents: ${defs.map((d) => `${d.id} ${d.keypair.publicKey.toBase58()}`).join(", ")}`);
-  loop = s.run();
+if (markets && !stopping) {
+  const defsOf = (m: MarketSummary) => m.slug === m.id
+    ? roster({ maker: loadOrCreateKeypair(process.env.MM_KEYPAIR ?? path.join(DATA, "market-maker.json"), "market maker keypair"),
+      bots: [loadOrCreateKeypair(path.join(keys, "activity-1.json"), "activity bot keypair"), loadOrCreateKeypair(path.join(keys, "activity-2.json"), "activity bot keypair")] })
+    : marketRoster(m.slug, (id) => loadOrCreateKeypair(path.join(keys, `${id}.json`), "agent keypair"));
+  const all = markets.map((m) => ({ m, defs: defsOf(m) }));
+  if (writeDisclosure(DATA, operatorAccounts(all.flatMap((x) => x.defs)))) log(`wrote ${path.join(agentsDir(DATA), "operator-accounts.json")}`);
+  let conn: Connection | null = null;
+  for (const { m, defs } of all) {
+    const mapi = createApiClient(`${GUARDIAN_URL}/m/${encodeURIComponent(m.slug)}`), pub = await mapi.config(), cfg = chainConfig(pub);
+    if (!conn) {
+      // The operator's own endpoint when there is one: a rate-limited public endpoint can keep the makers from quoting.
+      // Capped by AGENTS_RPC_MAX_RPS so that the agents leave the guardian its budget.
+      const rpc = process.env.AGENTS_RPC_URL || process.env.SOLANA_RPC_URL || pub.rpcUrl;
+      log(`RPC source: ${process.env.AGENTS_RPC_URL ? "AGENTS_RPC_URL" : process.env.SOLANA_RPC_URL ? "SOLANA_RPC_URL (the operator's endpoint)" : "the public endpoint of GET /config"}`); // never the address: it can carry an API key
+      conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps: int("AGENTS_RPC_MAX_RPS", 3, 0, 1_000) }) });
+    }
+    const s = new Supervisor({ conn, api: mapi, cfg, pub, market: m.slug, data: DATA, roundMs: ROUND_MS, startedAt: STARTED });
+    await s.load(defs);
+    sups.push(s);
+    log(`${pub.cluster} market ${pub.market.player.name} (${m.slug}, ${cfg.market.toBase58()}); agents: ${defs.map((d) => `${d.id} ${d.keypair.publicKey.toBase58()}`).join(", ")}`);
+  }
+  for (const s of sups) loops.push(s.run());
 }

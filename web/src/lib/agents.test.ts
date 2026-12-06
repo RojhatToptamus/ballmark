@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentsApi } from "./agents";
 
 const view = {
-  id: "market-maker", kind: "market-maker", label: "Test maker", purpose: "Quotes both sides around the mark.", wallet: "RM6osrEsgSjZEUKjVUGAgtuRumgJaAvrgqcu65D1bfy",
+  id: "market-maker", market: "1", kind: "market-maker", label: "Test maker", purpose: "Quotes both sides around the mark.", wallet: "RM6osrEsgSjZEUKjVUGAgtuRumgJaAvrgqcu65D1bfy",
   state: "blocked", blockedReason: "the market phase is PRE_OPENING", operator: "active",
   sol: "189020800", walletUsdc: "0", equity: "5000000000", pendingProfit: "0", position: { side: "flat", qty: "0" },
   pnlToday: "-1200000", pnlSinceStart: "35000000", pnlBasis: "equity + pending profit",

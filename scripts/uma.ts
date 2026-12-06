@@ -1,5 +1,5 @@
 // What anybody can do on the EVM side, from the command line. Needs EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE.
-//   pnpm uma assert <market address> <fee in whole EUR> "<player>" "<evidence: address of the official disclosure>"
+//   pnpm uma assert <market address> <fee in whole USD> "<player>" "<evidence: address of the official disclosure>"
 //   pnpm uma dispute <assertion id>     dispute on UMA with an equal bond
 //   pnpm uma settle <assertion id>      settle on UMA, when the challenge period is over or the vote is in
 //   pnpm uma publish <assertion id>     publish a verified fee as a Wormhole message
@@ -26,4 +26,4 @@ else if (cmd === "settle" && a.length === 1) { console.log((await evm.settle(a[0
 else if (cmd === "publish" && a.length === 1) console.log(`published; Wormhole sequence ${await evm.publish(a[0])}`);
 else if (cmd === "status" && a.length === 1) await show(a[0]);
 else if (cmd === "mint" && a.length === 0) { const { token, bond } = await evm.info(); await (await token.mint(evm.wallet.address, 10n * bond)).wait(); console.log(`minted ${10n * bond} units of the bond token to ${evm.wallet.address}`); }
-else { console.log("usage: pnpm uma assert <market> <fee EUR> <player> <evidence> | dispute|settle|publish|status <assertion id> | mint"); process.exit(1); }
+else { console.log("usage: pnpm uma assert <market> <fee USD> <player> <evidence> | dispute|settle|publish|status <assertion id> | mint"); process.exit(1); }

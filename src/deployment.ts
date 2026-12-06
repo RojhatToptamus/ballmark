@@ -1,4 +1,5 @@
-// One deployment = our four programs + one Dex + one test-USDC mint + one player market with its on-chain oracle.
+// One deployment = our four programs + one Dex + one player market with its on-chain oracle. The first deployment also
+// creates the test-USDC mint; every further market (bootstrap with `base`) gets its own Dex on the same programs and mint.
 import { redactUrls } from "./redact.ts";
 import fs from "fs";
 import path from "path";
@@ -13,6 +14,8 @@ import type { ChainConfig } from "./sdk/config.ts";
 import { requirePrivateFile, writeFileAtomic } from "./files.ts";
 
 export interface Deployment {
+  /** The market's key in app URLs and API routes. A record written before slugs existed uses its market id. */
+  slug: string;
   rpc: string; createdAt: string;
   /** Facts the operator entered at market creation. Never a valuation. */
   player: PlayerInfo;
@@ -53,7 +56,21 @@ export function loadDeployment(file = DEPLOYMENT): Deployment {
   if (o.oracle) for (const k of ORACLE_PK_FIELDS) o.oracle[k] = new PublicKey(o.oracle[k]);
   // records written before player metadata existed store only the name
   const player: PlayerInfo = typeof o.player === "string" ? { name: o.player, club: null, position: null, fictional: false } : { ...o.player, fictional: o.player.fictional === true };
-  return { ...o, player, marketId: BigInt(o.marketId), oracle: o.oracle ?? null, testOracleKey: o.testOracleKey ? Keypair.fromSecretKey(Uint8Array.from(o.testOracleKey)) : undefined };
+  return { ...o, slug: o.slug ?? String(o.marketId), player, marketId: BigInt(o.marketId), oracle: o.oracle ?? null, testOracleKey: o.testOracleKey ? Keypair.fromSecretKey(Uint8Array.from(o.testOracleKey)) : undefined };
+}
+
+/** Records of the markets created with a base deployment: one file per market, data/markets/<slug>.<cluster>.json. */
+export const MARKETS_DIR = path.join(DATA, "markets");
+export const marketFile = (slug: string) => path.join(MARKETS_DIR, `${slug}.${CLUSTER}.json`);
+
+/** Every market of this cluster: the first deployment's record, then the others in the order they were created. */
+export function loadDeployments(): Deployment[] {
+  const suffix = `.${CLUSTER}.json`;
+  const others = fs.existsSync(MARKETS_DIR) ? fs.readdirSync(MARKETS_DIR).filter((f) => f.endsWith(suffix)).map((f) => loadDeployment(path.join(MARKETS_DIR, f))) : [];
+  const all = [...(fs.existsSync(DEPLOYMENT) ? [loadDeployment()] : []), ...others.sort((a, b) => a.createdAt.localeCompare(b.createdAt))];
+  if (!all.length) throw new Error(`no deployment at ${DEPLOYMENT} or in ${MARKETS_DIR}; run "pnpm bootstrap" first`);
+  if (new Set(all.map((d) => d.slug)).size !== all.length) throw new Error("two market records have the same slug");
+  return all;
 }
 
 const ELFS = { percolator: "percolator.so", limitMatcher: "limit_matcher.so", ewmaOracle: "ewma_oracle.so", fixingFeed: "fixing_feed.so" } as const;
@@ -86,16 +103,21 @@ export async function deployPrograms(chain: Chain, say: (s: string) => void = co
   return p;
 }
 
-/** Deploy the programs if needed, then create a fresh Dex, a test-USDC mint and one closed market (maxOi = 1) whose
+/** Deploy the programs if needed, then create a fresh Dex, a test-USDC mint (unless `base` gives one) and one closed market (maxOi = 1) whose
  *  oracle authority is the EwmaOracle program address, fed by a new fixing feed. The feed accepts verified transfer
  *  fees from one EVM contract (TRANSFER_FEE_ORACLE; on localnet the test emitter if unset) and opening prices from
  *  the admin. `transferFeeOracle`: the contract's address, instead of the configured one. `keyOracle`: program tests only, a market whose oracle authority is a key the test holds. */
-export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeholderPrice: bigint; say?: (s: string) => void; keyOracle?: boolean; transferFeeOracle?: string }): Promise<Deployment> {
+export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeholderPrice: bigint; say?: (s: string) => void; keyOracle?: boolean; transferFeeOracle?: string;
+  /** A new Dex on this deployment's programs, test-USDC mint, fee vault and keeper account, saved as `slug`. */
+  base?: Deployment; slug?: string }): Promise<Deployment> {
   const say = opts.say ?? console.log, admin = chain.payer;
   if (!opts.player.name.trim()) throw new Error("the player name is required");
   if (IS_LOCAL && (await chain.conn.getBalance(admin.publicKey)) < 20 * LAMPORTS_PER_SOL)
     await chain.airdrop(admin.publicKey, BigInt(100 * LAMPORTS_PER_SOL));
-  const programs = await deployPrograms(chain, say);
+  const base = opts.base;
+  if (base && !base.oracle) throw new Error("a new market needs a base deployment with the on-chain oracle");
+  const programs: Programs = base ? { percolator: base.percolator, limitMatcher: base.limitMatcher, ewmaOracle: base.oracle!.oracleProgram, fixingFeed: base.oracle!.feedProgram, signatures: {} }
+    : await deployPrograms(chain, say);
   const signatures: Record<string, string> = { ...programs.signatures };
   const P = programs.percolator;
   const rent = (n: number) => chain.conn.getMinimumBalanceForRentExemption(n, "confirmed");
@@ -104,10 +126,10 @@ export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeh
     await chain.send(label, [SystemProgram.createAccount({ fromPubkey: admin.publicKey, newAccountPubkey: kp.publicKey, lamports: await rent(space), space, programId: TOKEN_PROGRAM_ID }), init(kp.publicKey)], [kp]);
     return kp.publicKey;
   };
-  const mint = await newTokenAccount("create test-USDC mint", MINT_SIZE, (k) => createInitializeMint2Instruction(k, L.COLLATERAL_DECIMALS, admin.publicKey, null));
+  const mint = base?.mint ?? await newTokenAccount("create test-USDC mint", MINT_SIZE, (k) => createInitializeMint2Instruction(k, L.COLLATERAL_DECIMALS, admin.publicKey, null));
   // the market creator's fee account and the keeper's liquidation-fee account, both held by the admin
-  const feeVault = await newTokenAccount("create fee vault", ACCOUNT_SIZE, (k) => createInitializeAccount3Instruction(k, mint, admin.publicKey));
-  const keeperToken = await newTokenAccount("create keeper token account", ACCOUNT_SIZE, (k) => createInitializeAccount3Instruction(k, mint, admin.publicKey));
+  const feeVault = base?.feeVault ?? await newTokenAccount("create fee vault", ACCOUNT_SIZE, (k) => createInitializeAccount3Instruction(k, mint, admin.publicKey));
+  const keeperToken = base?.keeperToken ?? await newTokenAccount("create keeper token account", ACCOUNT_SIZE, (k) => createInitializeAccount3Instruction(k, mint, admin.publicKey));
   const dex = await chain.newAccount(P, L.DEX_SIZE, "create Dex account");
   const [vault] = L.deriveDexVault(P, dex);
   signatures.initDex = await chain.send("InitDex", [L.initDex(P, { dex, admin: admin.publicKey, mint, feeVault, decimals: L.COLLATERAL_DECIMALS, createFee: 0n })]);
@@ -135,7 +157,7 @@ export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeh
       O.initEwmaOracle({ ...oracle, bump, maxFeedAgeSlots: ORACLE.maxFeedAgeSlots, horizonSlots: (params.fundingCfg! >> 48n) & 0xffffn })], [config]);
   }
   const mk = L.parseMarket(await chain.data(market));
-  const d: Deployment = { rpc: redactUrls(RPC) /* the cluster, not its key: records get copied */, createdAt: new Date().toISOString(), player: opts.player, percolator: P, limitMatcher: programs.limitMatcher, dex, mint, vault, feeVault, keeperToken, market, marketId: mk.marketId, oracle, testOracleKey, signatures };
-  saveDeployment(d);
+  const d: Deployment = { slug: opts.slug ?? String(mk.marketId), rpc: redactUrls(RPC) /* the cluster, not its key: records get copied */, createdAt: new Date().toISOString(), player: opts.player, percolator: P, limitMatcher: programs.limitMatcher, dex, mint, vault, feeVault, keeperToken, market, marketId: mk.marketId, oracle, testOracleKey, signatures };
+  saveDeployment(d, opts.slug ? marketFile(opts.slug) : DEPLOYMENT);
   return d;
 }

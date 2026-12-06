@@ -54,16 +54,16 @@ test("keypairs are created mode 600 and loaded again; persisted bigints survive 
 const pub: PublicConfig = {
   cluster: "localnet", rpcUrl: "http://127.0.0.1:1", programs: { percolator: Keypair.generate().publicKey.toBase58(), limitMatcher: Keypair.generate().publicKey.toBase58() },
   dex: Keypair.generate().publicKey.toBase58(), mint: Keypair.generate().publicKey.toBase58(), mintDecimals: 6, vault: Keypair.generate().publicKey.toBase58(),
-  market: { address: Keypair.generate().publicKey.toBase58(), id: "1", oracleAuthority: PublicKey.default.toBase58(), player: { name: "Test", club: null, position: null, fictional: true },
+  market: { slug: "1", address: Keypair.generate().publicKey.toBase58(), id: "1", oracleAuthority: PublicKey.default.toBase58(), player: { name: "Test", club: null, position: null, fictional: true },
     params: { imBps: 10_000, mmBps: 2_000, minMm: "1000000", tradeFeeBps: 20, liqFeeBps: 100, maxMoveBps: 300, impactFeeBps: 10_000, maxStalenessSlots: 9_000, exitWindowSlots: 750, premiumDecaySlots: 4_800 } },
   oiCapUsdc: "25000000000", faucet: { enabled: true, usdc: "10000000000", solLamports: "0", cooldownSeconds: 3_600 },
 };
 
 async function withApi(fn: (call: (method: string, p: string, body?: unknown) => Promise<{ status: number; body: any }>, sup: Supervisor, data: string) => Promise<void>) {
   const data = tmp();
-  const sup = new Supervisor({ conn: new Connection(pub.rpcUrl), api: {} as ApiClient, cfg: chainConfig(pub), pub, data, roundMs: 10_000, log: () => {} });
+  const sup = new Supervisor({ conn: new Connection(pub.rpcUrl), api: {} as ApiClient, cfg: chainConfig(pub), pub, market: "1", data, roundMs: 10_000, log: () => {} });
   await sup.load(roster(keys()));
-  const server = http.createServer(controlHandler(() => sup, { startedAt: sup.startedAt, botIds: ["activity-1", "activity-2"] }));
+  const server = http.createServer(controlHandler(() => [sup], { startedAt: sup.startedAt, botIds: ["activity-1", "activity-2"] }));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = (server.address() as { port: number }).port;
   const call = async (method: string, p: string, body?: unknown) => {
@@ -118,7 +118,7 @@ test("control API: list, health, pause, resume, stop, pause-all, config with bou
 });
 
 test("before the supervisor exists the control API answers health from memory, and refuses commands", async () => {
-  const server = http.createServer(controlHandler(() => null, { startedAt: Date.now(), botIds: ["activity-1", "activity-2"] }));
+  const server = http.createServer(controlHandler(() => [], { startedAt: Date.now(), botIds: ["activity-1", "activity-2"] }));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {
@@ -173,4 +173,40 @@ test("health: error loop, low SOL, and the maker expected but not quoting for mo
   const blocked = h({ agents: [agent(), bot({ state: "blocked", blockedReason: "SOL below 0.005" })] }).activity[0];
   assert.deepEqual(blocked, { id: "activity-1", active: false, expected: true, reason: "the bot is blocked: SOL below 0.005" });
   assert.match(h({ lastRoundAt: t0 + 400_000 }).problems.join(), /no round for 200 s/);
+});
+
+test("a market's roster: two makers and two bots, ids prefixed with the slug, makers running and bots paused", async () => {
+  const { marketRoster } = await import("../src/roster.ts");
+  const defs = marketRoster("brindlemoor", () => Keypair.generate());
+  assert.deepEqual(defs.map((d) => [d.id, d.label, d.kind]), [
+    ["brindlemoor-maker-a", "Test maker A", "market-maker"], ["brindlemoor-maker-b", "Test maker B", "market-maker"],
+    ["brindlemoor-bot-1", "Test bot 1", "activity-bot"], ["brindlemoor-bot-2", "Test bot 2", "activity-bot"],
+  ]);
+  assert.deepEqual(defs.map((d) => d.initialMemory().operator), ["active", "active", "paused", "paused"]);
+});
+
+test("several markets' supervisors share the state and config files without losing each other's agents", async () => {
+  const { marketRoster } = await import("../src/roster.ts");
+  const data = tmp(), mk = (market: string) => new Supervisor({ conn: new Connection(pub.rpcUrl), api: {} as ApiClient, cfg: chainConfig(pub), pub, market, data, roundMs: 10_000, log: () => {} });
+  const a = mk("alpha"), b = mk("beta");
+  await a.load(marketRoster("alpha", () => Keypair.generate()));
+  await b.load(marketRoster("beta", () => Keypair.generate()));
+  a.setOperator("alpha-bot-1", "active");
+  b.patchConfig("beta-maker-b", { spreadBps: 90 });
+  const state = fromJson(fs.readFileSync(path.join(data, "agents", "state.json"), "utf8")) as { agents: Record<string, { memory: { operator: string } }> };
+  const config = JSON.parse(fs.readFileSync(path.join(data, "agents", "config.json"), "utf8"));
+  assert.equal(Object.keys(state.agents).length, 8);
+  assert.equal(state.agents["alpha-bot-1"].memory.operator, "active");
+  assert.equal(config["beta-maker-b"].spreadBps, 90);
+  assert.equal(config["alpha-maker-a"].spreadBps, 50);
+  assert.deepEqual(a.views().map((v) => v.market), ["alpha", "alpha", "alpha", "alpha"]);
+});
+
+test("health of several markets: every problem, and the maker quotes when one market's maker quotes", async () => {
+  const { mergeHealth } = await import("../src/supervisor.ts");
+  const at = (s: string) => new Date(Date.parse("2026-12-06T12:00:00Z") + Number(s) * 1000).toISOString();
+  const h = (ok: boolean, quoting: boolean, expected: boolean, round: string) => ({ ok, problems: ok ? [] : ["x: SOL below 0.005"], marketMaker: { quoting, expected, reason: "r" },
+    activity: [{ id: `bot-${round}`, active: false, expected: false, reason: "paused" }], startedAt: at("0"), lastRoundAt: at(round) });
+  const m = mergeHealth([h(true, true, true, "20"), h(false, false, false, "10")]);
+  assert.deepEqual([m.ok, m.problems, m.marketMaker.quoting, m.marketMaker.expected, m.activity.length, m.lastRoundAt], [false, ["x: SOL below 0.005"], true, true, 2, at("10")]);
 });

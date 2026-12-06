@@ -37,7 +37,7 @@ test("when the market service stops answering, one notice explains it and the la
 test("a stale oracle shows the market as paused, not as open", async ({ page, request }) => {
   const config = (await (await request.get("/api/config")).json()) as PublicConfig;
   const age = config.market.params.maxStalenessSlots + 1;
-  await page.route("**/api/state", async (route) => {
+  await page.route("**/api/m/*/state", async (route) => {
     const res = await route.fetch();
     const state = (await res.json()) as MarketState;
     await route.fulfill({ response: res, json: { ...state, phase: "OPEN", oracleAgeSlots: age, lastOracleSlot: state.slot - age } });
@@ -49,7 +49,7 @@ test("a stale oracle shows the market as paused, not as open", async ({ page, re
 });
 
 test("an answer that does not match the contract is not shown", async ({ page }) => {
-  await page.route("**/api/state", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ phase: "OPEN" }) }));
+  await page.route("**/api/m/*/state", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ phase: "OPEN" }) }));
   await gotoMarket(page);
   // The market header says what is missing; the network control, present on every page, says the data is unavailable.
   await expect(page.getByRole("main").getByText("Market state unavailable")).toBeVisible();
@@ -59,7 +59,7 @@ test("an answer that does not match the contract is not shown", async ({ page })
 });
 
 test("without its configuration the market page says it is unavailable", async ({ page }) => {
-  await page.route("**/api/config", (route) => route.fulfill({ status: 503, body: "" }));
+  await page.route("**/api/m/*/config", (route) => route.fulfill({ status: 503, body: "" }));
   await gotoMarket(page);
   await expect(page.getByRole("heading", { name: "Market unavailable" })).toBeVisible();
   // The cause is the outage, explained once by the frame's notice.
@@ -83,7 +83,7 @@ test("while the network is not identified, no page renders and nothing can be si
 
 test("a configuration that the chain does not confirm is refused, and nothing renders or can be signed", async ({ page }) => {
   // The market service names a market id that the market account on chain does not hold (SDK verifyChainConfig).
-  await page.route("**/api/config", async (route) => {
+  await page.route("**/api/m/*/config", async (route) => {
     const res = await route.fetch();
     const config = (await res.json()) as PublicConfig;
     await route.fulfill({ response: res, json: { ...config, market: { ...config.market, id: String(BigInt(config.market.id) + 1n) } } });

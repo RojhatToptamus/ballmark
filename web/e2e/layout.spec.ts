@@ -48,7 +48,7 @@ async function measure(page: Page, url: string): Promise<{ cls: number; overflow
 
 const pages = async (page: Page) => {
   const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  return ["/", `/markets/${config.market.id}`, "/portfolio", "/transfers", "/admin", ...DOCS];
+  return ["/", `/markets/${config.market.slug}`, "/portfolio", "/transfers", "/admin", ...DOCS];
 };
 
 /** The seven documentation pages (web/src/docs/nav.ts). */
@@ -110,7 +110,7 @@ test("no layout shift and no sideways scroll with a funded wallet", async ({ bro
 test("opening and closing a dialog moves nothing on the page", async ({ page }) => {
   await page.addInitScript({ content: CLASSIC_SCROLLBARS });
   const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  for (const url of ["/", `/markets/${config.market.id}`, "/portfolio"]) {
+  for (const url of ["/", `/markets/${config.market.slug}`, "/portfolio"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const edges = () =>
@@ -253,7 +253,7 @@ test("the player's name stays readable and the header's parts never overlap, fro
   for (const width of [1440, 1366, 1280, 1180, 1024, 900, 768, 390, 375]) {
     const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 } });
     const page = await context.newPage();
-    await page.goto(`/markets/${config.market.id}`);
+    await page.goto(`/markets/${config.market.slug}`);
     await expect(page.locator("main h1")).toHaveText(config.market.player.name);
     await expect(page.locator("main dl").first()).toBeVisible();
     expect(await page.evaluate(HEADER_FAULTS), `market header at ${width} px`).toEqual([]);

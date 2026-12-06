@@ -90,7 +90,7 @@ export async function request<T>(path: string, decode: Decoder<T>, init: Request
 const cluster = literal<Cluster>({ localnet: true, devnet: true, custom: true });
 const phase = literal<MarketPhase>({
   PRE_OPENING: true, OPEN: true, FIXING_UNDER_REVIEW: true, FIXING_APPROVED: true, FIXING_CARRYING: true,
-  DEFICIT: true, WIND_DOWN: true, RESOLVED: true, TOMBSTONED: true,
+  DEFICIT: true, WIND_DOWN: true, RESOLVED: true, TOMBSTONED: true, RETIRED: true,
 });
 const claimStatus = literal<ClaimStatus>({ PROPOSED: true, UNDER_REVIEW: true, APPROVED: true, CARRYING: true, DONE: true, REJECTED: true });
 const band = object<PriceBand>({ low: u64, high: u64 });
@@ -112,6 +112,7 @@ const config = object<PublicConfig>({
   mintDecimals: int,
   vault: base58,
   market: object<PublicConfig["market"]>({
+    slug: str,
     address: base58,
     id: u64,
     oracleAuthority: base58,
@@ -138,7 +139,7 @@ const demoTransfers = object<DemoTransfersState>({
 });
 
 const marketSummary = object<MarketSummary>({
-  id: u64, address: base58, player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str), fictional: bool }), phase,
+  slug: str, id: u64, address: base58, player: object<PlayerInfo>({ name: str, club: nullable(str), position: nullable(str), fictional: bool }), phase,
   markPrice: u64, oiLong: u64, maxOi: u64, mark24hAgo: nullable(u64), opening: nullable(object<NonNullable<MarketSummary["opening"]>>({ price: u64, blockTime: int })),
   volume24hUsdc: nullable(u64), trades24h: nullable(int),
   simulated24h: optional(nullable(object<{ volumeUsdc: string; trades: number }>({ volumeUsdc: u64, trades: int }))), mark24h: nullable(array(object<{ t: number; p: string }>({ t: int, p: u64 }))), indexedSince: nullable(int), asOfSlot: int,
@@ -164,7 +165,7 @@ const faucetResult = object<FaucetResult>({
 
 type Claim = TransferClaimView;
 const claim = object<Claim>({
-  id: str, player: str, feeEur: u64, source: str, proposer: str, proposedAt: isoDate,
+  id: str, player: str, feeUsd: u64, source: str, proposer: str, proposedAt: isoDate,
   document: object<Claim["document"]>({ url: nullable(str), sha256: str, bytes: int, contentType: str, fetchedAt: isoDate }),
   status: claimStatus,
   history: array(object<Claim["history"][number]>({ at: isoDate, status: claimStatus, by: str, note: optional(str) })),
@@ -215,7 +216,7 @@ const marketEvent = tagged<MarketEvent>({
     ...eventBase, type: literal({ liquidation: true }), owner: base58, portfolio: base58, qty: u64, qtyKind: literal({ units: true, raw: true }), fee: u64, shortfall: u64, markPrice: u64,
   }),
   adl: object<EventVariant<"adl">>({ ...eventBase, type: literal({ adl: true }), side: literal<Side>({ long: true, short: true }), closedQty: u64, indexBefore: u64, indexAfter: u64 }),
-  fixing: object<EventVariant<"fixing">>({ ...eventBase, type: literal({ fixing: true }), claimId: str, status: claimStatus, feeEur: u64 }),
+  fixing: object<EventVariant<"fixing">>({ ...eventBase, type: literal({ fixing: true }), claimId: str, status: claimStatus, feeUsd: u64 }),
   deficit: object<EventVariant<"deficit">>({ ...eventBase, type: literal({ deficit: true }), stage: literal({ started: true, wind_down: true, reset_done: true }) }),
   guardian: object<EventVariant<"guardian">>({ ...eventBase, type: literal({ guardian: true }), level: literal({ info: true, warning: true }) }),
 });
@@ -229,35 +230,41 @@ const pageQuery = (limit: number, before: string | undefined) => `limit=${limit}
 // "approve" does not exist any more: UMA decides (the API answers 409).
 export type Decision = "review" | "reject";
 
+/** The path of a market's route: under /m/<slug>/, or without the prefix for the guardian's default market (null). */
+const at = (market: string | null, path: string) => (market === null ? path : `/m/${encodeURIComponent(market)}${path}`);
+
+/** The market-scoped calls take the market's slug first (null: the default market). */
 export const api = {
   health: (signal?: AbortSignal) => request("/health", health, { signal }),
-  config: (signal?: AbortSignal) => request("/config", config, { signal }),
-  state: (signal?: AbortSignal) => request("/state", marketState, { signal }),
   markets: (signal?: AbortSignal) => request("/markets", array(marketSummary), { signal }),
-  book: (signal?: AbortSignal) => request("/book", book, { signal }),
+  config: (market: string | null, signal?: AbortSignal) => request(at(market, "/config"), config, { signal }),
+  state: (market: string | null, signal?: AbortSignal) => request(at(market, "/state"), marketState, { signal }),
+  book: (market: string | null, signal?: AbortSignal) => request(at(market, "/book"), book, { signal }),
   /** The latest `limit` points, or with `since` the first `limit` points after that slot; oldest first. */
-  markHistory: (q: { limit: number; since?: number }, signal?: AbortSignal) =>
-    request(`/history/mark?limit=${q.limit}${q.since === undefined ? "" : `&since=${q.since}`}`, markHistory, { signal }),
-  trades: (limit: number, before?: string, signal?: AbortSignal) => request(`/history/trades?${pageQuery(limit, before)}`, page(trade), { signal }),
-  activity: (owner: string, limit: number, before?: string, signal?: AbortSignal) =>
-    request(`/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`, page(activity), { signal }),
-  events: (limit: number, before?: string, signal?: AbortSignal) => request(`/events?${pageQuery(limit, before)}`, page(marketEvent), { signal }),
-  auction: (signal?: AbortSignal) => request("/auction", auction, { signal }),
+  markHistory: (market: string | null, q: { limit: number; since?: number }, signal?: AbortSignal) =>
+    request(at(market, `/history/mark?limit=${q.limit}${q.since === undefined ? "" : `&since=${q.since}`}`), markHistory, { signal }),
+  trades: (market: string | null, limit: number, before?: string, signal?: AbortSignal) => request(at(market, `/history/trades?${pageQuery(limit, before)}`), page(trade), { signal }),
+  activity: (market: string | null, owner: string, limit: number, before?: string, signal?: AbortSignal) =>
+    request(at(market, `/accounts/${encodeURIComponent(owner)}/activity?${pageQuery(limit, before)}`), page(activity), { signal }),
+  events: (market: string | null, limit: number, before?: string, signal?: AbortSignal) => request(at(market, `/events?${pageQuery(limit, before)}`), page(marketEvent), { signal }),
+  auction: (market: string | null, signal?: AbortSignal) => request(at(market, "/auction"), auction, { signal }),
   /** The latest FIXINGS_LIMIT claims, oldest first (the API's maximum; its default is 100). */
-  fixings: (signal?: AbortSignal) => request(`/fixings?limit=${FIXINGS_LIMIT}`, array(claim), { signal }),
-  fixing: (id: string, signal?: AbortSignal) => request(`/fixings/${encodeURIComponent(id)}`, claim, { signal }),
+  fixings: (market: string | null, signal?: AbortSignal) => request(at(market, `/fixings?limit=${FIXINGS_LIMIT}`), array(claim), { signal }),
+  fixing: (market: string | null, id: string, signal?: AbortSignal) => request(at(market, `/fixings/${encodeURIComponent(id)}`), claim, { signal }),
   /** Anyone may propose. A proposal changes nothing on-chain. */
-  propose: (input: ProposalInput) => request("/fixings", claim, { body: input }),
+  propose: (market: string | null, input: ProposalInput) => request(at(market, "/fixings"), claim, { body: input }),
   /** Operator sign-in: the guardian sets an HttpOnly session cookie; this app never sees it. */
   session: (signal?: AbortSignal) => request("/auth/session", authSession, { signal }),
   login: (username: string, password: string) => request("/auth/login", authSession, { body: { username, password } }),
   logout: () => request("/auth/logout", authSession, { body: {} }),
   /** Operator decisions; the guardian checks the session. */
-  decide: (id: string, decision: Decision, input: DecisionInput) => request(`/fixings/${encodeURIComponent(id)}/${decision}`, claim, { body: input }),
+  decide: (market: string | null, id: string, decision: Decision, input: DecisionInput) => request(at(market, `/fixings/${encodeURIComponent(id)}/${decision}`), claim, { body: input }),
   /** Self-service transfer fees (operator session): the switch, the limits and the usage. */
-  demoTransfers: (signal?: AbortSignal) => request("/admin/demo-transfers", demoTransfers, { signal }),
-  setDemoTransfers: (enabled: boolean) => request("/admin/demo-transfers", demoTransfers, { body: { enabled } }),
-  openMarket: (atMark = false) => request("/admin/open", marketState, { body: atMark ? { atMark: true } : {} }),
+  demoTransfers: (market: string | null, signal?: AbortSignal) => request(at(market, "/admin/demo-transfers"), demoTransfers, { signal }),
+  setDemoTransfers: (market: string | null, enabled: boolean) => request(at(market, "/admin/demo-transfers"), demoTransfers, { body: { enabled } }),
+  openMarket: (market: string | null, atMark = false) => request(at(market, "/admin/open"), marketState, { body: atMark ? { atMark: true } : {} }),
+  /** Retire a test market (operator session): wind-down, then every remaining position closes at the mark. */
+  retireMarket: (market: string | null) => request(at(market, "/admin/retire"), marketState, { body: {} }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };
@@ -266,4 +273,4 @@ export const api = {
 /** The most claims GET /fixings returns in one answer. */
 export const FIXINGS_LIMIT = 500;
 
-export const documentUrl = (id: string) => `${BASE}/fixings/${encodeURIComponent(id)}/document`;
+export const documentUrl = (market: string | null, id: string) => `${BASE}${at(market, `/fixings/${encodeURIComponent(id)}/document`)}`;

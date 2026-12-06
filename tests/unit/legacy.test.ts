@@ -35,7 +35,7 @@ test("an old per-cluster state file is taken over only if written after the mark
 
 test("claims: nobody approves a fee, only a proposal can be dropped, and without an EVM connection nothing is submitted", async () => {
   const o = new UmaTransferOracle(tmp(), Keypair.generate().publicKey);
-  const c = await o.propose({ player: "Player", feeEur: "10000000", source: "club statement", proposer: "tester", documentBase64: Buffer.from("doc").toString("base64") });
+  const c = await o.propose({ player: "Player", feeUsd: "10000000", source: "club statement", proposer: "tester", documentBase64: Buffer.from("doc").toString("base64") });
   await assert.rejects(o.decide(c.id, "APPROVE", "admin"), /UMA decides/);
   await assert.rejects(o.decide(c.id, "REVIEW", "admin"), /no EVM connection/);
   assert.equal(o.active(), undefined, "a proposal is not an active claim");
@@ -49,9 +49,9 @@ test("proposals: the fee must be a price the core accepts with a usable cap; tex
   assert.match(feeProblem(1_000_000_000_001n) ?? "", /highest price the core accepts/);
   assert.match(feeProblem(26_000_000_000n) ?? "", /cap would be below one unit/);
   const o = new UmaTransferOracle(tmp(), Keypair.generate().publicKey);
-  const proposal = (n: number, player = "Player") => ({ player, feeEur: String(10_000_000 + n), source: "club statement", proposer: "tester", documentBase64: Buffer.from(`doc ${n}`).toString("base64") });
+  const proposal = (n: number, player = "Player") => ({ player, feeUsd: String(10_000_000 + n), source: "club statement", proposer: "tester", documentBase64: Buffer.from(`doc ${n}`).toString("base64") });
   await assert.rejects(o.propose(proposal(0, "x".repeat(101))), /player must be at most 100 characters/);
-  await assert.rejects(o.propose({ ...proposal(0), feeEur: "26000000000" }), /below one unit/);
+  await assert.rejects(o.propose({ ...proposal(0), feeUsd: "26000000000" }), /below one unit/);
   await assert.rejects(o.propose({ ...proposal(0), documentUrl: "https://www.kap.org.tr/en/Bildirim/1" }), /not both/, "an upload never carries an address it did not come from");
   for (let n = 0; n < PROPOSALS.maxOpen; n++) await o.propose(proposal(n));
   await assert.rejects(o.propose(proposal(99)), /already wait/);

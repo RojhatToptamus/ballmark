@@ -58,7 +58,7 @@ let sequence = BigInt(Date.now()), lastAssertedAt = 0n;
 /** Local validator: put a verified transfer fee into the market's feed, as the relay would after UMA and Wormhole.
  *  The message is signed by the test guardian and verified by the Wormhole core program. Returns the assertion id
  *  in the message (random: no assertion exists anywhere). */
-export async function deliverTestFee(chain: Chain, d: Deployment, feeEur: bigint, o: { assertedAt?: bigint } = {}): Promise<string> {
+export async function deliverTestFee(chain: Chain, d: Deployment, feeUsd: bigint, o: { assertedAt?: bigint } = {}): Promise<string> {
   if (!d.oracle) throw new Error("this market has no on-chain oracle");
   const guardian = new TestGuardian(), assertionId = `0x${crypto.randomBytes(32).toString("hex")}`;
   await guardian.init(chain, d.oracle.wormhole);
@@ -66,7 +66,7 @@ export async function deliverTestFee(chain: Chain, d: Deployment, feeEur: bigint
   const clock = BigInt(Math.floor(Date.now() / 1000)), assertedAt = o.assertedAt ?? (clock > lastAssertedAt ? clock : lastAssertedAt + 1n);
   lastAssertedAt = assertedAt;
   const vaa = guardian.sign({ timestamp: Number(assertedAt), nonce: 0, emitterChain: d.oracle.emitterChain, emitterAddress: Buffer.from(d.oracle.emitterAddress, "hex"), sequence: sequence++, consistencyLevel: 200,
-    payload: encodeFeePayload({ market: d.market, feeEur, assertedAt, assertionId }) });
+    payload: encodeFeePayload({ market: d.market, feeUsd, assertedAt, assertionId }) });
   const r = await deliverFee(chain, d.oracle, vaa);
   if (r !== "applied") throw new Error("the feed holds a newer fee");
   return assertionId;

@@ -1,4 +1,4 @@
-// The operator's agents (agents/, GET /api/agents/): what each one is for, its state and why, its wallet, balances,
+// The operator's agents of the selected market (agents/, GET /api/agents/): what each one is for, its state and why, its wallet, balances,
 // position, P&L, resting orders, last action and last error, all read by the agents from the chain. The operator can
 // pause, resume or stop an agent, pause all of them, and change an agent's configuration within fixed bounds. The
 // proxy lets a command through only with the operator's session.
@@ -35,7 +35,10 @@ const signedUsdc = (v: string | null) => (v === null ? "–" : withSign(BigInt(v
 export function AgentsSection() {
   const id = useId();
   const queryClient = useQueryClient();
+  const { market, config } = useNetwork();
   const agents = useQuery({ queryKey: AGENTS_KEY, queryFn: ({ signal }) => agentsApi.list(signal), refetchInterval: 5_000 });
+  const slug = market ?? config.data?.market.slug;
+  const mine = agents.data?.agents.filter((x) => x.market === slug) ?? [];
   const [confirmAll, setConfirmAll] = useState(false);
   const pauseAll = useMutation({
     mutationFn: () => agentsApi.pauseAll(),
@@ -50,10 +53,10 @@ export function AgentsSection() {
         )}
       </div>
       {agents.data ? (
-        agents.data.agents.length === 0 ? (
-          <Empty title="The agents are starting">Their state appears here after their first round.</Empty>
+        mine.length === 0 ? (
+          <Empty title="No agents for this market yet">Agents of an open market appear here after their first round.</Empty>
         ) : (
-          agents.data.agents.map((x) => <AgentCard key={x.id} agent={x} />)
+          mine.map((x) => <AgentCard key={x.id} agent={x} />)
         )
       ) : agents.isError ? (
         <Failure title="Agents unavailable">{describeFailure(agents.error)}</Failure>
@@ -61,7 +64,7 @@ export function AgentsSection() {
         <Loading />
       )}
       <Dialog open={confirmAll} onOpenChange={(o) => !pauseAll.isPending && setConfirmAll(o)} title="Pause all agents?"
-        description="Every agent cancels its resting orders and acts no more. Positions stay open. Resume each agent on its own.">
+        description="Every agent of every market cancels its resting orders and acts no more. Positions stay open. Resume each agent on its own.">
         {pauseAll.isError && <p className={a.problem} role="alert">{describeRefusal(pauseAll.error)}</p>}
         <div className={a.actions}>
           <Button onClick={() => setConfirmAll(false)} disabled={pauseAll.isPending}>Cancel</Button>

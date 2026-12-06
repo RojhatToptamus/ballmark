@@ -6,13 +6,13 @@ import { type ReactNode, useState } from "react";
 import { useNewKeys } from "../hooks/useNewKeys";
 import { Link } from "react-router";
 import { Avatar } from "../identity/Avatar";
-import { eurMillions, percentBps, price, units, usdc, withSign } from "../lib/format";
+import { usdMillions, percentBps, price, units, usdc, withSign } from "../lib/format";
 import { entryPrice, positionPnl } from "../lib/pnl";
 import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { useTx } from "../tx/TxProvider";
 import { Button } from "../ui/Button";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
 import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { Tab, TabList, TabPanel, Tabs } from "../ui/Tabs";
 import { Term } from "../ui/Tip";
@@ -116,7 +116,7 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
             <th role="columnheader" scope="col">Position</th>
             <th role="columnheader" scope="col" className={t.num}>
               <Term definition="Derived: the size-weighted average price of this wallet's indexed fills since the position opened. Shown only when the indexed history reaches back to the account creation and adds up to the position on chain.">
-                Entry (€m)
+                Entry ($m)
               </Term>
             </th>
             <th role="columnheader" scope="col" className={t.num}>Value (USDC)</th>
@@ -144,7 +144,7 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
               <span className={`${t.strong} ${pos.side === "long" ? t.long : t.short}`}>{pos.side === "long" ? "Long" : "Short"}</span>{" "}
               <Num>{units(pos.qty, "floor")}</Num> units
             </td>
-            <td role="cell" data-label="Entry (€m)" className={t.num}>
+            <td role="cell" data-label="Entry ($m)" className={t.num}>
               {entry.ok ? <Num>{price(entry.value, 4)}</Num> : <NotDerived reason={entry.reason} />}
             </td>
             <td role="cell" data-label="Value (USDC)" className={t.num}>
@@ -165,9 +165,9 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
                 <Term definition="At 1x a long's equity always equals the value of the position, so it never falls below the maintenance margin.">None at 1x</Term>
               ) : (
                 <>
-                  Liquidation {beyond} <Eur value={marks.liquidation} />
+                  Liquidation {beyond} <Price value={marks.liquidation} />
                   <span className={t.sub}>
-                    Collateral used up {beyond} <Eur value={marks.bankrupt!} />
+                    Collateral used up {beyond} <Price value={marks.bankrupt!} />
                   </span>
                 </>
               )}
@@ -218,7 +218,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
     if (!connection || !chain || !publicKey || !keys?.book) return;
     const accounts = keys, book = keys.book;
     void run({
-      title: target === "all" ? "Cancel all orders" : `Cancel ${target.side === "bid" ? "buy" : "sell"} order at ${eurMillions(target.price)}`,
+      title: target === "all" ? "Cancel all orders" : `Cancel ${target.side === "bid" ? "buy" : "sell"} order at ${usdMillions(target.price)}`,
       build: async () => {
         if (target === "all") return cancelOrderIxs(chain, publicKey, { book }, "all");
         // The slot may hold a different order by now (filled, cancelled, or replaced from another tab).
@@ -252,7 +252,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
           <tr role="row">
             {showMarket && <th role="columnheader" scope="col">Market</th>}
             <th role="columnheader" scope="col" className={t.side}>Side</th>
-            <th role="columnheader" scope="col" className={t.num}>Price (€m)</th>
+            <th role="columnheader" scope="col" className={t.num}>Price ($m)</th>
             <th role="columnheader" scope="col" className={t.num}>Size (units)</th>
             <th role="columnheader" scope="col" className={t.num}>Value (USDC)</th>
             <th role="columnheader" scope="col">Type</th>
@@ -270,7 +270,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
                 </td>
               )}
               <td role="cell" data-label="Side" className={o.side === "bid" ? t.long : t.short}>{o.side === "bid" ? "Buy" : "Sell"}</td>
-              <td role="cell" data-label="Price (€m)" className={t.num}>
+              <td role="cell" data-label="Price ($m)" className={t.num}>
                 <Num>{price(o.price, 4)}</Num>
               </td>
               <td role="cell" data-label="Size (units)" className={t.num}>
@@ -299,8 +299,8 @@ function MarketCell() {
   if (!c) return null;
   const p = c.market.player;
   return (
-    <Link to={`/markets/${c.market.id}`} className={t.market}>
-      <Avatar club={p.club} player={p.name} marketId={c.market.id} size="xs" />
+    <Link to={`/markets/${c.market.slug}`} className={t.market}>
+      <Avatar club={p.club} player={p.name} marketId={c.market.slug} size="xs" />
       <span>{p.name}</span>
     </Link>
   );

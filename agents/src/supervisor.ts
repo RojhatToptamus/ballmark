@@ -1,7 +1,8 @@
-// The round loop: every AGENTS_ROUND_MS it reads what all agents share (guardian GET /state and GET /book, the
-// market's feed account), then for each agent its own snapshot (one getMultipleAccountsInfo: market, wallet, token
-// account, portfolio, book), calls its pure decide(), lets the executor send the actions, and records transitions,
-// actions and errors. State is persisted after every round and every operator command.
+// The round loop of one market's agents: every AGENTS_ROUND_MS it reads what they share (guardian GET /state, the
+// market's feed account, and GET /book while a bot is active, at most every BOOK_READ_MS), then for each agent its own
+// snapshot (one getMultipleAccountsInfo: market, wallet, token account, portfolio, book), calls its pure decide(), lets
+// the executor send the actions, and records transitions, actions and errors. State is persisted after every round and
+// every operator command.
 import path from "path";
 import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
 import { derivedAccounts } from "../../src/sdk/accounts.ts";
@@ -24,10 +25,12 @@ export type LogEntry = AgentLogEntry;
 /** What the supervisor keeps per agent besides the decide() memory. */
 export interface AgentLog { lastActions: LogEntry[]; lastErrors: LogEntry[]; transitions: LogEntry[]; failedRounds: number }
 const KEEP = 20;
+/** The shortest interval between two reads of the guardian's GET /book. */
+export const BOOK_READ_MS = 30_000;
 const push = (list: LogEntry[], e: LogEntry) => [e, ...list].slice(0, KEEP);
 
 export interface AgentDef<C extends AgentConfig = AgentConfig, S = unknown> {
-  id: string; kind: AgentKind; label: "Test maker" | "Test bot 1" | "Test bot 2"; purpose: string; keypair: Keypair;
+  id: string; kind: AgentKind; label: string; purpose: string; keypair: Keypair;
   defaults: C; bounds: Parameters<typeof applyPatch<C>>[2];
   decide: (s: Snapshot, c: C, m: Memory<S>) => Decision<S>;
   initialMemory: () => Memory<S>;
@@ -60,7 +63,8 @@ export class Supervisor {
   private wake: (() => void) | null = null;
   private stateFile: string; private configFile: string;
 
-  constructor(private o: { conn: Connection; api: ApiClient; cfg: ChainConfig; pub: PublicConfig; data: string; roundMs: number; log?: (s: string) => void; startedAt?: number }) {
+  /** `market`: the market's slug (GET /markets). Every market's supervisor shares the files of BALLMARK_DATA/agents/. */
+  constructor(private o: { conn: Connection; api: ApiClient; cfg: ChainConfig; pub: PublicConfig; market: string; data: string; roundMs: number; log?: (s: string) => void; startedAt?: number }) {
     this.startedAt = o.startedAt ?? Date.now();
     this.stateFile = path.join(agentsDir(o.data), "state.json");
     this.configFile = path.join(agentsDir(o.data), "config.json");
@@ -85,16 +89,24 @@ export class Supervisor {
     this.persist();
   }
 
+  /** Writes this supervisor's agents into the shared files and keeps the other markets' entries. */
   persist() {
-    writeJson(this.stateFile, { version: 1, agents: Object.fromEntries(this.agents.map((r) => [r.def.id, { memory: r.memory, log: r.log }])) });
-    writeJson(this.configFile, Object.fromEntries(this.agents.map((r) => [r.def.id, r.config])));
+    const state = (readJson(this.stateFile) ?? {}) as { agents?: Record<string, unknown> }, configs = (readJson(this.configFile) ?? {}) as Record<string, unknown>;
+    writeJson(this.stateFile, { version: 1, agents: { ...state.agents, ...Object.fromEntries(this.agents.map((r) => [r.def.id, { memory: r.memory, log: r.log }])) } });
+    writeJson(this.configFile, { ...configs, ...Object.fromEntries(this.agents.map((r) => [r.def.id, r.config])) });
   }
 
+  private bookReadAt = 0;
   private async readShared(): Promise<Shared> {
     const feed = this.o.pub.oracle?.feed;
+    // Only the bots take resting orders, and the guardian reads the book with getProgramAccounts: read it while a bot
+    // is active, at most every BOOK_READ_MS. A bot that takes an order that has gone meanwhile fails and tries again.
+    const bots = this.agents.some((r) => r.def.kind === "activity-bot" && r.memory.operator !== "paused");
+    const readBook = bots && Date.now() - this.bookReadAt >= BOOK_READ_MS;
+    if (readBook) this.bookReadAt = Date.now();
     const [st, book, feedActive] = await Promise.all([
       this.o.api.state().then((s) => ({ phase: s.phase, activeClaim: s.activeClaimId !== null })).catch(() => null),
-      this.o.api.book().then((b) => b.orders.map(orderFromWire)).catch(() => [] as RestingOrder[]),
+      readBook ? this.o.api.book().then((b) => b.orders.map(orderFromWire)).catch(() => [] as RestingOrder[]) : Promise.resolve(bots ? this.shared?.book ?? [] : []),
       feed ? this.o.conn.getAccountInfo(new PublicKey(feed), "confirmed").then((a) => (a ? parseFeed(a.data).active : null)).catch(() => null) : Promise.resolve(false),
     ]);
     return { guardian: st, book, feedActive };
@@ -203,7 +215,7 @@ export class Supervisor {
 
   // ------------------------------------------------------------ views
 
-  views(): AgentView[] { return this.agents.map((r) => viewOf(r)); }
+  views(): AgentView[] { return this.agents.map((r) => viewOf(r, this.o.market)); }
 
   health(now = Date.now()): Health {
     return healthOf({ now, startedAt: this.startedAt, lastRoundAt: this.lastRoundAt, roundMs: this.o.roundMs, shared: this.shared,
@@ -261,13 +273,26 @@ export function healthOf(i: { now: number; startedAt: number; lastRoundAt: numbe
     marketMaker = { quoting: m.quoting, expected: no === null,
       reason: no ?? (m.quoting ? "the maker is quoting" : `the maker has no resting orders${m.blockedReason ? `: ${m.blockedReason}` : ""}`) };
     if (!grace && marketMaker.expected && !m.quoting && i.makerNotQuotingSince !== null && i.now - i.makerNotQuotingSince > NOT_QUOTING_MS)
-      problems.push(`market-maker: expected to quote but not quoting for ${Math.round((i.now - i.makerNotQuotingSince) / 1000)} s (${marketMaker.reason})`);
+      problems.push(`${m.id}: expected to quote but not quoting for ${Math.round((i.now - i.makerNotQuotingSince) / 1000)} s (${marketMaker.reason})`);
   }
   const activity = i.agents.filter((a) => a.kind === "activity-bot").map((a) => {
     const no = why(a), active = a.state === "running";
     return { id: a.id, active, expected: no === null, reason: no ?? (active ? "the bot is running" : `the bot is ${a.state}${a.blockedReason ? `: ${a.blockedReason}` : ""}`) };
   });
   return { ok: problems.length === 0, problems, marketMaker, activity, startedAt: at(i.startedAt)!, lastRoundAt: at(i.lastRoundAt) };
+}
+
+/** GET /health of every market's supervisor in one answer: all problems; the maker counts as quoting and as expected
+ *  when one market's maker is, so a market that is not open yet does not make the others look broken. */
+export function mergeHealth(hs: Health[]): Health {
+  if (hs.length === 1) return hs[0];
+  const makers = hs.map((h) => h.marketMaker), rounds = hs.map((h) => h.lastRoundAt);
+  return {
+    ok: hs.every((h) => h.ok), problems: hs.flatMap((h) => h.problems),
+    marketMaker: { quoting: makers.some((m) => m.quoting), expected: makers.some((m) => m.expected), reason: makers.map((m) => m.reason).join("; ") },
+    activity: hs.flatMap((h) => h.activity), startedAt: hs[0].startedAt,
+    lastRoundAt: rounds.includes(null) ? null : rounds.reduce((a, b) => (a! < b! ? a : b)),
+  };
 }
 
 /** One agent for GET /agents: the wire format AgentView (src/sdk/agents-api.ts). */
@@ -279,11 +304,11 @@ function resolvedBounds(config: AgentConfig, bounds: Record<string, [number | st
   return Object.fromEntries(Object.entries(bounds).map(([k, [lo, hi]]) => [k, [at(lo), at(hi)]]));
 }
 
-function viewOf(r: Runtime): AgentView {
+function viewOf(r: Runtime, market: string): AgentView {
   const u = r.last?.snapshot, p = u?.portfolio ?? null, value = valueOf(p), a = r.memory.acct;
   const str = (v: bigint | null | undefined) => (v === null || v === undefined ? null : v.toString());
   return {
-    id: r.def.id, kind: r.def.kind, label: r.def.label, purpose: r.def.purpose, wallet: r.def.keypair.publicKey.toBase58(),
+    id: r.def.id, market, kind: r.def.kind, label: r.def.label, purpose: r.def.purpose, wallet: r.def.keypair.publicKey.toBase58(),
     state: r.memory.state, blockedReason: r.memory.blockedReason, operator: r.memory.operator,
     sol: str(u?.lamports), walletUsdc: str(u?.usdc), equity: str(p?.equity), pendingProfit: str(p ? p.position?.pendingProfit ?? 0n : null),
     position: u ? { side: p?.position?.side ?? "flat", qty: (signedPosition(p) < 0n ? -signedPosition(p) : signedPosition(p)).toString() } : null,

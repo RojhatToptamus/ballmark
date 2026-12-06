@@ -10,7 +10,8 @@ export type AgentState = "running" | "blocked" | "paused" | "stopped";
 export interface AgentLogEntry { at: string; what: string; signatures?: string[]; error?: string }
 
 export interface AgentView {
-  id: string; kind: AgentKind; label: string; purpose: string; wallet: string;
+  /** `market`: the slug of the agent's market (GET /api/markets). */
+  id: string; market: string; kind: AgentKind; label: string; purpose: string; wallet: string;
   state: AgentState; blockedReason: string | null; operator: AgentOperator;
   sol: string | null; walletUsdc: string | null; equity: string | null; pendingProfit: string | null;
   position: { side: "flat" | "long" | "short"; qty: string } | null;

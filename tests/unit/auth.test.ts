@@ -126,14 +126,14 @@ test("a session ends after one hour and at logout", async () => {
 async function server() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auth-api-")), store = new Store(path.join(dir, "store.sqlite"));
   const pk = () => Keypair.generate().publicKey;
-  const d = { percolator: pk(), limitMatcher: pk(), dex: pk(), mint: pk(), vault: pk(), market: pk(), marketId: 1n } as unknown as Deployment;
+  const d = { slug: "1", percolator: pk(), limitMatcher: pk(), dex: pk(), mint: pk(), vault: pk(), market: pk(), marketId: 1n } as unknown as Deployment;
   let opened = 0;
   const g = {
     d, store, chain: { conn: { rpcEndpoint: "http://127.0.0.1:9" }, payer: Keypair.generate() }, state: { opened: true },
     oracle: { get: (id: string) => (id === "c1" ? { id } : undefined), list: () => [], decide: async () => { throw new Error("not in this test"); } },
     open: async () => { opened++; }, marketState: async () => ({ phase: "OPEN" }),
   } as unknown as Guardian;
-  const api = startApi(g, { host: "127.0.0.1", port: 0, operator: { username: USER, passwordHash: HASH }, publicRpc: "http://127.0.0.1:9", faucet: {} as Faucet });
+  const api = startApi([g], { host: "127.0.0.1", port: 0, operator: { username: USER, passwordHash: HASH }, publicRpc: "http://127.0.0.1:9", faucet: {} as Faucet });
   await new Promise((r) => api.once("listening", r));
   const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
   const call = async (method: string, p: string, o: { body?: unknown; headers?: Record<string, string> } = {}) => {
@@ -147,7 +147,7 @@ async function server() {
 test("operator routes: 401 without a session, 403 from another origin, no CORS; public routes keep their CORS", async () => {
   const { api, store, call, base, opened } = await server();
   try {
-    for (const p of ["/admin/open", "/fixings/c1/review", "/fixings/c1/reject", "/fixings/c1/approve", "/fixings/c1/%72eview", "/%61dmin/open"]) {
+    for (const p of ["/admin/open", "/m/1/admin/open", "/m/1/admin/retire", "/fixings/c1/review", "/fixings/c1/reject", "/fixings/c1/approve", "/fixings/c1/%72eview", "/%61dmin/open"]) {
       const r = await call("POST", p, { body: {} });
       assert.equal(r.status, 401, p);
       assert.equal(r.headers.get("access-control-allow-origin"), null, p);
@@ -206,7 +206,7 @@ test("operator routes: 401 without a session, 403 from another origin, no CORS; 
       "login (unknown) 127.0.0.1 refused wrong username or password",
       `login ${USER} 127.0.0.1 refused wrong username or password`,
       `login ${USER} 127.0.0.1 ok signed in`,
-      `action ${USER} 127.0.0.1 ok open the market`,
+      `action ${USER} 127.0.0.1 ok open market 1`,
       `logout ${USER} 127.0.0.1 ok signed out`,
     ]);
     assert.ok(store.audit().every((e) => !Number.isNaN(Date.parse(e.at))));

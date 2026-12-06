@@ -19,7 +19,7 @@
 // With --no-open, steps 4 to 6 are left out: the market stays in the pre-opening phase with an empty book, as after
 // `pnpm bootstrap` (the browser tests rest auction orders and open it through the operator page).
 // The operator account is a localnet test account from ADMIN_USER and ADMIN_PASSWORD (at least 16 characters).
-//   ADMIN_USER=... ADMIN_PASSWORD=... pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <EUR>] [--uma] [--no-open]
+//   ADMIN_USER=... ADMIN_PASSWORD=... pnpm demo:localnet ["Player name"] [--club "Club"] [--position "Position"] [--price <USD>] [--uma] [--no-open]
 import { redactUrls } from "../src/redact.ts";
 import fs from "fs";
 import http from "http";
@@ -57,9 +57,9 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: { c
 if (!process.env.ADMIN_USER || !process.env.ADMIN_PASSWORD) throw new Error("set ADMIN_USER and ADMIN_PASSWORD (at least 16 characters): the localnet test account the demo signs in with");
 const operator = await operatorFromEnv({ ...process.env, ADMIN_PASSWORD_HASH: undefined }, true);
 // a made-up player and club for the demo market; the record marks the player as fictional
-const [name = "Tomas Quillfeather"] = positionals, priceEur = values.price ?? "5000000";
-if (!/^[1-9]\d*$/.test(priceEur)) throw new Error(`--price must be a whole number of euros, got "${priceEur}"`);
-const price = BigInt(priceEur); // E6 price units equal whole euros (1.000000 = EUR 1 million)
+const [name = "Tomas Quillfeather"] = positionals, priceUsd = values.price ?? "5000000";
+if (!/^[1-9]\d*$/.test(priceUsd)) throw new Error(`--price must be a whole number of US dollars, got "${priceUsd}"`);
+const price = BigInt(priceUsd); // E6 price units equal whole US dollars (1.000000 = USD 1 million)
 const qty = (500n * E6 * E6) / price; // auction size: a notional of 500 test USDC per side
 if (qty === 0n) throw new Error("--price is too high for the demo's order size");
 
@@ -91,7 +91,7 @@ console.log(`market ${d.market.toBase58()} for "${d.player.name}" created (close
 const link: UmaLink | null = evm && fork ? { evm, vaas: new TestGuardian({ provider: fork.provider, wormhole: SEPOLIA.wormholeCore, fromBlock: fromBlock! }), emitterChain: d.oracle!.emitterChain, deliver: (vaa) => deliverFee(chain, d.oracle!, vaa), pollMs: 2_000, fromBlock, confirmations: fork ? 0 : ORACLE.evmConfirmations } : null;
 const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market, link), DATA);
 const url = `http://${GUARDIAN.apiHost}:${GUARDIAN.apiPort}`;
-startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
+startApi([g], { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator, publicRpc: PUBLIC_RPC ?? RPC, faucet: new Faucet(chain, d, admin, DATA, g.store) });
 g.start();
 const api = sdk.createApiClient(url);
 for (let n = 0; !(await api.health().then((h) => h.ok, () => false)); n++) {

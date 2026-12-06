@@ -3,6 +3,7 @@
 // with content-disposition and a sandbox CSP.
 import type { TransferClaimView } from "@ballmark/sdk/api-types";
 import { useQuery } from "@tanstack/react-query";
+import { useNetwork } from "../network/NetworkProvider";
 import { documentUrl } from "../lib/api";
 import s from "./DocumentView.module.css";
 
@@ -31,7 +32,7 @@ function TextDocument({ url, label }: { url: string; label: string }) {
 const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export function DocumentView({ claim }: { claim: TransferClaimView }) {
-  const url = documentUrl(claim.id);
+  const url = documentUrl(useNetwork().market, claim.id);
   const kind = documentKind(claim.document.contentType, claim.document.bytes);
   const label = `Official document of the ${claim.player} transfer`;
   return (

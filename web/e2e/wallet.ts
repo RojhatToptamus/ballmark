@@ -14,7 +14,7 @@ export const notifications = (page: Page) => page.getByRole("region", { name: "N
 /** Opens the page of the deployment's market. "/" is the markets index. */
 export async function gotoMarket(page: Page) {
   const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  await page.goto(`/markets/${config.market.id}`);
+  await page.goto(`/markets/${config.market.slug}`);
 }
 
 /** Waits for the transaction toast with this title to finish, and fails with its text if it did not confirm. */

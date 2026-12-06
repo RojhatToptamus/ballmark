@@ -60,7 +60,7 @@ test("two wallets: limit order, partial take, close, withdraw, cancel", async ({
   const close = dialog.getByRole("button", { name: /^Close [\d.]+ units$/ });
   await expect(close).toBeEnabled({ timeout: 30_000 });
   // Closing a long sells: the preview names the lowest price the fills accept.
-  await expect(dialog.getByRole("button", { name: "Lowest price accepted (€m)" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Lowest price accepted ($m)" })).toBeVisible();
   await submitTake(taker, dialog, close, /^Close [\d.]+ units/);
   await confirmed(taker, /^Close [\d.]+ units/);
   await expect(taker.getByText("No open position")).toBeVisible({ timeout: 30_000 });
@@ -114,7 +114,7 @@ test("the ticket's Max on the other side closes the whole position at exactly ze
   await ticket.getByRole("group", { name: "Share of your position" }).getByRole("button", { name: "Max" }).click();
   const close = ticket.getByRole("button", { name: /^Close [\d.]+ units of your long$/ });
   await expect(close).toBeEnabled({ timeout: 30_000 });
-  await expect(ticket.getByRole("button", { name: "Lowest price accepted (€m)" })).toBeVisible();
+  await expect(ticket.getByRole("button", { name: "Lowest price accepted ($m)" })).toBeVisible();
   await submitTake(taker, ticket, close, /^Close [\d.]+ units of your long/);
   await confirmed(taker, /^Close [\d.]+ units of your long/);
   await expect(taker.getByText("No open position")).toBeVisible({ timeout: 30_000 });
