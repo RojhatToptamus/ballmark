@@ -1,7 +1,7 @@
 {
   "transferFeeOracle": null,
   "markets": [
-    { "slug": "quillfeather", "name": "Tomas Quillfeather", "club": "Saltmarsh Albion FC", "position": "Forward", "listingPrice": "1000000", "fictional": true },
+    { "slug": "larkspire", "name": "Emil Larkspire", "club": "Copperwick Rovers", "position": "Forward", "listingPrice": "1000000", "fictional": true },
     { "slug": "brindlemoor", "name": "Oskar Brindlemoor", "club": "Kestrelmouth FC", "position": "Midfielder", "listingPrice": "2000000", "fictional": true },
     { "slug": "sundquill", "name": "Dario Sundquill", "club": "Port Ambry United", "position": "Defender", "listingPrice": "500000", "fictional": true },
     { "slug": "wrenhallow", "name": "Felix Wrenhallow", "club": "Galeholm Athletic", "position": "Goalkeeper", "listingPrice": "4000000", "fictional": true }

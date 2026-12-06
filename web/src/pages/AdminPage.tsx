@@ -516,13 +516,13 @@ function Retire() {
       <p className={a.hint}>For a test market that is replaced. It leaves the markets list and takes no new positions. Open positions stay with their holders, who can close them and withdraw.</p>
       <div className={s.row}>
         <Button variant="secondary" onClick={() => setConfirming(true)}>
-          Retire {c.market.player.name}
+          Retire {c.market.player.name} ({c.market.slug})
         </Button>
       </div>
       <Dialog
         open={confirming}
         onOpenChange={(o) => !retire.isPending && !o && setConfirming(false)}
-        title="Retire the market?"
+        title={`Retire ${c.market.player.name} (${c.market.slug})?`}
         description="New positions stop for good and the market leaves the markets list. No position is closed: holders close their own and withdraw their collateral, and the guardian keeps the oracle fresh. The operator's agents cancel their quotes; an agent that holds a position rests one reduce-only order at the mark, so that holders on the other side can close. This cannot be undone."
       >
         <Confirm busy={retire.isPending} error={retire.isError ? describeRefusal(retire.error) : null} onCancel={() => setConfirming(false)} onConfirm={() => retire.mutate()} label="Retire the market" variant="short" />
