@@ -1,8 +1,10 @@
-// Quotes of the test market maker (scripts/market-maker.ts): resting bids and asks around the market's own mark,
-// inside the trade band, limited by an inventory cap and by free collateral. It quotes only while the market trades
-// normally: never during a transfer fee's way to the market, a walk, a stale oracle or any phase other than OPEN.
-// The mark is the only reference price. No outside valuation is used.
-import type { MarketPhase } from "../sdk/api-types.ts";
+// Quotes of the test market maker (agent.ts): resting bids and asks around the market's own mark, inside the trade
+// band, limited by an inventory cap and by free collateral. It quotes only while the market trades normally: never
+// during a transfer fee's way to the market, a walk, a stale oracle or any phase other than OPEN. The mark is the only
+// reference price. No outside valuation is used. Sizes are set in notional (test USDC) and turned into units at a
+// sizing mark that changes only when the mark has moved more than a threshold (sizing below), so that a small mark
+// move does not change every order's size and replace it.
+import type { MarketPhase } from "../../../src/sdk/api-types.ts";
 
 export interface QuoteConfig {
   /** Distance of the first level from the mark, in basis points. */
@@ -76,6 +78,20 @@ function sized(size: bigint, room: bigint, reducible: bigint, cash: bigint, pric
   const affordable = reducible + (cash > 0n ? (cash * E6) / price : 0n);
   if (q > affordable) q = affordable;
   return q > 0n ? q : 0n;
+}
+
+/** Units per level and the inventory cap in units, derived from notionals at `mark`. */
+export interface Sizing { mark: bigint; size: bigint; maxPosition: bigint }
+
+/** The sizing to use at `mark`: the previous one while the mark is within `resizeBps` of the mark it was derived at,
+ *  otherwise new sizes from the notionals (E6 test USDC) at the current mark. */
+export function sizing(mark: bigint, n: { levelNotional: bigint; inventoryCap: bigint; resizeBps: number }, prev: Sizing | null): Sizing {
+  if (prev && prev.mark > 0n) {
+    const d = mark > prev.mark ? mark - prev.mark : prev.mark - mark;
+    if (d * 10_000n <= prev.mark * BigInt(n.resizeBps)) return prev;
+  }
+  if (mark <= 0n) return { mark, size: 0n, maxPosition: 0n };
+  return { mark, size: (n.levelNotional * E6) / mark, maxPosition: (n.inventoryCap * E6) / mark };
 }
 
 /** Whether a resting order should be replaced: missing, another side or size, or its price moved by more than `bps`. */

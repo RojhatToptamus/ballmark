@@ -33,6 +33,7 @@ anything here.
 | `src/config.ts` | Risk parameters and environment configuration. |
 | `scripts/` | Local validator, Agave and Wormhole installers, bootstrap, EVM deployment, UMA command line, guardian runner, buffer clean-up. |
 | `tests/` | End-to-end runs that send real transactions, and unit tests of the SDK's pure parts (`tests/unit/`). |
+| `agents/` | The operator's test market maker and two activity bots, one process; ordinary clients through the SDK and the public API. See `agents/README.md`. |
 | `fixtures/` | A fictional disclosure document used by the tests. |
 | `web/` | The web app (Vite, React, TypeScript): market page, trading, portfolio, transfers and the operator page. See `web/README.md`. |
 | `types/` | Browser globals for the SDK's DOM-only typecheck. |
