@@ -27,7 +27,9 @@ describe("markets index values", () => {
   });
 
   it("shows volume only when the indexer covered it", () => {
-    expect(volume24h(m({ volume24hUsdc: "75000000", trades24h: 1 }), NOW)).toEqual({ ok: true, value: 75_000_000n, note: "1 trade in the last 24 hours." });
+    expect(volume24h(m({ volume24hUsdc: "75000000", trades24h: 1 }), NOW)).toEqual({ ok: true, value: 75_000_000n, note: "1 trade with users in the last 24 hours." });
+    expect(volume24h(m({ volume24hUsdc: "75000000", trades24h: 5, simulated24h: { volumeUsdc: "25000000", trades: 3 } }), NOW)).toEqual({ ok: true, value: 50_000_000n,
+      note: "2 trades with users in the last 24 hours. Not counted: 3 fills of simulated activity between the operator's test accounts." });
     expect(volume24h(m({}), NOW).ok).toBe(false);
   });
 

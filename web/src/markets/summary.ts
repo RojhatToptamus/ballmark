@@ -23,11 +23,16 @@ export function change24h(m: MarketSummary, nowSec: number): Covered<bigint> {
   return { ok: false, reason: coverageReason(m, nowSec) };
 }
 
-/** Test-USDC volume of the last 24 hours, from indexed trades. */
+/** Test-USDC volume of the last 24 hours, from indexed trades: fills with at least one user. Fills between the
+ *  operator's own accounts (simulated activity, `simulated24h`) are left out and named in the note. */
 export function volume24h(m: MarketSummary, nowSec: number): Covered<bigint> {
   if (m.volume24hUsdc === null) return { ok: false, reason: m.phase === "PRE_OPENING" ? "The market is waiting for its opening auction." : coverageReason(m, nowSec) };
-  const trades = m.trades24h === null ? null : `${m.trades24h} ${m.trades24h === 1 ? "trade" : "trades"} in the last 24 hours.`;
-  return { ok: true, value: BigInt(m.volume24hUsdc), note: trades };
+  const sim = m.simulated24h ?? null, total = BigInt(m.volume24hUsdc);
+  const trades = m.trades24h === null ? null : m.trades24h - (sim?.trades ?? 0);
+  const count = trades === null ? null : `${trades} ${trades === 1 ? "trade" : "trades"} with users in the last 24 hours.`;
+  if (!sim || sim.trades === 0) return { ok: true, value: total, note: count };
+  const simulated = BigInt(sim.volumeUsdc), users = total > simulated ? total - simulated : 0n;
+  return { ok: true, value: users, note: `${count ?? ""} Not counted: ${sim.trades} ${sim.trades === 1 ? "fill" : "fills"} of simulated activity between the operator's test accounts.`.trim() };
 }
 
 function coverageReason(m: MarketSummary, nowSec: number): string {

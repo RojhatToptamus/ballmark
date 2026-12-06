@@ -139,3 +139,11 @@
     display: none;
   }
 }
+
+/* The disclosure of the operator's activity bots, below the chart. */
+.note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
