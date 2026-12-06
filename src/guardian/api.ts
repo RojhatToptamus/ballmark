@@ -1,17 +1,16 @@
 // HTTP API of the guardian service; the wire format is src/sdk/api-types.ts. Reads are public. Decisions on
-// transfer claims and the opening need the admin token. The faucet is a rate-limited test facility. Nothing here
-// signs user transactions: users trade with their own keys, directly on-chain.
+// transfer claims and the opening need the operator's session (src/guardian/auth.ts). The faucet is a rate-limited
+// test facility. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
 import { getAddress } from "ethers";
 import { redactUrls } from "../redact.ts";
 import http from "http";
 import fs from "fs";
-import crypto from "crypto";
 import { PublicKey } from "@solana/web3.js";
 import { Chain } from "../chain.ts";
 import { Client } from "../client.ts";
-import { CLUSTER, GUARDIAN, PROPOSALS } from "../config.ts";
+import { CLUSTER, GUARDIAN, IS_LOCAL, PROPOSALS } from "../config.ts";
 import { chainConfigOf } from "../deployment.ts";
-import type { AuctionState, BookSnapshot, Health, MarketSummary, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
+import type { AuctionState, AuthSession, BookSnapshot, Health, MarketSummary, PortfolioSummary, ProposalInput, PublicConfig, TradingAccounts } from "../sdk/api-types.ts";
 import { findTradingAccounts, usdcAccount } from "../sdk/accounts.ts";
 import { fetchRestingOrders, orderToWire } from "../sdk/book.ts";
 import { priceBand } from "../sdk/math.ts";
@@ -21,30 +20,29 @@ import { claimView } from "./transfer-oracle.ts";
 import { RequestError } from "./request-error.ts";
 import * as L from "../percolator/index.ts";
 import { indexedFigures } from "./markets.ts";
+import { Auth, type AuditEntry, type Operator, requireSameOrigin } from "./auth.ts";
 
-export interface ApiOptions { port: number; host: string; adminToken: string; publicRpc: string; faucet: Faucet }
+/** `operator` is the account from operatorFromEnv; null (localnet only) refuses every operator action. */
+export interface ApiOptions { port: number; host: string; operator: Operator | null; publicRpc: string; faucet: Faucet }
 
-/** Words that mark a token copied from an example. */
-const PLACEHOLDERS = ["change-me", "changeme", "change_me", "replace-me", "replaceme", "placeholder", "example", "your-token", "your_token", "secret", "password"];
-/** The admin token as given, or an error that says why it is refused: it must be at least 32 characters, not a
- *  placeholder from an example and not one character repeated. An empty token would make every caller an admin. */
-export function checkAdminToken(token: string | undefined): string {
-  if (!token) throw new Error("ADMIN_TOKEN is empty; generate one with: openssl rand -hex 32");
-  if (token.length < 32) throw new Error(`ADMIN_TOKEN has ${token.length} characters; at least 32 are required (openssl rand -hex 32)`);
-  const lower = token.toLowerCase();
-  if (PLACEHOLDERS.some((p) => lower.includes(p))) throw new Error("ADMIN_TOKEN looks like a placeholder from an example; generate one with: openssl rand -hex 32");
-  if (new Set(token).size < 8) throw new Error("ADMIN_TOKEN has fewer than 8 different characters; generate one with: openssl rand -hex 32");
-  return token;
-}
-
+/** Headers of the public routes: any site may read them and propose. */
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
-  "access-control-allow-headers": "content-type, x-admin-token",
+  "access-control-allow-headers": "content-type",
   "access-control-expose-headers": "x-sha256, retry-after",
 };
+/** Headers of the sign-in and operator routes: no CORS header, so no other site can call them from a browser. */
+const PRIVATE = { "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16 * 1024 * 1024; // a proposal may carry a base64 document of up to 10 MB
 const DECISIONS = new Map([["review", "REVIEW"], ["approve", "APPROVE"], ["reject", "REJECT"]] as const);
+/** The sign-in routes and every route that needs the operator's session. */
+export function isPrivatePath(url: string | undefined): boolean {
+  let seg: string[];
+  // decoded as the router decodes it, so that an encoded path gets the same headers as the route it reaches
+  try { seg = new URL(url ?? "/", "http://x").pathname.split("/").filter(Boolean).map(decodeURIComponent); } catch { return true; }
+  return seg[0] === "auth" || seg[0] === "admin" || (seg[0] === "fixings" && seg.length === 3 && DECISIONS.has(seg[2] as "review"));
+}
 /** Document types a browser may show inline. Everything else is served as a download. */
 const INLINE_TYPES = new Map([["application/pdf", "pdf"], ["image/png", "png"], ["image/jpeg", "jpg"], ["image/gif", "gif"], ["image/webp", "webp"]]);
 const EXTENSIONS = new Map([["text/plain", "txt"], ["text/html", "html"], ["application/json", "json"]]);
@@ -130,19 +128,33 @@ const optionalText = (v: unknown, name: string, max = 500): string | undefined =
 export type ApiServer = http.Server & { drain(deadline: number): Promise<boolean> };
 
 export function startApi(g: Guardian, o: ApiOptions): ApiServer {
-  checkAdminToken(o.adminToken);
   const cfg = chainConfigOf(g.d);
   // API reads use their own connection with its own request budget (RPC_MAX_RPS), so that keeper and oracle
   // transactions never wait behind them. It only reads; the admin key it holds signs nothing here.
   const reads = new Chain(g.chain.conn.rpcEndpoint, g.chain.payer), rc = new Client(reads, g.d);
   reads.keepLog = false;
-  const isAdmin = (req: http.IncomingMessage) => {
-    const t = req.headers["x-admin-token"];
-    if (typeof t !== "string") return false;
-    const a = Buffer.from(t), b = Buffer.from(o.adminToken);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  /** Every sign-in and operator action goes to the guardian log and the store; no API route serves them. */
+  const audit = (e: AuditEntry) => {
+    console.log(`[audit] ${e.at} ${e.kind} user=${JSON.stringify(e.username)} client=${e.client} ${e.ok ? "ok" : "refused"}: ${e.detail}`);
+    try { g.store.addAudit(e); } catch (err) { console.error(`[audit] could not store the entry: ${(err as Error).message}`); }
   };
-  const requireAdmin = (req: http.IncomingMessage) => { if (!isAdmin(req)) throw new RequestError("admin token required", 401); };
+  // Secure is off only on localnet, where the guardian and the app run over plain HTTP.
+  const auth = new Auth(o.operator, { secure: !IS_LOCAL, audit });
+  if (!o.operator) console.log("[auth] no operator account (ADMIN_USER): operator actions are refused");
+  /** The signed-in operator of a state-changing operator request: same origin and a valid session, or an error. */
+  const operator = (req: http.IncomingMessage): string => { requireSameOrigin(req, GUARDIAN.trustProxy); return auth.require(req); };
+  /** Runs an operator action and records it, with its outcome, in the audit log. */
+  async function action<T>(username: string, req: http.IncomingMessage, detail: string, run: () => Promise<T>): Promise<T> {
+    const entry = { kind: "action" as const, username, client: clientAddress(req), detail };
+    try {
+      const r = await run();
+      audit({ at: new Date().toISOString(), ...entry, ok: true });
+      return r;
+    } catch (e) {
+      audit({ at: new Date().toISOString(), ...entry, ok: false, detail: `${detail}: ${e instanceof RequestError ? e.message : "failed"}` });
+      throw e;
+    }
+  }
 
   async function health(): Promise<Health> {
     let slot = g.health.lastTickSlot ?? 0, rpcOk = true;
@@ -215,13 +227,32 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     return { owner: owner.toBase58(), portfolio: found.portfolio?.toBase58() ?? null, book: found.book?.toBase58() ?? null, usdcAccount: usdcAccount(cfg, owner).toBase58() };
   }
 
-  async function route(req: http.IncomingMessage, res: http.ServerResponse, reply: (code: number, v: unknown) => void) {
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, reply: (code: number, v: unknown, headers?: Record<string, string>) => void) {
     let seg: string[], q: URLSearchParams;
     try { const url = new URL(req.url ?? "/", "http://x"); seg = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); q = url.searchParams; }
     catch { throw new RequestError("malformed request path"); }
     const pageQuery = () => ({ limit: intParam(q, "limit"), before: q.get("before") ?? undefined });
     const get = req.method === "GET", post = req.method === "POST";
-    if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+    if (req.method === "OPTIONS") { res.writeHead(204, isPrivatePath(req.url) ? PRIVATE : CORS); return res.end(); }
+    if (seg[0] === "auth" && seg.length === 2) {
+      if (get && seg[1] === "session") {
+        const s = auth.session(req);
+        return reply(200, (s ? { signedIn: true, username: s.username, expiresAt: new Date(s.expiresAt).toISOString() } : { signedIn: false }) satisfies AuthSession);
+      }
+      if (post && seg[1] === "login") {
+        requireSameOrigin(req, GUARDIAN.trustProxy);
+        const b = await readJson(req), r = await auth.login(b.username, b.password, clientAddress(req));
+        if (r.ok) return reply(200, { signedIn: true, username: r.username, expiresAt: new Date(r.expiresAt).toISOString() } satisfies AuthSession, { "set-cookie": r.cookie });
+        if (r.retryAfterSeconds) throw new RequestError(`too many failed sign-in attempts; try again in ${r.retryAfterSeconds} s`, 429, { retryAfterSeconds: r.retryAfterSeconds });
+        throw new RequestError("wrong username or password", 401);
+      }
+      if (post && seg[1] === "logout") {
+        requireSameOrigin(req, GUARDIAN.trustProxy);
+        const s = auth.session(req);
+        if (s) audit({ at: new Date().toISOString(), kind: "logout", username: s.username, client: clientAddress(req), ok: true, detail: "signed out" });
+        return reply(200, { signedIn: false } satisfies AuthSession, { "set-cookie": auth.logout(req) });
+      }
+    }
     if (get && seg.length === 1 && seg[0] === "health") return reply(200, await cachedHealth());
     if (get && seg.length === 1 && seg[0] === "config") return reply(200, await publicConfig());
     if (get && seg.length === 1 && seg[0] === "state") return reply(200, await state());
@@ -259,15 +290,18 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
       }
       const decision = DECISIONS.get(seg[2] as "review");
       if (post && seg.length === 3 && decision) {
-        requireAdmin(req);
-        if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be submitted to UMA only after the opening auction", 409);
+        const user = operator(req);
         const b = await readJson(req);
-        return reply(200, claimView(await g.oracle.decide(claim.id, decision, optionalText(b.by, "by", 100) ?? "admin", optionalText(b.note, "note"))));
+        return reply(200, claimView(await action(user, req, `${seg[2]} claim ${claim.id}`, async () => {
+          if (decision === "REVIEW" && !g.state.opened) throw new RequestError("the market has not opened yet; a transfer claim can be submitted to UMA only after the opening auction", 409);
+          // the public claim history names the role, not the account
+          return g.oracle.decide(claim.id, decision, "operator", optionalText(b.note, "note"));
+        })));
       }
     }
     if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {
-      requireAdmin(req);
-      await g.open();
+      const user = operator(req);
+      await action(user, req, "open the market", () => g.open());
       return reply(200, await g.marketState());
     }
     if (post && seg.length === 1 && seg[0] === "faucet") return reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner"), clientAddress(req)));
@@ -277,8 +311,9 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
   let inFlight = 0, draining = false;
   const idleWaiters: (() => void)[] = [];
   const server = http.createServer((req, res) => {
+    const base = isPrivatePath(req.url) ? PRIVATE : CORS;
     if (draining) {
-      res.writeHead(503, { ...CORS, "content-type": "application/json", "retry-after": "5", connection: "close" });
+      res.writeHead(503, { ...base, "content-type": "application/json", "retry-after": "5", connection: "close" });
       return res.end(JSON.stringify({ error: "the guardian is restarting; try again in a few seconds" }));
     }
     inFlight++;
@@ -286,7 +321,7 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     const ended = () => { if (!open) return; open = false; if (--inFlight === 0) idleWaiters.splice(0).forEach((w) => w()); };
     res.once("finish", ended); res.once("close", ended);
     const reply = (code: number, v: unknown, headers: Record<string, string> = {}) => {
-      res.writeHead(code, { ...CORS, ...headers, "content-type": "application/json" });
+      res.writeHead(code, { ...base, ...headers, "content-type": "application/json" });
       res.end(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x instanceof PublicKey ? x.toBase58() : x)));
     };
     route(req, res, reply).catch((e) => {

@@ -1,4 +1,4 @@
-// The typed API client: paths, query strings, the admin header, error bodies.
+// The typed API client: paths, query strings, the session cookie, error bodies.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiRequestError, createApiClient } from "../../src/sdk/api-client.ts";
@@ -23,13 +23,23 @@ test("paths and query strings follow the API", async () => {
   ]);
 });
 
-test("admin decisions send the token and a JSON body", async () => {
-  const { calls, f } = fakeFetch(() => json({ id: "c1", status: "UNDER_REVIEW" }));
-  await createApiClient("http://x", f).decide("c1", "review", "secret", { note: "checking" });
-  assert.equal(calls[0].url, "http://x/fixings/c1/review");
-  assert.equal(calls[0].init.method, "POST");
-  assert.equal((calls[0].init.headers as Record<string, string>)["x-admin-token"], "secret");
-  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { note: "checking" });
+test("operator decisions carry the session cookie of the sign-in and a JSON body", async () => {
+  const { calls, f } = fakeFetch((url) => url.endsWith("/auth/login")
+    ? new Response(JSON.stringify({ signedIn: true, username: "op" }), { status: 200, headers: { "set-cookie": "ballmark_session=abc; Path=/; HttpOnly; SameSite=Strict" } })
+    : url.endsWith("/auth/logout")
+      ? new Response(JSON.stringify({ signedIn: false }), { status: 200, headers: { "set-cookie": "ballmark_session=; Path=/; Max-Age=0" } })
+      : json({ id: "c1", status: "UNDER_REVIEW" }));
+  const api = createApiClient("http://x", f);
+  await api.login("op", "a password of 16+ chars");
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { username: "op", password: "a password of 16+ chars" });
+  await api.decide("c1", "review", { note: "checking" });
+  assert.equal(calls[1].url, "http://x/fixings/c1/review");
+  assert.equal(calls[1].init.method, "POST");
+  assert.equal((calls[1].init.headers as Record<string, string>).cookie, "ballmark_session=abc");
+  assert.deepEqual(JSON.parse(String(calls[1].init.body)), { note: "checking" });
+  await api.logout();
+  await api.open();
+  assert.equal((calls[3].init.headers as Record<string, string>).cookie, undefined, "the cleared cookie is not sent again");
 });
 
 test("a faucet cooldown becomes an ApiRequestError with the wait", async () => {

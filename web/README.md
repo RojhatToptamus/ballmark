@@ -97,20 +97,21 @@ Before you run them:
    `FAUCET_PER_IP_PER_HOUR=40` or more to run the suite several times an hour.
 2. A market in the pre-opening phase (`pnpm demo:localnet --no-open`) is opened by `opening.spec.ts`, which runs first.
    On a market that is already open, that test skips and the others run.
-3. If you want the transfer and operator tests to run, set `ADMIN_TOKEN` to the guardian's admin token. Without it,
-   those tests skip. The token never goes into the code.
+3. If you want the transfer and operator tests to run, set `ADMIN_USER` and `ADMIN_PASSWORD` to the localnet test
+   account that the guardian uses (`pnpm demo:localnet` reads the same variables). Without them, those tests skip.
+   No password goes into the code.
 
 Some tests need a particular state and skip without it:
 
 | Test | Needs | Effect on the deployment |
 |---|---|---|
-| `transfers.spec.ts` | `ADMIN_TOKEN`, an open market without a transfer in progress | Proposes a claim, reviews it and rejects it. The mark does not move. |
-| `opening.spec.ts` | `ADMIN_TOKEN`, a market in the pre-opening phase (a fresh `pnpm bootstrap`) | Rests auction orders and opens the market. |
+| `transfers.spec.ts` | `ADMIN_USER` and `ADMIN_PASSWORD`, an open market without a transfer in progress | Proposes a claim, reviews it and rejects it. The mark does not move. |
+| `opening.spec.ts` | `ADMIN_USER` and `ADMIN_PASSWORD`, a market in the pre-opening phase (a fresh `pnpm bootstrap`) | Rests auction orders and opens the market. |
 
-Example run with the admin token in a file outside the repository:
+Example run, with the same test account as the guardian:
 
 ```bash
-ADMIN_TOKEN="$(cat /path/to/admin-token)" pnpm web:e2e
+ADMIN_USER=demo-operator ADMIN_PASSWORD='<the test password>' pnpm web:e2e
 ```
 
 `layout.spec.ts` measures layout shift on every page at 1440 and 375 px (with and without a funded wallet) and checks
@@ -143,5 +144,6 @@ that limit, so the transaction fails rather than fill at a worse price.
 
 ## The operator page
 
-`/admin` reviews transfer proposals and opens the market. The operator pastes the guardian's admin token there. The
-token stays in that browser tab's sessionStorage and goes with each decision. The guardian checks it on every request.
+`/admin` reviews transfer proposals and opens the market. It shows only a sign-in form until the guardian confirms a
+session (`GET /auth/session`). The session cookie is HttpOnly: the app never reads or stores it. The guardian checks
+the session on every decision. The app has no link to `/admin`.

@@ -18,6 +18,7 @@
     "localnet": "bash scripts/localnet.sh",
     "bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap.ts",
     "guardian": "tsx --env-file-if-exists=.env scripts/guardian.ts",
+    "admin:hash": "tsx scripts/admin-hash.ts",
     "mm": "tsx --env-file-if-exists=.env scripts/market-maker.ts",
     "demo:localnet": "tsx --env-file-if-exists=.env scripts/demo-localnet.ts",
     "test:e2e": "tsx --env-file-if-exists=.env tests/e2e.ts",
@@ -40,6 +41,7 @@
     "web:e2e": "pnpm --filter @ballmark/web e2e"
   },
   "dependencies": {
+    "@node-rs/argon2": "2.2.2",
     "@solana/spl-token": "^0.3.11",
     "@solana/web3.js": "^1.95.4",
     "ethers": "^6.13.4"

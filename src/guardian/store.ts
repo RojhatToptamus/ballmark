@@ -2,6 +2,7 @@
 // the guardian's state, structured market events, and the history the indexer derives from on-chain transactions
 // (oracle updates, trades, account activity). Rows are stored in their wire format (src/sdk/api-types.ts).
 import { DatabaseSync } from "node:sqlite";
+import type { AuditEntry } from "./auth.ts";
 import type { Activity, MarkPoint, MarketEvent, OracleUpdateKind, Page, Trade } from "../sdk/api-types.ts";
 
 /** Details the keeper records for its own liquidations when it signs them. The chain event does not carry them. */
@@ -32,6 +33,7 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS events_by_slot ON events (slot, ord);
   CREATE TABLE IF NOT EXISTS owners (account TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS liquidations (signature TEXT PRIMARY KEY, json TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS audit (ord INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, username TEXT NOT NULL, client TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT NOT NULL);
 `;
 export const MAX_PAGE = 500;
 /** Format of the guardian's stored state (the store and the files next to it). Raise it when a release writes state
@@ -76,6 +78,15 @@ export class Store {
     const stored = this.meta<number>("stateVersion") ?? 0;
     if (stored > own) throw new Error(`the data directory holds state of format ${stored}, written by a newer release; this release reads format ${own} and up to it only. Restore the backup taken before that release (deploy/README.md)`);
     if (stored < own) this.setMeta("stateVersion", own);
+  }
+  /** Operator sign-ins and actions (src/guardian/auth.ts). No API route serves them. */
+  addAudit(e: AuditEntry) {
+    this.db.prepare("INSERT INTO audit (at, kind, username, client, ok, detail) VALUES (?, ?, ?, ?, ?, ?)").run(e.at, e.kind, e.username, e.client, e.ok ? 1 : 0, e.detail);
+  }
+  /** The latest `limit` audit entries, newest first. */
+  audit(limit = 100): AuditEntry[] {
+    const rows = this.db.prepare("SELECT at, kind, username, client, ok, detail FROM audit ORDER BY ord DESC LIMIT ?").all(limit) as unknown as (Omit<AuditEntry, "ok"> & { ok: number })[];
+    return rows.map((r) => ({ ...r, ok: r.ok === 1 }));
   }
   setMeta(key: string, value: unknown) { this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value)); }
 
