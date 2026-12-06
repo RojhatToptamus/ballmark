@@ -291,8 +291,8 @@ are in a USDC-like token (the prototype mints its own test token).
   (`premiumEwma`, capped at ±3%). The market's oracle authority is the EwmaOracle program. Its permissionless
   crank moves the mark by `mark × premium × min(dt, D) / D` with `D = 4,800` slots, and the core consumes the same
   share of the premium. Resting orders do not move the mark. A trade that pushes the premium pays a price-impact fee.
-  The guardian sends the crank every 25 slots while there is premium and every 150 slots otherwise; anybody else can
-  send it too.
+  The guardian sends the crank every 150 slots (about a minute, `GUARDIAN_CRANK_SLOTS`); anybody else can send it
+  too. A slower crank takes larger steps along almost the same path, because each step uses `min(dt, D) / D`.
 - **Transfer fixing.** Anyone proposes `{player, fee, source, document}`; the document is downloaded and
   stored with its hash. A proposal changes nothing. The operator submits it to UMA's Optimistic Oracle as an
   assertion with a bond (anybody can also assert on the contract directly). During UMA's challenge period the market
@@ -464,8 +464,8 @@ Operational limits of this prototype:
 - Two browser tabs of one wallet can place limit orders into the same slot of its book within about a second: the
   LimitMatcher replaces an occupied slot without an error. The web app reserves slots within one tab; only a program
   change can close the gap between tabs.
-- The keeper refreshes positions with one transaction each. That is fine at this scale; batching several refreshes
-  per transaction is a follow-up.
+- The keeper refreshes up to 15 positions per transaction (`GUARDIAN_REFRESH_BATCH`). If a group fails, it is sent
+  again one position at a time, so one position under its margin does not hold back the others.
 - State is kept in files and SQLite on one host. One operator account signs in with a password only (no second
   factor); its sessions are in memory. The API has no TLS of its own.
 
