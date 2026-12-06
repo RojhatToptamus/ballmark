@@ -35,15 +35,15 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await form.getByLabel("Transfer fee").fill("7500000");
     // The fee is shown with grouped digits, and the line under it reads it back as a mark.
     await expect(form.getByLabel("Transfer fee")).toHaveValue("7,500,000");
-    await expect(form.getByText(/^€7\.50m/)).toBeVisible();
+    await expect(form.getByText(/^\$7\.50m/)).toBeVisible();
     await form.getByLabel("Published by").fill("Test filing");
     await form.getByLabel("Proposed by").fill("Browser test");
-    await form.getByLabel("Official document file").setInputFiles({ name: "filing.txt", mimeType: "text/plain", buffer: Buffer.from("Test filing: fixed fee EUR 7,500,000.\n") });
+    await form.getByLabel("Official document file").setInputFiles({ name: "filing.txt", mimeType: "text/plain", buffer: Buffer.from("Test filing: fixed fee USD 7,500,000.\n") });
     await form.getByRole("button", { name: "Submit proposal" }).click();
 
     await expect(page).toHaveURL(/\/transfers\/[^/]+$/);
     claimId = decodeURIComponent(page.url().split("/").pop()!);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${config.market.player.name}, €7.50m`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${config.market.player.name}, $7.50m`);
     await expect(page.getByText("It is not on UMA and has no effect on the market.")).toBeVisible();
     const steps = page.getByRole("list", { name: "Way of the fee from UMA to the mark" }).getByRole("listitem");
     await expect(steps).toHaveCount(5);
@@ -52,12 +52,12 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
 
     // The operator submits it to UMA: the guardian asserts it and posts the bond.
     await signIn(page);
-    const review = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, €7.50m` }) }).filter({ hasText: "Browser test" }).last();
+    const review = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, $7.50m` }) }).filter({ hasText: "Browser test" }).last();
     await review.getByRole("button", { name: "Submit to UMA" }).click();
     const confirm = page.getByRole("dialog", { name: "Submit this transfer fee to UMA?" });
     await expect(confirm).toContainText("Anyone can dispute it during the challenge period");
     await expect(confirm).toContainText(/Oracle updatesAbout \d+ steps? of up to 3%, after the challenge period/);
-    const assert = confirm.getByRole("button", { name: "Assert €7.50m on UMA" });
+    const assert = confirm.getByRole("button", { name: "Assert $7.50m on UMA" });
     await expect(assert).toBeDisabled();
     await confirm.getByLabel(/I compared the official document/).check();
     await assert.click();
@@ -97,11 +97,11 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
 
     // A second proposal is dropped before it reaches UMA.
     const second = await request.post("/api/fixings", {
-      data: { player: config.market.player.name, feeEur: "6000000", source: "Test filing", proposer: "Browser test", documentBase64: Buffer.from("Test filing 2.\n").toString("base64"), documentContentType: "text/plain" },
+      data: { player: config.market.player.name, feeUsd: "6000000", source: "Test filing", proposer: "Browser test", documentBase64: Buffer.from("Test filing 2.\n").toString("base64"), documentContentType: "text/plain" },
     });
     const dropId = ((await second.json()) as TransferClaimView).id;
     await page.goto("/admin");
-    const drop = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, €6.00m` }) }).last();
+    const drop = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, $6.00m` }) }).last();
     await drop.getByLabel("Note, recorded with the decision").fill("Browser test, not a real filing.");
     await drop.getByRole("button", { name: "Drop" }).click();
     await page.getByRole("dialog", { name: "Drop this proposal?" }).getByRole("button", { name: "Drop" }).click();

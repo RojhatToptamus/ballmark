@@ -10,7 +10,7 @@ import { explorerUrl } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useActivity } from "../network/queries";
 import { External } from "../ui/icons";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
 import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { InfoTip, Term } from "../ui/Tip";
 import { ListMore } from "./ListMore";
@@ -59,13 +59,13 @@ function details(a: Activity): ReactNode {
     case "withdraw":
       return "Trading account to wallet";
     case "order_placed":
-      return <>{a.side === "bid" ? "Buy" : "Sell"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Eur value={BigInt(a.price)} /></>;
+      return <>{a.side === "bid" ? "Buy" : "Sell"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Price value={BigInt(a.price)} /></>;
     case "order_cancelled":
       return a.index === null ? "All orders" : `Order in slot ${a.index + 1} of 8`;
     case "trade":
       return (
         <>
-          {a.side === "buy" ? "Bought" : "Sold"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Eur value={BigInt(a.price)} />
+          {a.side === "buy" ? "Bought" : "Sold"} <Num>{units(BigInt(a.qty), "floor")}</Num> units at <Price value={BigInt(a.price)} />
           {a.role === "maker" ? ", your order" : ""}
           <span className={t.sub}>
             <Fees fees={a.fees} />
@@ -85,13 +85,13 @@ function details(a: Activity): ReactNode {
               <Num>{units(BigInt(a.qty), "floor")}</Num> units
             </>
           )}{" "}
-          at mark <Eur value={BigInt(a.markPrice)} />
+          at mark <Price value={BigInt(a.markPrice)} />
         </>
       );
     case "adl":
       return <>{a.side === "long" ? "Long" : "Short"} reduced from <Num>{units(BigInt(a.qtyBefore), "floor")}</Num> to <Num>{units(BigInt(a.qtyAfter), "floor")}</Num> units</>;
     case "force_close":
-      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Eur value={BigInt(a.markPrice)} /></>;
+      return <><Num>{units(BigInt(a.qty), "floor")}</Num> units at mark <Price value={BigInt(a.markPrice)} /></>;
   }
 }
 

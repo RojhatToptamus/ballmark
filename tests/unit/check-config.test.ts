@@ -56,11 +56,10 @@ test("missing or invalid operator credentials fail their check, by name only", (
   }
 });
 
-test("other refused settings: the keypair mode, a partial relay, another contract, a missing public endpoint, an unknown cluster", () => {
+test("other refused settings: the keypair mode, a partial relay, a missing public endpoint, an unknown cluster", () => {
   fs.chmodSync(keypair, 0o644);
   try { assert.ok(run({}).lines.some((l) => /^FAILED +admin keypair/.test(l))); } finally { fs.chmodSync(keypair, 0o600); }
   assert.ok(run({ EVM_PRIVATE_KEY: undefined }).lines.some((l) => /^FAILED +EVM relay/.test(l)));
-  assert.ok(run({ TRANSFER_FEE_ORACLE: "0x" + "cd".repeat(20) }).lines.some((l) => /^FAILED +EVM relay/.test(l)));
   assert.ok(run({ PUBLIC_RPC_URL: undefined }).lines.some((l) => /^FAILED +PUBLIC_RPC_URL/.test(l)));
   const bad = run({ SOLANA_CLUSTER: "SECRETVALUE" });
   assert.equal(bad.code, 1);

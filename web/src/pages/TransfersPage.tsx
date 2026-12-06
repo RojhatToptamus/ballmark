@@ -3,11 +3,12 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { FIXINGS_LIMIT } from "../lib/api";
-import { absolute, eurMillions, fixed, fullTime } from "../lib/format";
+import { absolute, fullTime, usdFee, usdMillions } from "../lib/format";
 import t from "../market/table.module.css";
 import { useFixings } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
+import { MarketSelect } from "../markets/MarketSelect";
 import { PageHeader } from "../ui/PageHeader";
 import { Empty, Failure, Loading } from "../ui/states";
 import { ClaimStatusText } from "./claims";
@@ -25,9 +26,12 @@ export function TransfersPage() {
         title="Transfers"
         meta="Officially disclosed transfer fees. A fee moves the mark only after the operator submits it to UMA and nobody disputes it in time."
         actions={
-          <Button variant="primary" onClick={() => setProposing(true)}>
-            Propose a transfer
-          </Button>
+          <>
+            <MarketSelect />
+            <Button variant="primary" onClick={() => setProposing(true)}>
+              Propose a transfer
+            </Button>
+          </>
         }
       />
       <ProposeTransferDialog open={proposing} onOpenChange={setProposing} />
@@ -51,7 +55,7 @@ export function TransfersPage() {
               <tbody role="rowgroup">
                 {claims.map((c) => {
                   const at = Date.parse(c.proposedAt);
-                  const fee = BigInt(c.feeEur);
+                  const fee = BigInt(c.feeUsd);
                   return (
                     <tr role="row" key={c.id} className={s.linkRow}>
                       <td role="cell" data-label="Player" data-slot="title">
@@ -60,8 +64,8 @@ export function TransfersPage() {
                           {c.player}
                         </Link>
                       </td>
-                      <td role="cell" data-label="Fee" data-slot="value" className={t.num} title={`€${fixed(fee * 1_000_000n, 0)}`}>
-                        <Num>{eurMillions(fee)}</Num>
+                      <td role="cell" data-label="Fee" data-slot="value" className={t.num} title={usdFee(fee)}>
+                        <Num>{usdMillions(fee)}</Num>
                       </td>
                       <td role="cell" data-label="Source" data-slot="detail" className={t.muted}>
                         {c.source}

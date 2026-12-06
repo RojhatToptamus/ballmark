@@ -87,3 +87,21 @@ test("a blocked agent still funds itself; a paused or stopped one does not", () 
   assert.equal(BOT_DEFAULTS.collateralTargetUsdc, 1_000);
   assert.equal(MAKER_DEFAULTS.collateralTargetUsdc, 50_000);
 });
+
+test("on a retired market an agent with a position rests one reduce-only order at the mark that closes it", async () => {
+  const { exitOrder } = await import("../src/state.ts");
+  const { ORDER_FLAG } = await import("../../src/sdk/index.ts");
+  const { position } = await import("./fixtures.ts");
+  const retired = { guardian: { phase: "RETIRED" as const, activeClaim: false } };
+  const short = snapshot({ ...retired, portfolio: portfolio(10_000n * E6, position("short", 50n * E6)) });
+  const m = { ...initialMemory(initialMakerMemory()), startFaucetDone: true, faucetNextAt: Infinity };
+  const d = decideMaker(short, MAKER_DEFAULTS, m);
+  assert.equal(d.memory.state, "blocked");
+  assert.deepEqual(d.actions, [{ kind: "place", order: { index: 0, side: "bid", price: 5n * E6, qty: 50n * E6, flags: ORDER_FLAG.REDUCE_ONLY } }], "a short bids at the mark for its whole position");
+  const long = snapshot({ ...retired, portfolio: portfolio(10_000n * E6, position("long", 20n * E6)), orders: [own(2, "bid", 4n * E6, E6)] });
+  assert.deepEqual(exitOrder(long).map((a) => a.kind === "place" ? a.order.side : a.kind), ["cancel", "ask"], "other orders go; a long asks");
+  const resting = { ...own(0, "ask", 5n * E6, 20n * E6), flags: ORDER_FLAG.REDUCE_ONLY };
+  assert.deepEqual(exitOrder({ ...long, orders: [resting] }), [], "the exit order is kept while it matches");
+  assert.equal(exitOrder({ ...long, orders: [resting], market: { ...long.market, markPrice: 5_100_000n } }).length, 2, "replaced after the mark moved 2%");
+  assert.deepEqual(exitOrder(snapshot({ ...retired, orders: [resting] })), [{ kind: "cancel", index: "all" }], "flat: nothing rests");
+});

@@ -42,7 +42,7 @@ const chain = new Chain(RPC, admin);
 fs.mkdirSync(DATA, { recursive: true });
 
 out(`# Guardian restarts along a transfer fee — ${CLUSTER} — ${new Date().toISOString()}\n`);
-out("The guardian is a separate process (`scripts/guardian.ts`). Every restart below is SIGKILL, then a new process with the same environment and data directory. Price unit: 1.00 = 1 million EUR. The player is fictional.\n");
+out("The guardian is a separate process (`scripts/guardian.ts`). Every restart below is SIGKILL, then a new process with the same environment and data directory. Price unit: 1.00 = 1 million USD. The player is fictional.\n");
 
 // ------------------------------------------------------------------ setup
 out("## Setup");
@@ -117,7 +117,7 @@ check(opening.status === 200 && mk.markPrice === Q(5) && (await c.view(alice.por
 out("\n## 1. Restart while an assertion is in its challenge period");
 const F = 10_000_000n;
 const fixture = fs.readFileSync(path.join(ROOT, "fixtures", "sample-disclosure.txt"));
-const proposal = await call("POST", "/fixings", { player: "Restart Player", feeEur: F.toString(), source: "TEST (fictional disclosure)", proposer: "test", documentBase64: fixture.toString("base64"), documentContentType: "text/plain; charset=utf-8" });
+const proposal = await call("POST", "/fixings", { player: "Restart Player", feeUsd: F.toString(), source: "TEST (fictional disclosure)", proposer: "test", documentBase64: fixture.toString("base64"), documentContentType: "text/plain; charset=utf-8" });
 const id = (proposal.body as TransferClaimView).id;
 // a second assertion, made on the contract directly while the guardian runs: the guardian discovers it from events.
 // It is older than the guardian's own assertion, so the feed will refuse it once the newer fee is in force.
@@ -129,7 +129,7 @@ await fork.advance(5);
 const reviewed = (await call("POST", `/fixings/${id}/review`, {}, true)).body as TransferClaimView;
 const assertionId = reviewed.uma?.assertionId ?? "";
 check(reviewed.status === "UNDER_REVIEW" && (await evm.assertion(assertionId))?.resolved === false && (await claims()).length === 2,
-  `two assertions wait in their challenge period: the guardian's (${assertionId.slice(0, 18)}…, EUR ${F.toLocaleString("en-US")}) and one made on the contract directly (EUR 8,000,000)`);
+  `two assertions wait in their challenge period: the guardian's (${assertionId.slice(0, 18)}…, USD ${F.toLocaleString("en-US")}) and one made on the contract directly (USD 8,000,000)`);
 await kill("guardian process 1, both assertions unresolved");
 check(fs.existsSync(lockFile), "the killed process left its lock file behind");
 await startGuardian();
@@ -210,7 +210,7 @@ check(cons.ok && !L.deficitMode(await chain.data(d.market)), `vault balanced aft
 list = await claims();
 const directClaim = list.find((x) => x.uma?.assertionId === direct.assertionId);
 check(list.length === 2 && directClaim?.status === "REJECTED",
-  `the direct assertion (EUR 8,000,000, asserted before the fee in force) was settled true and then refused by the feed as older: ${directClaim?.status} with "${directClaim?.history.at(-1)?.note}"`);
+  `the direct assertion (USD 8,000,000, asserted before the fee in force) was settled true and then refused by the feed as older: ${directClaim?.status} with "${directClaim?.history.at(-1)?.note}"`);
 // a trade at the new price works with the guardian that came back
 // (alice sells 5 of her long into bob's bid: both reduce, so neither needs more collateral at the new price)
 mk = await c.market();
@@ -222,7 +222,7 @@ check(cont === null, `a trade at the new price ${usd(mk.markPrice)} is accepted:
 out("\n## 5. Restart during a self-service claim (demo market)");
 const on = await call("POST", "/admin/demo-transfers", { enabled: true }, true);
 check(on.status === 200 && on.body.active === true && on.body.usage.submissions24h === 0, "the operator turned self-service transfer fees on (the player is fictional)");
-const F2 = 12_000_000n, proposeAs = (fee: bigint) => call("POST", "/fixings", { player: "Restart Player", feeEur: fee.toString(), source: "TEST (fictional disclosure)", proposer: "visitor",
+const F2 = 12_000_000n, proposeAs = (fee: bigint) => call("POST", "/fixings", { player: "Restart Player", feeUsd: fee.toString(), source: "TEST (fictional disclosure)", proposer: "visitor",
   documentBase64: fixture.toString("base64"), documentContentType: "text/plain; charset=utf-8" });
 const self = await proposeAs(F2), selfId = (self.body as TransferClaimView).id;
 const selfClaim = await claimById(selfId), usage1 = (await call("GET", "/admin/demo-transfers", undefined, true)).body;

@@ -14,7 +14,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <MarketsPage /> },
       { path: "markets", element: <Navigate to="/" replace /> },
-      { path: "markets/:marketId", element: <MarketPage /> },
+      { path: "markets/:slug", element: <MarketPage /> },
       { path: "portfolio", lazy: () => import("../pages/PortfolioPage").then((m) => ({ Component: m.PortfolioPage })) },
       { path: "transfers", lazy: () => import("../pages/TransfersPage").then((m) => ({ Component: m.TransfersPage })) },
       { path: "transfers/:id", lazy: () => import("../pages/TransferPage").then((m) => ({ Component: m.TransferPage })) },

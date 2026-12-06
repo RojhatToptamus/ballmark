@@ -1,4 +1,4 @@
-# The guardian: cranks, keeper, UMA and Wormhole relay, indexer, HTTP API and test faucet, for one market.
+# The guardian: cranks, keeper, UMA and Wormhole relay, indexer, HTTP API and test faucet, for every market.
 # It runs in the current release (/opt/ballmark/current -> releases/<id>, see deploy/README.md). State lives in
 # /opt/ballmark/data (BALLMARK_DATA); a deployment never replaces that directory.
 [Unit]
@@ -14,10 +14,15 @@ WorkingDirectory=/opt/ballmark/current
 # The release's non-secret settings first (optional), then the server's own file, whose values win
 EnvironmentFile=-/opt/ballmark/current/deploy/production.env
 EnvironmentFile=/opt/ballmark/guardian.env
+# Before every start: create the markets of deploy/markets.json that have no record yet (scripts/markets-create.ts;
+# nothing without a transferFeeOracle in the list, about 8 transactions per new market). "-": a failure does not keep
+# the guardian from starting with the markets it has.
+ExecStartPre=-/usr/bin/node --import tsx scripts/markets-create.ts
+TimeoutStartSec=15min
 ExecStart=/usr/bin/node --import tsx scripts/guardian.ts
 Restart=always
 RestartSec=3
-# One process per market: the lock file in BALLMARK_DATA refuses a second one. A killed process leaves its lock behind;
+# One process for all markets: a lock file per market in BALLMARK_DATA refuses a second one. A killed process leaves its lock behind;
 # the next start replaces it when that process no longer runs.
 # SIGTERM is a graceful stop: new API requests are refused, the running tick and requests may finish within
 # GUARDIAN_STOP_TIMEOUT_MS (default 20 s), then the process exits 0. systemd kills it after TimeoutStopSec.

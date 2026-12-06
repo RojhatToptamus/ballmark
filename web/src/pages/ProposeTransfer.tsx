@@ -12,18 +12,18 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
 import { TextField } from "../ui/TextField";
 import s from "./ProposeTransfer.module.css";
 
 /** The guardian refuses documents larger than this. */
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
-function wholeEuros(text: string): { ok: true; value: bigint } | { ok: false; reason: string } {
+function wholeDollars(text: string): { ok: true; value: bigint } | { ok: false; reason: string } {
   const parsed = parseAmount(text, 0);
-  if (!parsed.ok) return parsed.reason.startsWith("Use at most") ? { ok: false, reason: "Enter the fee in whole euros." } : parsed;
-  const euros = parsed.value / 1_000_000n;
-  return euros > 0n ? { ok: true, value: euros } : { ok: false, reason: "The fee must be above zero." };
+  if (!parsed.ok) return parsed.reason.startsWith("Use at most") ? { ok: false, reason: "Enter the fee in whole US dollars." } : parsed;
+  const dollars = parsed.value / 1_000_000n;
+  return dollars > 0n ? { ok: true, value: dollars } : { ok: false, reason: "The fee must be above zero." };
 }
 
 function readBase64(file: File): Promise<string> {
@@ -36,7 +36,7 @@ function readBase64(file: File): Promise<string> {
 }
 
 export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { config } = useNetwork();
+  const { config, market } = useNetwork();
   const rules = config.data?.transfers;
   const mark = useMarketState().data?.markPrice;
   const queryClient = useQueryClient();
@@ -75,8 +75,8 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   };
 
   const player = config.data?.market.player.name ?? "";
-  const parsedFee = fee.trim() ? wholeEuros(fee) : null;
-  const feeEur = parsedFee?.ok ? parsedFee.value : null;
+  const parsedFee = fee.trim() ? wholeDollars(fee) : null;
+  const feeUsd = parsedFee?.ok ? parsedFee.value : null;
   const fileProblem = file && file.size > MAX_DOCUMENT_BYTES ? "The document is larger than 10 MB." : file && file.size === 0 ? "The file is empty." : null;
   const problems = {
     fee: !fee.trim() ? "Enter the fee." : parsedFee && !parsedFee.ok ? parsedFee.reason : null,
@@ -87,7 +87,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   const valid = Object.values(problems).every((p) => p === null);
 
   const propose = useMutation<TransferClaimView, unknown, ProposalInput>({
-    mutationFn: (input) => api.propose(input),
+    mutationFn: (input) => api.propose(market, input),
     onSuccess: (claim) => {
       void queryClient.invalidateQueries({ queryKey: ["fixings"] });
       onOpenChange(false);
@@ -98,8 +98,8 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!valid || feeEur === null || !player) return;
-    const base = { player, feeEur: feeEur.toString(), source: source.trim(), proposer: proposer.trim() };
+    if (!valid || feeUsd === null || !player) return;
+    const base = { player, feeUsd: feeUsd.toString(), source: source.trim(), proposer: proposer.trim() };
     if (!file) return propose.mutate({ ...base, documentUrl: url.trim() });
     let documentBase64: string;
     try {
@@ -134,7 +134,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
           id={field("fee")}
           inputRef={feeInput}
           label="Transfer fee"
-          prefix="€"
+          prefix="$"
           inputMode="numeric"
           autoComplete="off"
           placeholder="75,000,000"
@@ -143,17 +143,17 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
           className={s.number}
           error={show(problems.fee)}
           help={
-            feeEur !== null ? (
+            feeUsd !== null ? (
               <>
-                <Eur value={feeEur} />
+                <Price value={feeUsd} />
                 {mark && (
                   <>
-                    , <Num>{changePercentE6(((feeEur - BigInt(mark)) * 1_000_000n) / BigInt(mark))}</Num> from the current mark
+                    , <Num>{changePercentE6(((feeUsd - BigInt(mark)) * 1_000_000n) / BigInt(mark))}</Num> from the current mark
                   </>
                 )}
               </>
             ) : (
-              "The fixed fee in the official filing, without VAT or bonuses."
+              "The fixed fee in the official filing, without VAT or bonuses, in US dollars. A fee in another currency converts at the ECB reference rates of the disclosure date (or the latest earlier date with rates), rounded down to a whole dollar."
             )
           }
         />

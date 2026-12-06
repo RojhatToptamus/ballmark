@@ -14,10 +14,10 @@ export function units(x: string | bigint, minDecimals = 0): string {
 }
 /** A quantity of contract units: "1 unit", "2,500 units", "0.000001 units". */
 export const quantity = (x: string | bigint) => `${units(x)} ${BigInt(x) === 1_000_000n ? "unit" : "units"}`;
-/** A price (E6, 1.000000 = EUR 1 million) as the app writes it: "€10.00m", "€5.001374m". Never rounded. */
-export const price = (x: string | bigint) => `€${units(x, 2)}m`;
-/** A transfer fee in whole euros: "€7,500,000". */
-export const euros = (x: string | bigint) => `€${BigInt(x).toLocaleString("en-US")}`;
+/** A price (E6, 1.000000 = USD 1 million) as the app writes it: "$10.00m", "$5.001374m". Never rounded. */
+export const price = (x: string | bigint) => `$${units(x, 2)}m`;
+/** A transfer fee in whole US dollars: "$7,500,000". */
+export const dollars = (x: string | bigint) => `$${BigInt(x).toLocaleString("en-US")}`;
 /** An amount of test USDC (E6): "12.50 test USDC". */
 export const usdc = (x: string | bigint) => `${units(x, 2)} test USDC`;
 /** Share that remains after an ADL index step, as a percentage: 1e9 → 0.95e9 is "95%". */
@@ -27,7 +27,7 @@ function remaining(before: string, after: string): string {
 }
 
 /** The sentence for an event; `text` replaces it (`guardian` events always carry their own). Numbers are written for people: units,
- *  prices in EUR millions and fees in euros, never raw E6 or ADL-index values. */
+ *  prices in USD millions and fees in whole US dollars, never raw E6 or ADL-index values. */
 export function eventMessage(b: EventBody, text?: string): string {
   if (text !== undefined) return text;
   switch (b.type) {
@@ -40,11 +40,11 @@ export function eventMessage(b: EventBody, text?: string): string {
     case "liquidation": return `A position of ${quantity(b.qty)} was liquidated at the mark ${price(b.markPrice)}; liquidation fee ${usdc(b.fee)}${b.shortfall !== "0" ? `, uncovered loss ${usdc(b.shortfall)}` : ""}.`;
     case "adl": return `Auto-deleveraging closed ${quantity(b.closedQty)} of the ${b.side} side; every ${b.side} position kept ${remaining(b.indexBefore, b.indexAfter)} of its size.`;
     case "fixing": return {
-      PROPOSED: `Transfer claim ${b.claimId} (fee ${euros(b.feeEur)}) was proposed. It has no effect: only an assertion that UMA settles as true can move the mark.`,
-      UNDER_REVIEW: `Transfer claim ${b.claimId} (fee ${euros(b.feeEur)}) is asserted on UMA and can be disputed there. The market trades as usual.`,
-      APPROVED: `UMA settled transfer claim ${b.claimId} as true; the fee of ${euros(b.feeEur)} is on its way to the market through Wormhole.`,
-      CARRYING: `New positions are disabled while the mark is carried to the verified transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
-      DONE: `The mark reached the transfer fee of ${euros(b.feeEur)} (${price(b.feeEur)}).`,
+      PROPOSED: `Transfer claim ${b.claimId} (fee ${dollars(b.feeUsd)}) was proposed. It has no effect: only an assertion that UMA settles as true can move the mark.`,
+      UNDER_REVIEW: `Transfer claim ${b.claimId} (fee ${dollars(b.feeUsd)}) is asserted on UMA and can be disputed there. The market trades as usual.`,
+      APPROVED: `UMA settled transfer claim ${b.claimId} as true; the fee of ${dollars(b.feeUsd)} is on its way to the market through Wormhole.`,
+      CARRYING: `New positions are disabled while the mark is carried to the verified transfer fee of ${dollars(b.feeUsd)} (${price(b.feeUsd)}).`,
+      DONE: `The mark reached the transfer fee of ${dollars(b.feeUsd)} (${price(b.feeUsd)}).`,
       REJECTED: `Transfer claim ${b.claimId} was rejected. It has no effect.`,
     }[b.status];
     case "deficit": return {

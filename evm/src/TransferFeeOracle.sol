@@ -38,13 +38,13 @@ contract TransferFeeOracle {
     uint8 public immutable consistencyLevel; // Wormhole: 200 = at once, 201 = safe, any other value = finalized
     bytes32 public immutable identifier;
 
-    /// The Solana side accepts prices from 0.01 to 1,000,000.00 (in units of one million euro).
-    uint64 public constant MIN_FEE_EUR = 10_000;
-    uint64 public constant MAX_FEE_EUR = 1_000_000_000_000;
+    /// The Solana side accepts prices from 0.01 to 1,000,000.00 (in units of one million US dollars).
+    uint64 public constant MIN_FEE_USD = 10_000;
+    uint64 public constant MAX_FEE_USD = 1_000_000_000_000;
 
     struct Claim {
         bytes32 market; // address of the Ballmark market account on Solana
-        uint64 feeEur; // whole euro. On Solana a price of 1.000000 is one million euro, so this is the price in E6 units
+        uint64 feeUsd; // whole US dollars. On Solana a price of 1.000000 is one million US dollars, so this is the price in E6 units
         uint64 assertedAt; // block time of the assertion. Solana applies fees in this order
         address asserter;
         bool disputed;
@@ -54,7 +54,7 @@ contract TransferFeeOracle {
     }
     mapping(bytes32 => Claim) public claims; // by UMA assertion id
 
-    event Asserted(bytes32 indexed assertionId, bytes32 indexed market, uint64 feeEur, uint64 assertedAt, address asserter, string player, string evidence);
+    event Asserted(bytes32 indexed assertionId, bytes32 indexed market, uint64 feeUsd, uint64 assertedAt, address asserter, string player, string evidence);
     event Disputed(bytes32 indexed assertionId);
     event Resolved(bytes32 indexed assertionId, bool truthful);
     event Published(bytes32 indexed assertionId, bytes32 indexed market, uint64 sequence);
@@ -72,24 +72,24 @@ contract TransferFeeOracle {
     }
 
     /// The statement that UMA's disputers and voters judge. Built here, so the text and the stored number cannot differ.
-    function claimText(bytes32 market, uint64 feeEur, string calldata player, string calldata evidence) public pure returns (bytes memory) {
+    function claimText(bytes32 market, uint64 feeUsd, string calldata player, string calldata evidence) public pure returns (bytes memory) {
         return abi.encodePacked(
-            "Ballmark transfer fee, rules version 1. The most recent official disclosure of a completed permanent transfer of the football player ",
-            player, " (Ballmark market 0x", _hex(market), " on Solana) states a guaranteed fixed transfer fee of ", _decimal(feeEur),
-            " EUR. The amount excludes conditional add-ons, sell-on shares, agent fees and payments to the player. An amount in another currency is converted at the ECB euro reference rate of the disclosure date and rounded down to a whole euro. Official disclosure: ",
+            "Ballmark transfer fee, rules version 2. The most recent official disclosure of a completed permanent transfer of the football player ",
+            player, " (Ballmark market 0x", _hex(market), " on Solana) states a guaranteed fixed transfer fee equal to ", _decimal(feeUsd),
+            " USD. The amount excludes conditional add-ons, sell-on shares, agent fees and payments to the player. An amount stated in another currency is converted with the euro foreign exchange reference rates of the European Central Bank for the date of the official disclosure, or, if the ECB published no rates for that date, for the latest earlier date with published rates. An amount in euros is multiplied by the US dollar rate. An amount in another currency is first divided by that currency's rate and then multiplied by the US dollar rate. The result is rounded down to a whole US dollar. Official disclosure: ",
             evidence,
             ". This claim is false if the disclosure is not official, is not about this player, reports a loan, states another amount or no fixed amount, or is not the player's most recent such disclosure at the time of this assertion."
         );
     }
 
     /// Step 1. The caller posts the bond (approve this contract first). UMA returns it unless a dispute is lost.
-    function assertTransferFee(bytes32 market, uint64 feeEur, string calldata player, string calldata evidence) external returns (bytes32 assertionId) {
-        require(feeEur >= MIN_FEE_EUR && feeEur <= MAX_FEE_EUR, "fee outside the price range");
+    function assertTransferFee(bytes32 market, uint64 feeUsd, string calldata player, string calldata evidence) external returns (bytes32 assertionId) {
+        require(feeUsd >= MIN_FEE_USD && feeUsd <= MAX_FEE_USD, "fee outside the price range");
         require(currency.transferFrom(msg.sender, address(this), bond), "bond transfer failed");
         require(currency.approve(address(oo), bond), "bond approval failed");
-        assertionId = oo.assertTruth(claimText(market, feeEur, player, evidence), msg.sender, address(this), address(0), liveness, currency, bond, identifier, bytes32(0));
-        claims[assertionId] = Claim(market, feeEur, uint64(block.timestamp), msg.sender, false, false, false, false);
-        emit Asserted(assertionId, market, feeEur, uint64(block.timestamp), msg.sender, player, evidence);
+        assertionId = oo.assertTruth(claimText(market, feeUsd, player, evidence), msg.sender, address(this), address(0), liveness, currency, bond, identifier, bytes32(0));
+        claims[assertionId] = Claim(market, feeUsd, uint64(block.timestamp), msg.sender, false, false, false, false);
+        emit Asserted(assertionId, market, feeUsd, uint64(block.timestamp), msg.sender, player, evidence);
     }
 
     /// Called by UMA when somebody disputes. Must not revert.
@@ -117,7 +117,7 @@ contract TransferFeeOracle {
         require(!c.published, "already published");
         c.published = true;
         // 81 bytes: version | market | fee | assertedAt | assertionId   (numbers big-endian)
-        sequence = wormhole.publishMessage{value: msg.value}(0, abi.encodePacked(uint8(1), c.market, c.feeEur, c.assertedAt, assertionId), consistencyLevel);
+        sequence = wormhole.publishMessage{value: msg.value}(0, abi.encodePacked(uint8(1), c.market, c.feeUsd, c.assertedAt, assertionId), consistencyLevel);
         emit Published(assertionId, c.market, sequence);
     }
 

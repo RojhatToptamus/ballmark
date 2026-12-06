@@ -69,7 +69,7 @@ for (const scheme of ["light", "dark"] as const) {
     await field.evaluate((el) => {
       const g = globalThis as unknown as Paste;
       const data = new g.DataTransfer();
-      data.setData("text/plain", "€1,234.50 USDC");
+      data.setData("text/plain", "$1,234.50 USDC");
       el.dispatchEvent(new g.ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     });
     await expect(field).toHaveValue("1234.50");

@@ -23,7 +23,7 @@ test("a rolling number keeps its size and reads as the formatted value", async (
   // The visible characters are generated content; their data attributes are what is drawn.
   const drawn = () => digits.evaluate((el) => [...el.children].map((c) => c.getAttribute("data-c") ?? c.querySelector("[data-bottom]")?.getAttribute("data-bottom") ?? "").join(""));
   const after = demo.getByTestId("after");
-  await expect(spoken).toHaveText("€23.95m");
+  await expect(spoken).toHaveText("$23.95m");
   await page.waitForTimeout(500);
   await page.evaluate("window.__shifts = []");
   const box0 = await number.boundingBox();
@@ -45,7 +45,7 @@ test("a rolling number keeps its size and reads as the formatted value", async (
   // After the hold: no roll left, and the visible digits equal the formatted value.
   await expect(root).not.toHaveAttribute("data-dir", /.+/, { timeout: 3_000 });
   const text = (await demo.getAttribute("data-text")) ?? "";
-  expect(text).toBe("€23.96m");
+  expect(text).toBe("$23.96m");
   await expect(spoken).toHaveText(text);
   await expect(root).toHaveText(text);
   expect(await drawn(), "the drawn digits").toBe(text);

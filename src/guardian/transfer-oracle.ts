@@ -27,8 +27,8 @@ export type { ClaimStatus, ProposalInput };
 export interface StoredDocument { url: string | null; file: string; sha256: string; bytes: number; contentType: string; fetchedAt: string }
 export interface TransferClaim {
   id: string; player: string;
-  /** fixed, guaranteed fee in whole euros, excluding VAT and contingent bonuses. Equals the mark in E6 units. */
-  feeEur: string;
+  /** fixed, guaranteed fee in whole US dollars, excluding VAT and contingent bonuses. Equals the mark in E6 units. */
+  feeUsd: string;
   source: string;                 // e.g. "KAP", "CMVM", "Borsa Italiana"
   proposer: string; proposedAt: string;
   document: StoredDocument;
@@ -87,7 +87,7 @@ export function claimView(c: TransferClaim): TransferClaimView {
   const { file: _file, ...document } = c.document;
   const e = c.execution, slot = (s?: string) => (s === undefined ? null : Number(s));
   return {
-    id: c.id, player: c.player, feeEur: c.feeEur, source: c.source, proposer: c.proposer, proposedAt: c.proposedAt,
+    id: c.id, player: c.player, feeUsd: c.feeUsd, source: c.source, proposer: c.proposer, proposedAt: c.proposedAt,
     document, status: c.status, history: c.history, uma: c.uma ? { ...c.uma } : null,
     execution: e ? { fromMark: e.fromMark ?? null, startedSlot: slot(e.startedSlot), finishedSlot: slot(e.finishedSlot), steps: e.steps ?? null } : null,
     selfService: c.selfService !== undefined,
@@ -106,15 +106,15 @@ const text = (v: unknown, name: string, max = 100): string => {
   return v.trim();
 };
 
-/** Why a transfer fee (whole euros, equal to the price in E6 units) cannot be carried out, or null. The mark is set to
+/** Why a transfer fee (whole US dollars, equal to the price in E6 units) cannot be carried out, or null. The mark is set to
  *  the fee, so it must be a price the core accepts, and the open-interest cap at that price (oiCapUsd / price) must be
  *  at least one unit, or the market could not reopen in a usable state. */
-/** The lowest fee TransferFeeOracle accepts (MIN_FEE_EUR in evm/src/TransferFeeOracle.sol). */
-export const MIN_FEE_EUR = 10_000n;
+/** The lowest fee TransferFeeOracle accepts (MIN_FEE_USD in evm/src/TransferFeeOracle.sol). */
+export const MIN_FEE_USD = 10_000n;
 export function feeProblem(fee: bigint): string | null {
-  if (fee <= 0n) return "feeEur must be a positive whole number of euros";
-  if (fee < MIN_FEE_EUR) return `feeEur must be at least EUR ${MIN_FEE_EUR.toLocaleString("en-US")}`;
-  if (fee > L.MAX_PRICE) return `feeEur is above the highest price the core accepts (EUR ${L.MAX_PRICE.toLocaleString("en-US")})`;
+  if (fee <= 0n) return "feeUsd must be a positive whole number of US dollars";
+  if (fee < MIN_FEE_USD) return `feeUsd must be at least USD ${MIN_FEE_USD.toLocaleString("en-US")}`;
+  if (fee > L.MAX_PRICE) return `feeUsd is above the highest price the core accepts (USD ${L.MAX_PRICE.toLocaleString("en-US")})`;
   if ((GUARDIAN.oiCapUsd * E6) / fee < E6) return "at this fee the open-interest cap would be below one unit";
   return null;
 }
@@ -165,8 +165,8 @@ export class UmaTransferOracle implements TransferOracle {
     // filing's URL next to a forged PDF) would show that address as the document's source.
     if (i.documentUrl !== undefined && i.documentBase64 !== undefined)
       throw new RequestError("give either documentUrl (the guardian downloads the document) or documentBase64 (an upload), not both");
-    const fee = String(i.feeEur ?? "");
-    if (!/^\d+$/.test(fee) || BigInt(fee) === 0n) throw new RequestError("feeEur must be a positive whole number of euros");
+    const fee = String(i.feeUsd ?? "");
+    if (!/^\d+$/.test(fee) || BigInt(fee) === 0n) throw new RequestError("feeUsd must be a positive whole number of US dollars");
     const problem = feeProblem(BigInt(fee));
     if (problem) throw new RequestError(problem);
     if (this.claims.filter((c) => c.status === "PROPOSED").length >= PROPOSALS.maxOpen)
@@ -192,7 +192,7 @@ export class UmaTransferOracle implements TransferOracle {
     if (body.length > MAX_DOCUMENT_BYTES) throw new RequestError("the document is larger than 10 MB", 413);
     const id = `${Date.now().toString(36)}-${crypto.createHash("sha256").update(body).digest("hex").slice(0, 8)}`;
     const now = new Date().toISOString();
-    const c: TransferClaim = { id, player, feeEur: BigInt(fee).toString(), source, proposer, proposedAt: now,
+    const c: TransferClaim = { id, player, feeUsd: BigInt(fee).toString(), source, proposer, proposedAt: now,
       document: this.store(id, body, i.documentUrl ?? null, contentType),
       status: "PROPOSED", history: [{ at: now, status: "PROPOSED", by: proposer }] };
     this.claims.push(c); this.save();
@@ -229,14 +229,14 @@ export class UmaTransferOracle implements TransferOracle {
     }
     if (c.status !== "PROPOSED") throw new RequestError(`claim is ${c.status}, expected PROPOSED`, 409);
     if (!this.link) throw new RequestError("the guardian has no EVM connection (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE); assert the fee on the TransferFeeOracle contract directly", 503);
-    const problem = feeProblem(BigInt(c.feeEur));
+    const problem = feeProblem(BigInt(c.feeUsd));
     if (problem) throw new RequestError(`${problem}; drop this proposal instead`, 409);
     const { evm } = this.link, { liveness } = await evm.info();
     if (opts.selfService) { c.selfService = { requestedAt: new Date().toISOString() }; this.save(); }
     this.submitting.add(c.id);
     let e: AssertedEvent;
     const meter: FeeMeter = { wei: 0n };
-    try { e = await evm.assert(this.market, BigInt(c.feeEur), c.player, evidenceOf(c), meter); }
+    try { e = await evm.assert(this.market, BigInt(c.feeUsd), c.player, evidenceOf(c), meter); }
     finally { this.submitting.delete(c.id); this.charge(c, meter); }
     // The event scan may have taken the assertion up while the transaction confirmed: it then belongs to this claim.
     if (c.uma?.assertionId.toLowerCase() === e.assertionId.toLowerCase()) return c;
@@ -286,7 +286,7 @@ export class UmaTransferOracle implements TransferOracle {
         // The guardian's own assertion for a proposal: the guardian crashed after sending it, or its transaction is
         // still confirming. It belongs to that proposal, so the proposal cannot be submitted (and bonded) twice.
         const own = e.asserter.toLowerCase() === l.evm.wallet.address.toLowerCase()
-          ? this.claims.find((c) => !c.uma && (c.status === "PROPOSED" || this.submitting.has(c.id)) && c.feeEur === e.feeEur.toString() && evidenceOf(c) === e.evidence)
+          ? this.claims.find((c) => !c.uma && (c.status === "PROPOSED" || this.submitting.has(c.id)) && c.feeUsd === e.feeUsd.toString() && evidenceOf(c) === e.evidence)
           : undefined;
         if (own) {
           own.uma = this.uma(e, liveness);
@@ -294,8 +294,8 @@ export class UmaTransferOracle implements TransferOracle {
           continue;
         }
         const id = `uma-${e.assertionId.slice(2, 14)}`, at = new Date(e.assertedAt * 1000).toISOString();
-        const text = `Assertion ${e.assertionId} on UMA, made by ${e.asserter} at ${at}.\nPlayer: ${e.player}\nFee: EUR ${e.feeEur}\nEvidence: ${e.evidence}\n`;
-        const c: TransferClaim = { id, player: e.player.slice(0, 100), feeEur: e.feeEur.toString(), source: "UMA assertion", proposer: e.asserter, proposedAt: at,
+        const text = `Assertion ${e.assertionId} on UMA, made by ${e.asserter} at ${at}.\nPlayer: ${e.player}\nFee: USD ${e.feeUsd}\nEvidence: ${e.evidence}\n`;
+        const c: TransferClaim = { id, player: e.player.slice(0, 100), feeUsd: e.feeUsd.toString(), source: "UMA assertion", proposer: e.asserter, proposedAt: at,
           document: this.store(id, Buffer.from(text), /^https:\/\/\S+$/.test(e.evidence) ? e.evidence : null, "text/plain; charset=utf-8"),
           status: "UNDER_REVIEW", history: [{ at, status: "UNDER_REVIEW", by: e.asserter, note: "asserted on UMA directly" }], uma: this.uma(e, liveness) };
         this.claims.push(c); this.save();

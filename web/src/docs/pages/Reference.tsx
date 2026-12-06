@@ -27,7 +27,7 @@ function Addr({ href, value }: { href: string; value: string }) {
 }
 
 const GLOSSARY: [string, string][] = [
-  ["Mark", "The market's price, in millions of euros of transfer fee. Every position is valued at it."],
+  ["Mark", "The market's price, in millions of US dollars of transfer fee. Every position is valued at it."],
   ["Unit", "One unit of a position is worth the mark in test USDC."],
   ["Trade band", "Fills must be within ±3% of the mark."],
   ["Premium", "An average of how far new positions traded from the mark. The oracle turns it into mark moves."],

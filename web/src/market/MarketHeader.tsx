@@ -9,7 +9,7 @@ import { ago, fullTime, integer, percentBps, percentE6, units, usdc, withSign } 
 import { marketStatus } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useAuction, useBlockTime, useBook, useLiveMarketState } from "../network/queries";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
 import { Failure, Skeleton, Stale } from "../ui/states";
 import { Tag } from "../ui/Tag";
 import { Button } from "../ui/Button";
@@ -32,7 +32,7 @@ export function MarketHeader() {
     <div className={s.header}>
       <div className={s.top}>
         <div className={s.identity}>
-          {c && player ? <Avatar club={player.club} player={player.name} marketId={c.market.id} size="lg" /> : <span className={s.avatarSkeleton} />}
+          {c && player ? <Avatar club={player.club} player={player.name} marketId={c.market.slug} size="lg" /> : <span className={s.avatarSkeleton} />}
           <div className={s.names}>
             <div className={s.nameRow}>
               <h1 className={s.name}>{player ? player.name : <Skeleton width="14ch" />}</h1>
@@ -78,7 +78,7 @@ function Stats({ state: st, config: c }: { state: MarketState; config: PublicCon
               <Term definition={`Trades execute only within ${percentBps(p.maxMoveBps)} of the mark. Orders outside the band rest until the mark comes closer.`}>Trade band</Term>
             </dt>
             <dd>
-              <Eur value={BigInt(st.band.low)} /> – <Eur value={BigInt(st.band.high)} />
+              <Price value={BigInt(st.band.low)} /> – <Price value={BigInt(st.band.high)} />
             </dd>
           </div>
         </>
@@ -195,7 +195,7 @@ function OpeningNote({ mark }: { mark: string }) {
   if (qty === 0n) return null;
   return (
     <p className={s.note}>
-      The market opened at <Eur value={m} />. Auction orders do not fill by themselves: resting orders for{" "}
+      The market opened at <Price value={m} />. Auction orders do not fill by themselves: resting orders for{" "}
       <Num>{units(qty, "floor")}</Num> units fill at this price now, and a market order takes them.
     </p>
   );

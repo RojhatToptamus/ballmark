@@ -1,5 +1,5 @@
-// Configuration of the hackathon prototype. Price unit: 1.000000 = 1 million EUR, so a price in E6 units equals a
-// transfer fee in whole euros.
+// Configuration of the hackathon prototype. Price unit: 1.000000 = 1 million USD, so a price in E6 units equals a
+// transfer fee in whole US dollars.
 import { redactUrls } from "./redact.ts";
 import path from "path";
 import { fileURLToPath } from "url";

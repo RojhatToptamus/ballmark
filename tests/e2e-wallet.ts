@@ -34,13 +34,13 @@ const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, 
 fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
-out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million EUR.\n");
+out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million USD.\n");
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
 const OPERATOR = testOperator();
 const g = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
 // every test wallet calls from 127.0.0.1, so the per-address faucet limit is lifted here
 const faucetCfg = { ...FAUCET, perIpPerHour: 1_000 };
-const server = startApi(g, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, faucetCfg) });
+const server = startApi([g], { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, g.store, faucetCfg) });
 g.start();
 
 // ------------------------------------------------------------------ wallet side: API client and SDK only
@@ -210,7 +210,7 @@ check(/already running/.test(refused), `a second guardian for the same market re
 g.stop();
 server.close();
 const restarted = new Guardian(chain, d, admin, new UmaTransferOracle(DATA, d.market), DATA, () => {});
-const server2 = startApi(restarted, { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
+const server2 = startApi([restarted], { host: GUARDIAN.apiHost, port: GUARDIAN.apiPort, operator: { username: OPERATOR.username, passwordHash: await hashPassword(OPERATOR.password) }, publicRpc: RPC, faucet: new Faucet(chain, d, admin, DATA, restarted.store, faucetCfg) });
 restarted.start();
 // the client's kept-alive connection to the old server is reset once, so a failed request counts as "not yet"
 await until("the restarted guardian is healthy", () => api.health().then((h) => h.ok, () => false));

@@ -2,6 +2,7 @@
 // fixed limits and the usage against them. Only a market of a fictional player can turn it on. Every change is in
 // the guardian's audit log with the operator's name and the time.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNetwork } from "../network/NetworkProvider";
 import { type ReactNode, useId, useState } from "react";
 import { api } from "../lib/api";
 import { describeRefusal } from "../lib/failure";
@@ -14,16 +15,17 @@ import { Tag } from "../ui/Tag";
 import a from "./AdminPage.module.css";
 import s from "./pages.module.css";
 
-const KEY = ["demo-transfers"] as const;
 const eth = (wei: string) => (Number(BigInt(wei)) / 1e18).toFixed(4);
 
 export function DemoTransfersSection() {
   const id = useId();
   const queryClient = useQueryClient();
-  const state = useQuery({ queryKey: KEY, queryFn: ({ signal }) => api.demoTransfers(signal), refetchInterval: 30_000 });
+  const { market } = useNetwork();
+  const KEY = ["demo-transfers", market];
+  const state = useQuery({ queryKey: KEY, queryFn: ({ signal }) => api.demoTransfers(market, signal), refetchInterval: 30_000 });
   const [confirm, setConfirm] = useState(false);
   const toggle = useMutation({
-    mutationFn: (enabled: boolean) => api.setDemoTransfers(enabled),
+    mutationFn: (enabled: boolean) => api.setDemoTransfers(market, enabled),
     onSuccess: (next) => { setConfirm(false); queryClient.setQueryData(KEY, next); void queryClient.invalidateQueries({ queryKey: ["config"] }); },
   });
   const x = state.data;

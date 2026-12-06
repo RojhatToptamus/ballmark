@@ -8,7 +8,7 @@ export const SAVED_AT = "5 December 2026";
 export interface Deployment {
   source: "live" | "saved";
   core: string; limitMatcher: string; ewmaOracle: string; fixingFeed: string;
-  market: string; marketId: string; feed: string; oracleAuthority: string; dex: string; mint: string; vault: string;
+  market: string; feed: string; oracleAuthority: string; dex: string; mint: string; vault: string;
   wormholeSolana: string; transferFeeOracle: string; emitterChain: number;
   params: { imBps: number; mmBps: number; tradeFeeBps: number; liqFeeBps: number; maxMoveBps: number; impactFeeBps: number; maxStalenessSlots: number; exitWindowSlots: number; premiumDecaySlots: number };
   oiCapUsdc: number; faucetUsdc: number; faucetSol: number;
@@ -21,7 +21,6 @@ const SAVED: Omit<Deployment, "source"> = {
   ewmaOracle: "8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2",
   fixingFeed: "5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T",
   market: "2hEE1wYHcPwUBmuQuhVkfyUtfj8xGmu7cddqfHVKEz5A",
-  marketId: "1",
   feed: "4VSDP9DS2JXhG9k6fTbbnfhhW3hyE4RgZ3SsrsW1Nhe1",
   oracleAuthority: "HEu3akYMvLLxsga9Ls4dFKTQ3yEftVg6oaQqTup4es1i",
   dex: "AD4ZGUi6j3b3grzNoKqsThphmEjgSKwrrUG2DWnNfX5d",
@@ -50,7 +49,7 @@ function fromConfig(c: PublicConfig): Deployment {
     source: "live",
     core: c.programs.percolator, limitMatcher: c.programs.limitMatcher,
     ewmaOracle: o?.oracleProgram ?? SAVED.ewmaOracle, fixingFeed: o?.feedProgram ?? SAVED.fixingFeed,
-    market: c.market.address, marketId: c.market.id, feed: o?.feed ?? SAVED.feed, oracleAuthority: c.market.oracleAuthority,
+    market: c.market.address, feed: o?.feed ?? SAVED.feed, oracleAuthority: c.market.oracleAuthority,
     dex: c.dex, mint: c.mint, vault: c.vault,
     wormholeSolana: o?.wormholeProgram ?? SAVED.wormholeSolana, transferFeeOracle: o?.transferFeeOracle ?? SAVED.transferFeeOracle,
     emitterChain: o?.emitterChain ?? SAVED.emitterChain,

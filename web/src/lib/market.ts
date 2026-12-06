@@ -2,7 +2,7 @@
 // can be opened right now (with the reason when they cannot). Derived only from GET /state and the market's
 // on-chain parameters.
 import type { MarketView } from "@ballmark/sdk";
-import type { MarketParams, MarketPhase, MarketState } from "@ballmark/sdk/api-types";
+import type { MarketParams, MarketPhase, MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { integer, percentBps } from "./format";
 
 export type Tone = "positive" | "neutral" | "caution" | "negative";
@@ -20,6 +20,11 @@ export interface MarketStatus {
   /** Resting limit orders are personal and can be placed in every phase except a closed market. */
   ordersAllowed: boolean;
 }
+
+/** The TransferFeeOracle of the market created before Ballmark moved to US dollars: its claims state fees in euros. A
+ *  market's feed accepts one contract for good, so that market's prices stay in millions of euros. */
+const EUR_FEE_ORACLE = "0xbf73a0edd7495ad1df3d16909417a17039623233";
+export const pricedInEur = (c: Pick<PublicConfig, "oracle">) => c.oracle?.transferFeeOracle.toLowerCase() === EUR_FEE_ORACLE;
 
 export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
   const stale = s.oracleAgeSlots > p.maxStalenessSlots;
@@ -58,12 +63,14 @@ export function marketStatus(s: MarketState, p: MarketParams): MarketStatus {
     case "WIND_DOWN":
       return {
         ...base, label: "Wind-down", tone: "negative",
-        note: "The market is winding down. Remaining positions are closed at the mark after the exit window. The market then reopens closed, until a new opening auction.",
+        note: "The market is winding down. Remaining positions are closed at the mark after the exit window.",
         openBlocked: "New positions are off during the wind-down",
       };
     case "RESOLVED":
     case "TOMBSTONED":
       return { ...base, label: "Closed", tone: "neutral", note: "This market is closed.", openBlocked: "The market is closed", ordersAllowed: false };
+    case "RETIRED":
+      return { ...base, label: "Retired", tone: "neutral", note: "This test market is retired. New positions are off for good; you can still close your position and withdraw your collateral.", openBlocked: "New positions are off: the market is retired" };
   }
 }
 

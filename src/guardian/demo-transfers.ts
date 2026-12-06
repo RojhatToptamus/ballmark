@@ -25,7 +25,7 @@ export interface DemoClaim {
 }
 export interface DemoUsage { submissions24h: number; weiSpent24h: bigint; openBonds: number }
 export interface DemoTransferInput {
-  /** The proposed fee in whole euros (equal to the price in E6 units) and the market's mark in E6 units. */
+  /** The proposed fee in whole US dollars (equal to the price in E6 units) and the market's mark in E6 units. */
   fee: bigint; mark: bigint;
   opened: boolean;
   claims: DemoClaim[];
@@ -35,7 +35,7 @@ export interface DemoTransferInput {
 }
 
 const DAY_MS = 86_400_000;
-const eur = (e6: bigint) => `EUR ${(Number(e6) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })}m`;
+const usd = (e6: bigint) => `USD ${(Number(e6) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })}m`;
 const eth = (wei: bigint) => `${(Number(wei) / 1e18).toFixed(4)} ETH`;
 
 /** Whether this market submits proposals by itself: the operator's switch, and a fictional player. */
@@ -68,6 +68,6 @@ export function demoTransferProblem(i: DemoTransferInput, r: DemoTransferRules):
   const wait = Math.ceil((lastDone + r.cooldownSeconds * 1000 - i.nowMs) / 1000);
   if (wait > 0) return `the last fixing finished recently; the next fee can be proposed in ${Math.ceil(wait / 60)} minutes`;
   const lo = (i.mark * r.minFactorBps) / 10_000n, hi = (i.mark * r.maxFactorBps) / 10_000n;
-  if (i.fee < lo || i.fee > hi) return `on this demo market a fee must be between ${eur(lo)} and ${eur(hi)} (${Number(r.minFactorBps) / 10_000} to ${Number(r.maxFactorBps) / 10_000} times the mark)`;
+  if (i.fee < lo || i.fee > hi) return `on this demo market a fee must be between ${usd(lo)} and ${usd(hi)} (${Number(r.minFactorBps) / 10_000} to ${Number(r.maxFactorBps) / 10_000} times the mark)`;
   return null;
 }

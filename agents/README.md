@@ -1,7 +1,9 @@
 # Agents
 
-This folder runs the operator's test traders as one process: one market maker and two activity bots. They make the
-test market usable (there is always a price) and show some trading. They are ordinary clients of the market.
+This folder runs the operator's test traders of every market as one process: per market two market makers (one for the
+market created before market slugs existed) and two activity bots. On a retired market they stay blocked and cancel their quotes; an
+agent that holds a position rests one reduce-only order at the mark that closes it, so that holders on the other side can
+close. They make the test markets usable (there is always a price) and show some trading. They are ordinary clients of the market.
 
 Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server: `deploy/ballmark-agents.service`.
 
@@ -34,8 +36,15 @@ Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server:
 ## What each agent does
 
 Every agent reads a snapshot each round (every 10 seconds): the market account, its own portfolio, orders and wallet,
-the market's feed, and the guardian's `GET /state` and `GET /book`. A pure `decide()` function turns the snapshot into
+the market's feed, and the guardian's `GET /m/<slug>/state`; while a bot of the market is active, also `GET /book`, at
+most every 30 seconds (only the bots take resting orders). A pure `decide()` function turns the snapshot into
 actions. Each agent signs and pays its transactions with its own key.
+
+**Market makers A and B** (`<slug>-maker-a` and `<slug>-maker-b`, labels "Test maker A" and "Test maker B"). Each
+rests 4 bids and 4 asks, interleaved: A at 0.5%, 1.1%, 1.7% and 2.3% from the mark with 500 test USDC per level, B at
+0.8%, 1.4%, 2.0% and 2.6% with 1,000. The book shows 8 levels a side, 6,000 test USDC per side. Each caps its position
+at 5,000 test USDC; the collateral targets (15,000 and 20,000) cover the cap plus twice the larger side, so every
+quoted order can fill. Otherwise they work as the maker below. Their bots are `<slug>-bot-1` and `<slug>-bot-2`.
 
 **Market maker** (`market-maker`, label "Test maker"). It rests 4 bids and 4 asks at 1.0%, 1.5%, 2.0% and 2.5% from
 the market's mark, 500 test USDC notional per level, never across the mark and always inside the ±3% trade band. Its

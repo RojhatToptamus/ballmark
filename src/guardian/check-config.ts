@@ -22,7 +22,7 @@ async function answers(url: string, calls: { method: string; params: unknown[] }
 export async function checkConfig(print: (line: string) => void = (l) => console.log(l)): Promise<number> {
   let failed = 0;
   let cfg: typeof import("../config.ts") | null = null;
-  let deployment: import("../deployment.ts").Deployment | null = null;
+  let deployments: import("../deployment.ts").Deployment[] | null = null;
   const checks: Check[] = [
     { name: "environment (SOLANA_CLUSTER, SOLANA_RPC_URL and the numeric settings)", run: async () => { cfg = await import("../config.ts"); } },
     { name: "PUBLIC_RPC_URL (required off localnet)", run: async () => cfg!.PUBLIC_RPC !== null },
@@ -32,29 +32,27 @@ export async function checkConfig(print: (line: string) => void = (l) => console
       if (cfg!.IS_LOCAL && !fs.existsSync(cfg!.ADMIN_KEYPAIR)) return;
       (await import("../chain.ts")).loadAdminKeypair(cfg!.ADMIN_KEYPAIR, cfg!.IS_LOCAL);
     } },
-    { name: "deployment record (BALLMARK_DATA) with an on-chain oracle", run: async () => {
-      deployment = (await import("../deployment.ts")).loadDeployment();
-      return deployment.oracle !== null;
+    { name: "market records (BALLMARK_DATA), each with an on-chain oracle", run: async () => {
+      deployments = (await import("../deployment.ts")).loadDeployments();
+      return deployments.every((d) => d.oracle !== null);
     } },
     { name: "READ_RPC_URL, when set, answers the account reads it serves (getSlot, getMultipleAccounts)", needsDeployment: true, run: async () => {
       if (!cfg!.READ_RPC) return;
       return await answers(cfg!.READ_RPC, [
         { method: "getSlot", params: [{ commitment: "confirmed" }] },
-        { method: "getMultipleAccounts", params: [[deployment!.market.toBase58()], { commitment: "confirmed", encoding: "base64" }] },
+        { method: "getMultipleAccounts", params: [deployments!.map((d) => d.market.toBase58()), { commitment: "confirmed", encoding: "base64" }] },
       ]);
     } },
-    { name: "EVM relay (EVM_RPC_URL, EVM_PRIVATE_KEY, TRANSFER_FEE_ORACLE: all or none; the contract of the market's feed)", needsDeployment: true, run: async () => {
-      const o = cfg!.ORACLE, set = [o.evmRpc, o.evmPrivateKey, o.transferFeeOracle].filter(Boolean).length;
+    { name: "EVM relay (EVM_RPC_URL, EVM_PRIVATE_KEY: both or none)", run: async () => {
+      const o = cfg!.ORACLE, set = [o.evmRpc, o.evmPrivateKey].filter(Boolean).length;
       if (set === 0) return;
-      if (set !== 3) return false;
-      const { Wallet, zeroPadValue } = await import("ethers");
-      new Wallet(o.evmPrivateKey!);
-      return zeroPadValue(o.transferFeeOracle!, 32).slice(2).toLowerCase() === deployment!.oracle!.emitterAddress.toLowerCase();
+      if (set !== 2) return false;
+      new (await import("ethers")).Wallet(o.evmPrivateKey!);
     } },
   ];
   for (const [i, c] of checks.entries()) {
-    // every check after the first needs the loaded configuration; some also need the deployment record
-    if ((i > 0 && !cfg) || (c.needsDeployment && !deployment)) { print(`not run  ${c.name}`); failed++; continue; }
+    // every check after the first needs the loaded configuration; some also need the market records
+    if ((i > 0 && !cfg) || (c.needsDeployment && !deployments)) { print(`not run  ${c.name}`); failed++; continue; }
     let ok: boolean;
     try { ok = (await c.run()) !== false; } catch { ok = false; }
     print(`${ok ? "ok      " : "FAILED  "} ${c.name}`);

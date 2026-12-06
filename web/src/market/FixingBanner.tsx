@@ -4,12 +4,12 @@
 // parameters.
 import type { MarketState } from "@ballmark/sdk/api-types";
 import { Link } from "react-router";
-import { eurMillions, integer, percentBps, percentE6 } from "../lib/format";
+import { usdMillions, integer, percentBps, percentE6 } from "../lib/format";
 import { carrySteps } from "../lib/market";
 import { pendingStage, stageSummary, transferStage } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
 import { useFixing } from "../network/queries";
-import { Eur, Num } from "../ui/Num";
+import { Price, Num } from "../ui/Num";
 import { Skeleton } from "../ui/states";
 import s from "./FixingBanner.module.css";
 
@@ -22,7 +22,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
   const review = !state.phase.startsWith("FIXING_");
   const stage = claim ? transferStage(claim, now) : null;
   const summary = claim && review && stage !== null && pendingStage(stage) ? stageSummary(claim, now) : null;
-  const fee = claim ? BigInt(claim.feeEur) : null;
+  const fee = claim ? BigInt(claim.feeUsd) : null;
   const from = claim?.execution?.fromMark ? BigInt(claim.execution.fromMark) : null;
   // Share of the move done so far, E6. Only once the carry has started from a known mark.
   const progress = !review && fee !== null && from !== null && fee !== from ? clamp((((mark - from) * 1_000_000n) / (fee - from))) : null;
@@ -38,7 +38,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
             <>
               {": "}
               <Link to={`/transfers/${encodeURIComponent(claim.id)}`}>
-                {claim.player}, {eurMillions(fee)}
+                {claim.player}, {usdMillions(fee)}
               </Link>
             </>
           )}
@@ -65,7 +65,7 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
         <div className={s.progress}>
           <div className={s.numbers}>
             <span>
-              Mark <Eur value={mark} /> of <Eur value={fee} />
+              Mark <Price value={mark} /> of <Price value={fee} />
             </span>
             {progress !== null && <Num>{percentE6(progress, 0)}</Num>}
           </div>

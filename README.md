@@ -105,7 +105,7 @@ In one step, with real transactions, the script does these things:
    player as fictional (`player.fictional` in `GET /config`).
 2. It starts the guardian and its HTTP API in the same process.
 3. Three test wallets (alice, bob, carol) get SOL and 5000 test USDC from the admin key, and each deposits 2000.
-4. Alice rests a bid and bob rests an ask at the `--price` (default 5000000 EUR, that is 5.00). These orders cross in
+4. Alice rests a bid and bob rests an ask at the `--price` (default 5000000 USD, that is 5.00). These orders cross in
    the opening auction.
 5. The script signs in with the localnet test account (`ADMIN_USER`, `ADMIN_PASSWORD`) and opens the market through
    the API (`POST /admin/open`).
@@ -168,7 +168,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /health` | — | Whether the guardian loop made progress recently; current slot; last error |
 | `GET /health/ops` | — | What the operator must act on, by category: low guardian SOL, low relay ETH, a stale oracle, a stuck transfer claim. HTTP 200 when nothing needs attention, 503 with `problems` (code and message, no amounts or identifiers) otherwise. Cached for 60 seconds |
 | `GET /config` | — | Public deployment data for browsers: cluster, RPC URL, program ids, Dex, mint, vault, market, player, risk parameters, faucet settings, and `operatorAccounts`: the accounts the operator runs on the market (a test market maker, activity bots) with their purpose, read from `BALLMARK_DATA/agents/operator-accounts.json`. No secrets |
-| `GET /markets` | — | The markets index (`MarketSummary[]`, today one entry: this deployment's market): player, phase, mark, long open interest, cap, the indexed opening, the mark 24 h ago, volume and number of trades in the last 24 h, `simulated24h` (the part of that volume and those trades in which both sides are disclosed operator accounts; users' activity is the rest), a sparkline series `mark24h` (at most 48 points: the opening or the mark at the window's start, then the last mark per 30 minutes), `indexedSince`. The 24-hour figures are null unless the indexed history is complete for the whole window and the indexer is within 150 slots of the chain read; never partial sums. Cached for 1 second |
+| `GET /markets` | — | The markets index (`MarketSummary[]`, one entry per market): slug, player, phase, mark, long open interest, cap, the indexed opening, the mark 24 h ago, volume and number of trades in the last 24 h, `simulated24h` (the part of that volume and those trades in which both sides are disclosed operator accounts; users' activity is the rest), a sparkline series `mark24h` (at most 48 points: the opening or the mark at the window's start, then the last mark per 30 minutes), `indexedSince`. The 24-hour figures are null unless the indexed history is complete for the whole window and the indexer is within 150 slots of the chain read; never partial sums. Cached for 1 second |
 | `GET /state` | — | Market state read from chain: phase, mark, trade band, premium, oracle age, open interest, cap, ADL indices, deficit flag, active claim |
 | `GET /book` | — | All live resting orders of the market, aggregated from the personal books (refreshed at most once per second) |
 | `GET /accounts/:owner` | — | A wallet's portfolio and order-book accounts at their derived addresses (null when not created) and its test-USDC token account address. Accounts at other addresses: SDK `findTradingAccounts` with `scan` |
@@ -180,11 +180,12 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `GET /auction` | — | Opening auction: indicative clearing price and matched quantity before the opening, the opening price after |
 | `GET /fixings?limit`, `GET /fixings/:id` | — | Transfer claims with status history and document metadata: the latest `limit` (default 100, at most 500), oldest first |
 | `GET /fixings/:id/document` | — | The stored source document (SHA-256 in the `x-sha256` header). PDF and common images are shown inline; every other type is a download. Never sniffed, and sandboxed unless PDF |
-| `POST /fixings` | — | Propose a transfer: `{player, feeEur, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet). With self-service on (a fictional player and the operator's switch, see "How the market works") the guardian submits the proposal to UMA at once with its own bond, and refuses it with 409 when a limit applies |
+| `POST /fixings` | — | Propose a transfer: `{player, feeUsd, source, proposer}` with either `documentUrl` (the guardian downloads it) or `documentBase64` (an upload, stored without an address), not both. Text fields at most 100 characters; at most 20 proposals wait for a decision; 5 per client address and hour (`FIXINGS_PER_IP_PER_HOUR`, no limit on localnet). With self-service on (a fictional player and the operator's switch, see "How the market works") the guardian submits the proposal to UMA at once with its own bond, and refuses it with 409 when a limit applies |
 | `POST /fixings/:id/review` | operator session | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
 | `POST /fixings/:id/approve` | operator session | Always refused (HTTP 409): nobody approves a fee, UMA decides |
 | `POST /fixings/:id/reject` | operator session | Drop a proposal that was not submitted |
 | `GET /admin/demo-transfers`, `POST /admin/demo-transfers` | operator session | The self-service switch (`{"enabled": true}` or `false`, fictional player only, audited), its limits and the usage of the last 24 hours |
+| `POST /admin/retire` | operator session | Retire a test market (fictional player only): closed to new positions for good (`maxOi = 1`), phase `RETIRED`, and off the markets list in the app. No position is closed: holders close and withdraw as usual, and the guardian keeps cranking and running the keeper. The operator's agents that hold a position rest reduce-only orders at the mark, so that holders can close against them |
 | `POST /admin/open` | operator session | Run the opening auction and open the market. With `{"atMark": true}`: open at the current mark, only without crossing orders and only for a closed market of a fictional player or to reopen after a deficit reset; refused (409) otherwise. `GET /auction` says whether it is allowed now (`atMarkAllowed`) |
 | `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
 | `POST /auth/logout` | — | Ends the session and clears the cookie |
@@ -201,7 +202,7 @@ for 2 seconds and `GET /config` for 10 seconds.
 
 A transfer fee is the price the mark is carried to, so a proposal and an approval are refused when the fee is above
 the core's highest price or when the open-interest cap at that price (25,000 test USDC / price) would be below one
-unit, that is above EUR 25 billion.
+unit, that is above USD 25 billion.
 
 Lists take `limit` and `before`; pass the answer's `nextBefore` as `before` for the next page. The history comes
 from the guardian's indexer, which polls the market account, the Dex account and the LimitMatcher program for new
@@ -279,8 +280,15 @@ pnpm web:dev                               # terminal 3: http://localhost:5173, 
 
 ## How the market works
 
-Price unit: `1.000000` = EUR 1 million, so a price in E6 units equals a fee in whole euros. Collateral and PnL
-are in a USDC-like token (the prototype mints its own test token).
+Price unit: `1.000000` = USD 1 million, so a price in E6 units equals a fee in whole US dollars. Collateral and PnL
+are in a USDC-like token (the prototype mints its own test token). A fee disclosed in another currency is converted
+with the ECB reference rates of the disclosure date, or of the latest earlier date with published rates (the claim
+text of `evm/src/TransferFeeOracle.sol`, rules version 2).
+
+Several markets run side by side, one per player. Each has its own Dex (an isolated account and margin per market) on
+the same programs and the same test-USDC mint, and its own feed bound to the TransferFeeOracle contract. The API serves
+every market's routes under `/m/<slug>/`, and the default market's also without the prefix. `deploy/markets.json` lists
+the markets that the guardian creates before it starts (`pnpm markets:create`).
 
 - **Leverage** is 1x: initial margin is 100% of notional, maintenance margin 20%. Funding is zero.
 - **Opening.** The market is created closed (`maxOi = 1`). Users rest limit orders; the guardian clears them
@@ -325,7 +333,7 @@ are in a USDC-like token (the prototype mints its own test token).
   section 5).
 - **Direct assertions on the contract.** The TransferFeeOracle contract has no owner and no allow list. Anybody with
   Sepolia ETH and the bond token (which anybody can mint on Sepolia) can assert a fee for any market, at any value
-  from EUR 10,000 to EUR 1 trillion, without our app. None of the limits above applies to that: not the fictional-player
+  from USD 10,000 to USD 1 trillion, without our app. None of the limits above applies to that: not the fictional-player
   rule, not the fee band, not the daily limits, not the switch. The guardian discovers such an assertion, shows it as a
   claim, and settles, publishes and delivers it like its own, so it pays the gas for them; anybody else can do these
   steps too. The only protection is UMA: anybody can dispute within the challenge period (300 seconds on the public

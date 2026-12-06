@@ -11,7 +11,7 @@ import { units } from "../lib/format";
 import { useNetwork } from "../network/NetworkProvider";
 import { useBook, useTradingAccounts, useUserSnapshot } from "../network/queries";
 import { useTx } from "../tx/TxProvider";
-import { Eur } from "../ui/Num";
+import { Price } from "../ui/Num";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { listText, previewChanges } from "./previewChanges";
@@ -97,8 +97,8 @@ export function ClosePositionDialog({ open, onOpenChange }: { open: boolean; onO
     if (p.filledQty === 0n)
       return (
         <p className={s.note}>
-          This position cannot be closed right now. Closing needs a resting order on the other side within the trade band, <Eur value={band.low} /> to{" "}
-          <Eur value={band.high} />, and there is none. A limit order on the other side closes it when someone takes it.
+          This position cannot be closed right now. Closing needs a resting order on the other side within the trade band, <Price value={band.low} /> to{" "}
+          <Price value={band.high} />, and there is none. A limit order on the other side closes it when someone takes it.
         </p>
       );
     return (
