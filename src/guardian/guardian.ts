@@ -32,6 +32,7 @@ import { priceBand } from "../sdk/math.ts";
 import { simulate } from "../sdk/transactions.ts";
 import type { TransferClaim, TransferOracle } from "./transfer-oracle.ts";
 import { clearAuction, Clearing } from "./auction.ts";
+import { atMarkProblem } from "./opening-rules.ts";
 import { RequestError } from "./request-error.ts";
 import { acquireLock } from "./lock.ts";
 import { inGroups } from "./batch.ts";
@@ -404,8 +405,9 @@ export class Guardian {
 
   /** Opening: clear the resting orders at one price, snap the empty market's mark to it, open the market. Runs while
    *  no tick runs, so that no heartbeat decided before the opening lands after it.
-   *  `atMark`: when no orders cross, open at the market's current mark instead: the listing price of a new market, or
-   *  the last mark after a deficit reset. The operator decides this; nothing opens a market by itself. */
+   *  `atMark`: open at the market's current mark instead, under the rules of opening-rules.ts (a fictional market, or a
+   *  reopening after a deficit reset; never with crossing orders, never on an open market). The operator decides this;
+   *  nothing opens a market by itself. */
   open(opts: { atMark?: boolean } = {}): Promise<Clearing> { return this.exclusive(() => this.openNow(opts.atMark === true)); }
   private async openNow(atMark: boolean): Promise<Clearing> {
     if (this.state.opened) throw new RequestError("market is already open", 409);
@@ -415,7 +417,10 @@ export class Guardian {
     const data = await this.chain.data(this.d.market), mk = L.parseMarket(data);
     if (mk.status !== L.STATUS.ACTIVE || L.deficitMode(data)) throw new RequestError(`the market is ${mk.statusName}${L.deficitMode(data) ? " in deficit mode" : ""}; it cannot open now`, 409);
     const { c: auction } = await this.clearing(mk);
-    if (atMark && auction.qty > 0n) throw new RequestError(`resting orders cross at ${price(auction.price)}; open at the auction price instead`, 409);
+    if (atMark) {
+      const problem = atMarkProblem({ fictional: this.d.player.fictional, afterReset: this.state.afterReset === true, opened: this.state.opened, maxOi: mk.maxOi, crossingQty: auction.qty });
+      if (problem) throw new RequestError(auction.qty > 0n ? `resting orders cross at ${price(auction.price)}; open at the auction price instead` : problem, 409);
+    }
     if (!atMark && auction.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
     const c: Clearing = atMark ? { price: mk.markPrice, qty: 0n, bids: auction.bids, asks: auction.asks } : auction;
     if (c.price <= 0n || c.price > L.MAX_PRICE || this.capFor(c.price) <= 1n)
@@ -463,10 +468,11 @@ export class Guardian {
   /** Opening auction for GET /auction: the indicative clearing on the current books before the opening. */
   /** `client`: the connection to read with (the API passes its own, so that its reads never delay the guardian). */
   async auction(client: Client = this.client): Promise<AuctionState> {
-    const { c, bidQty, askQty } = await this.clearing(await client.market(), client);
+    const mk = await client.market(), { c, bidQty, askQty } = await this.clearing(mk, client);
     const pre = !this.state.opened;
+    const atMarkAllowed = atMarkProblem({ fictional: this.d.player.fictional, afterReset: this.state.afterReset === true, opened: this.state.opened, maxOi: mk.maxOi, crossingQty: c.qty }) === null;
     return { preOpening: pre, indicativePrice: pre && c.qty > 0n ? c.price.toString() : null, matchedQty: (pre ? c.qty : 0n).toString(),
-      bidQty: bidQty.toString(), askQty: askQty.toString(), openingPrice: this.state.openingPrice ?? null };
+      bidQty: bidQty.toString(), askQty: askQty.toString(), openingPrice: this.state.openingPrice ?? null, atMarkAllowed };
   }
 
   private async continueDeficitReset(mk: L.Market, slot: bigint) {
