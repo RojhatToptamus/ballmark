@@ -57,10 +57,12 @@ test("the markets index lists the market and opens its page with price, book and
   expect(errors).toEqual([]);
 });
 
-test("the transfers page and an unknown route render", async ({ page }) => {
+test("the transfers page, the documentation and an unknown route render", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/transfers");
   await expect(page.getByRole("button", { name: "Propose a transfer" })).toBeVisible();
+  await page.goto("/docs/transfer-fees");
+  await expect(page.getByRole("heading", { level: 1, name: "Transfer fees" })).toBeVisible();
   await page.goto("/markets/999999");
   await expect(page.getByRole("heading", { name: "Market not found" })).toBeVisible();
   expect(errors).toEqual([]);

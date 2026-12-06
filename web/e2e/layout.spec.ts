@@ -48,8 +48,29 @@ async function measure(page: Page, url: string): Promise<{ cls: number; overflow
 
 const pages = async (page: Page) => {
   const config = (await (await page.request.get("/api/config")).json()) as PublicConfig;
-  return ["/", `/markets/${config.market.id}`, "/portfolio", "/transfers", "/admin"];
+  return ["/", `/markets/${config.market.id}`, "/portfolio", "/transfers", "/admin", ...DOCS];
 };
+
+/** The seven documentation pages (web/src/docs/nav.ts). */
+const DOCS = ["/docs", "/docs/get-started", "/docs/trading", "/docs/liquidation", "/docs/transfer-fees", "/docs/protocol", "/docs/reference"];
+
+// The documentation renders without the guardian: every /api request fails, and each page still shows its title and
+// its diagrams, and the Reference page labels its addresses as saved values.
+test("the documentation renders without the guardian API", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  await context.route("**/api/**", (route) => route.abort());
+  const page = await context.newPage();
+  for (const url of DOCS) {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1 }), url).toBeVisible();
+    expect((await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")) as number, `sideways scroll of ${url}`).toBeLessThanOrEqual(0);
+  }
+  await expect(page.getByText(/Saved values from/)).toBeVisible();
+  await page.goto("/docs/transfer-fees#walk");
+  await expect(page.getByRole("img", { name: /The mark rises from 5.00 to 10.00/ })).toBeVisible();
+  await context.close();
+});
 
 for (const width of [1440, 375]) {
   test(`no layout shift${width === 375 ? " and no sideways scroll" : ""} at ${width} px without a wallet`, async ({ browser }) => {
