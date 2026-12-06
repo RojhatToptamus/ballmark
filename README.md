@@ -13,13 +13,17 @@ Sepolia and carried to Solana by Wormhole.
 This is a test deployment. Test USDC has no value, and the live market is for a fictional player. The programs are not
 audited and not formally verified. One operator runs the off-chain service and holds the admin key of the market.
 
-![The market page of Ballmark](docs/images/market.png)
+<!-- Screenshot: the market page (docs/images/market.png), added when the USD prices are live. -->
 
 ## What Ballmark does
 
-Each player has one market. Its price, the mark, is in millions of euros of transfer fee: a mark of 5.00 means
-EUR 5 million. One unit of a position is worth the mark in test USDC. A long gains when the mark rises, and a short gains
+Each player has one market. Its price, the mark, is in millions of the transfer fee: a mark of 5.00 means a fee of
+5 million. One unit of a position is worth the mark in test USDC. A long gains when the mark rises, and a short gains
 when it falls.
+
+<!-- Price unit and market count: keep them in this paragraph only. -->
+The live deployment has one market. Its mark and its oracle are in euros: the UMA claim states the fee in euros, and a
+mark of 5.00 means EUR 5 million.
 
 Only two sources move the mark:
 
@@ -135,7 +139,7 @@ You need a Solana wallet set to devnet, or none: the app can create a test walle
 The market has a test market maker and two activity bots that the operator runs. They are ordinary clients with test
 funds and no special rights. The app labels their wallets and leaves their trades out of the 24-hour volume.
 
-![The order ticket and the order book on a phone](docs/images/mobile.png)
+<!-- Screenshot: the order ticket on a phone (docs/images/mobile.png), added when the USD prices are live. -->
 
 ## Deployment
 
@@ -265,6 +269,9 @@ Start a local validator in a separate terminal. It runs until you stop it:
 pnpm localnet
 ```
 
+The validator listens on `127.0.0.1:8899`. If that port is in use, set `LOCALNET_RPC_PORT` for `pnpm localnet` and
+the same address in `SOLANA_RPC_URL` for the commands that follow.
+
 Then run the full end-to-end test in a second terminal:
 
 ```bash
@@ -272,7 +279,7 @@ pnpm test:e2e
 ```
 
 The test deploys the programs, creates a market and starts the guardian. It also starts an Anvil fork of Sepolia
-and takes a fee from the UMA assertion to the end of the walk. It takes about 8 minutes and writes its report to `results/e2e-localnet.md`. On the local run, three parts are simulated:
+and takes a fee from the UMA assertion to the end of the walk. On an Apple-silicon laptop it took about 4 minutes. It writes its report to `results/e2e-localnet.md`. On the local run, three parts are simulated:
 the test moves the clock of the fork past the challenge period, a mock decides UMA's vote, and one test key signs for
 the Wormhole guardians.
 
@@ -322,4 +329,7 @@ and does not redistribute them.
 
 ## License
 
-To be decided by the owner.
+Ballmark Code is proprietary, and all rights are reserved. [`LICENSE`](LICENSE) lets you read the code, run it to
+evaluate this hackathon submission, and test it on your own computer for non-commercial purposes. Commercial use,
+redistribution and derivative products need written permission. Third-party components stay under their own licenses,
+which [`THIRD_PARTY.md`](THIRD_PARTY.md) lists.
