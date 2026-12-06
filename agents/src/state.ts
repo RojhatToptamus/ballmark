@@ -50,8 +50,9 @@ export type Action =
   /** Fills against resting orders, one transaction per group. */
   | { kind: "take"; side: "buy" | "sell"; reduce: boolean; groups: FillTarget[][]; qty: bigint; notional: bigint };
 
-export type Operator = "active" | "paused" | "stopped";
-export type AgentState = "running" | "blocked" | "paused" | "stopped";
+// the wire names of the control API (src/sdk/agents-api.ts)
+export type { AgentOperator as Operator, AgentState } from "../../src/sdk/agents-api.ts";
+import type { AgentOperator as Operator, AgentState } from "../../src/sdk/agents-api.ts";
 
 /** Equity + pending profit at first start and at 00:00 UTC (or the first round of the day), raised by the agent's own
  *  deposits so that a deposit is not counted as profit. */
