@@ -41,8 +41,10 @@ test("before the opening orders rest and trading waits; the market opens at the 
   let auction = (await (await request.get("/api/auction")).json()) as AuctionState;
   await expect.poll(async () => BigInt((auction = (await (await request.get("/api/auction")).json()) as AuctionState).matchedQty), { timeout: 30_000 }).toBeGreaterThanOrEqual(20_000_000n);
   expect(auction.indicativePrice).not.toBeNull();
-  await expect(buyer.getByText(`At the indicative opening price, ${units(BigInt(auction.matchedQty), "floor")} units of resting orders match.`)).toBeVisible({ timeout: 30_000 });
+  // Before the opening the chart region shows the auction: the indicative price and the matched size.
+  await expect(buyer.getByText(`${units(BigInt(auction.matchedQty), "floor")} units of resting orders match at this price.`)).toBeVisible({ timeout: 30_000 });
   await expect(buyer.getByText("Indicative opening price", { exact: true })).toBeVisible();
+  await expect(buyer.getByTestId("indicative")).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice!))} (€m)`);
 
   // The operator opens the market from the operator page.
   await signIn(buyer);

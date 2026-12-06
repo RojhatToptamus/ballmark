@@ -11,6 +11,7 @@ import { units, usdc } from "../lib/format";
 import { marketStatus } from "../lib/market";
 import { entryPrice, positionPnl } from "../lib/pnl";
 import { useNetwork } from "../network/NetworkProvider";
+import { useExplained } from "../network/outage";
 import { useLiveMarketState, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -19,9 +20,13 @@ import { PageMessage } from "../ui/PageMessage";
 import { RegionBoundary } from "../ui/RegionBoundary";
 import { Segmented } from "../ui/Segmented";
 import { Skeleton } from "../ui/states";
+import { useWalletUi } from "../wallet/walletUi";
 import { AccountPanel } from "./AccountPanel";
 import { ChartPanel } from "./ChartPanel";
 import { ClosePositionDialog } from "./ClosePosition";
+import { useFaucet } from "./faucet";
+import { useFunds } from "./Funds";
+import { useSetup } from "./setup";
 import { NotDerived, Pnl } from "./derived";
 import { MarketHeader } from "./MarketHeader";
 import { MarketTabs } from "./MarketTabs";
@@ -41,9 +46,10 @@ export function MarketPage() {
   const [side, setSide] = useState<TicketSide>("long");
   const [sheet, setSheet] = useState(false);
   const marketState = useLiveMarketState();
+  const explained = useExplained(config.error);
 
   if (config.isError && !config.data)
-    return <PageMessage title="Market unavailable">The market's configuration could not be read. {describeFailure(config.error)}</PageMessage>;
+    return <PageMessage title="Market unavailable">The market's configuration could not be read.{explained ? "" : ` ${describeFailure(config.error)}`}</PageMessage>;
   // One deployment serves one market. Another id is not a market this app can show.
   if (config.data && marketId !== config.data.market.id)
     return (
@@ -79,7 +85,7 @@ export function MarketPage() {
               onChange={setPanel}
               block
               options={[
-                { value: "chart", label: "Chart" },
+                { value: "chart", label: marketState.data?.phase === "PRE_OPENING" ? "Auction" : "Chart" },
                 { value: "book", label: "Book" },
                 { value: "trades", label: "Trades" },
               ]}
@@ -103,11 +109,7 @@ export function MarketPage() {
             </RegionBoundary>
           </section>
         )}
-        {mobile && (
-          <section className={s.summary} aria-label="Your position">
-            <PositionSummary />
-          </section>
-        )}
+        {mobile && <PositionSummary />}
         <aside className={s.side} aria-label="Trade">
           {!mobile && (
             <RegionBoundary name="The ticket">
@@ -167,12 +169,14 @@ function PositionSummary() {
   const [closing, setClosing] = useState(false);
   if (!publicKey) return null;
   // While the snapshot loads, a placeholder of the summary's height holds its place.
-  if (!snap) return <Skeleton width="100%" className={s.summarySkeleton} />;
-  if (!snap.portfolio) return null;
+  // Only an open position has a summary. Nothing is reserved while the snapshot loads: most wallets have none.
+  if (!snap?.portfolio) return null;
   const pos = snap.portfolio.position;
-  if (!pos) return <p className={s.summaryEmpty}>No open position</p>;
+  // Without a position the tabs below say so; the summary shows only an open position.
+  if (!pos) return null;
   const entry = entryPrice(history, pos);
   return (
+    <section className={s.summary} aria-label="Your position">
     <div className={s.summaryRow}>
       <dl className={s.summaryFacts}>
         <div>
@@ -197,6 +201,7 @@ function PositionSummary() {
       </Button>
       <ClosePositionDialog open={closing} onOpenChange={setClosing} />
     </div>
+    </section>
   );
 }
 
@@ -213,6 +218,27 @@ function TradeBar({ onOpen }: { onOpen: (side: TicketSide) => void }) {
   const status = st && config.data ? marketStatus(st, config.data.market.params) : null;
   const pre = status?.phase === "PRE_OPENING";
   const paused = !pre && status?.openBlocked ? status.openBlocked : null;
+  const setup = useSetup();
+  const faucet = useFaucet(publicKey);
+  const openFunds = useFunds();
+  const { openConnect } = useWalletUi();
+
+  // Until the account holds collateral, the bar is the next setup step (setup.ts). Creating the account opens the
+  // ticket, whose main button sends the transaction and shows its cost.
+  if (setup.next !== "ready" && setup.next !== null) {
+    const step =
+      setup.next === "connect" ? { label: "Connect wallet", run: openConnect }
+      : setup.next === "funds" ? { label: "Get test funds", run: () => faucet.mutate() }
+      : setup.next === "account" ? { label: "Create trading account", run: () => onOpen("long") }
+      : { label: "Deposit test USDC", run: () => openFunds("deposit") };
+    return (
+      <div className={s.tradeBar}>
+        <Button variant="primary" size="lg" block className={s.barWide} loading={faucet.isPending} disabled={faucet.isPending || (setup.next === "funds" && !config.data?.faucet.enabled)} onClick={step.run}>
+          {step.label}
+        </Button>
+      </div>
+    );
+  }
 
   if (paused && position)
     return (

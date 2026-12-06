@@ -198,14 +198,6 @@
   }
 }
 
-.summarySkeleton {
-  height: var(--control-sm);
-}
-
-.summaryEmpty {
-  color: var(--text-3);
-}
-
 .long { color: var(--positive); }
 .short { color: var(--negative); }
 

@@ -26,7 +26,7 @@
   top: 0;
   z-index: var(--z-header);
   border-bottom: var(--hairline) solid var(--line);
-  background: var(--surface-page);
+  background: var(--surface-panel);
 }
 
 .headerInner {
@@ -108,6 +108,13 @@
   margin-left: auto;
 }
 
+
+/* ---- the one outage notice, above the page content, aligned with the page column */
+.outage {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--gap-section) var(--gutter) 0;
+}
 
 /* ---- page */
 /* The page fills the viewport, so the footer starts below the fold and never moves into view as data arrives. */

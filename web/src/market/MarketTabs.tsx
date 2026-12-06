@@ -6,7 +6,6 @@ import { type ReactNode, useState } from "react";
 import { useNewKeys } from "../hooks/useNewKeys";
 import { Link } from "react-router";
 import { Avatar } from "../identity/Avatar";
-import { describeFailure } from "../lib/failure";
 import { eurMillions, percentBps, price, units, usdc, withSign } from "../lib/format";
 import { entryPrice, positionPnl } from "../lib/pnl";
 import { useNetwork } from "../network/NetworkProvider";
@@ -14,14 +13,13 @@ import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../networ
 import { useTx } from "../tx/TxProvider";
 import { Button } from "../ui/Button";
 import { Eur, Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Loading } from "../ui/states";
+import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { Tab, TabList, TabPanel, Tabs } from "../ui/Tabs";
 import { Term } from "../ui/Tip";
 import { ActivityList } from "./ActivityList";
 import { NotDerived, Pnl } from "./derived";
 import { EventsList } from "./EventsList";
 import { ClosePositionDialog } from "./ClosePosition";
-import { ConnectFirst } from "./ConnectFirst";
 import { sameOrder } from "./orderSlots";
 import { TradesTape } from "./TradesTape";
 import t from "./table.module.css";
@@ -68,21 +66,26 @@ export function MarketTabs({ showTrades }: { showTrades: boolean }) {
   );
 }
 
+const NO_POSITION = <Empty title="No open position">Your position appears here after your first trade.</Empty>;
+const NO_ORDERS = <Empty title="No open orders">Limit orders rest in your own book, up to 8 at a time, and do not reserve collateral.</Empty>;
+
 /** Shared states of the wallet's own data: no wallet, loading, failure, no trading account. */
-function useOwnData(what: string): { snap: UserSnapshot; delayed: ReactNode } | { view: ReactNode } {
+function useOwnData(empty: ReactNode): { snap: UserSnapshot; delayed: ReactNode } | { view: ReactNode } {
   const { publicKey } = useWallet();
   const accounts = useTradingAccounts(publicKey);
   const snapshot = useUserSnapshot(publicKey);
-  if (!publicKey) return { view: <ConnectFirst what={what} /> };
+  // Without a wallet the lists are simply empty: the account panel and the ticket already ask to connect.
+  if (!publicKey) return { view: empty };
   const failure = accounts.error ?? snapshot.error;
-  if (failure && !snapshot.data) return { view: <Failure title="Account unavailable">{describeFailure(failure)}</Failure> };
+  if (failure && !snapshot.data) return { view: <Failure title="Account unavailable" error={failure} /> };
   if (!snapshot.data) return { view: <Loading /> };
-  if (!snapshot.data.portfolio) return { view: <Empty title="No trading account yet">It holds your collateral, position and orders. The ticket creates it in one transaction.</Empty> };
-  return { snap: snapshot.data, delayed: snapshot.isError ? <Delayed>Not updated: {describeFailure(snapshot.error)}</Delayed> : null };
+  // Without a trading account the list is simply empty: the account panel shows the setup steps once.
+  if (!snapshot.data.portfolio) return { view: empty };
+  return { snap: snapshot.data, delayed: <Stale error={snapshot.isError ? snapshot.error : null} /> };
 }
 
 export function Positions({ showMarket = false }: { showMarket?: boolean } = {}) {
-  const own = useOwnData("your position");
+  const own = useOwnData(NO_POSITION);
   const { publicKey } = useWallet();
   const history = useWalletHistory(publicKey).data;
   const [closing, setClosing] = useState(false);
@@ -93,7 +96,7 @@ export function Positions({ showMarket = false }: { showMarket?: boolean } = {})
     return (
       <>
         {own.delayed}
-        <Empty title="No open position">Positions are 1x: a position locks its full value as collateral.</Empty>
+        {NO_POSITION}
       </>
     );
   const value = (pos.qty * market.markPrice) / E6;
@@ -187,7 +190,7 @@ const flagNames = (flags: number) =>
 
 /** The wallet's open orders. With a `title`, the heading row carries "Cancel all"; without, a toolbar above. */
 export function Orders({ title, showMarket = false }: { title?: ReactNode; showMarket?: boolean } = {}) {
-  const own = useOwnData("your orders");
+  const own = useOwnData(NO_ORDERS);
   const { connection, chain } = useNetwork();
   const { publicKey } = useWallet();
   const keys = useTradingAccounts(publicKey).data;
@@ -207,7 +210,7 @@ export function Orders({ title, showMarket = false }: { title?: ReactNode; showM
       <>
         {title}
         {own.delayed}
-        <Empty title="No open orders">Limit orders rest in your own book, up to 8 at a time, and do not reserve collateral.</Empty>
+        {NO_ORDERS}
       </>
     );
 

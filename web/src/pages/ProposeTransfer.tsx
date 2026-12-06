@@ -2,10 +2,9 @@
 // its SHA-256. A proposal changes nothing on-chain: the operator can submit it to UMA, where it can be disputed.
 import type { ProposalInput, TransferClaimView } from "@ballmark/sdk/api-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { parseAmount } from "../lib/amount";
-import { decimalHandlers } from "../lib/decimalInput";
 import { api } from "../lib/api";
 import { describeRefusal } from "../lib/failure";
 import { changePercentE6 } from "../lib/format";
@@ -14,13 +13,11 @@ import { useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Eur, Num } from "../ui/Num";
-import { Segmented } from "../ui/Segmented";
+import { TextField } from "../ui/TextField";
 import s from "./ProposeTransfer.module.css";
 
 /** The guardian refuses documents larger than this. */
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
-
-type DocumentSource = "link" | "file";
 
 function wholeEuros(text: string): { ok: true; value: bigint } | { ok: false; reason: string } {
   const parsed = parseAmount(text, 0);
@@ -47,12 +44,34 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   const [fee, setFee] = useState("");
   const [source, setSource] = useState("");
   const [proposer, setProposer] = useState("");
-  const [docSource, setDocSource] = useState<DocumentSource>("link");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [tried, setTried] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const feeInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+
+  // The fee shows grouped digits while the state keeps digits only. After each change the caret goes back behind the
+  // same number of digits, so typing in the middle of the number does not throw it to the end.
+  const onFeeChange = (el: HTMLInputElement) => {
+    const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/\D/g, "").length;
+    caret.current = before;
+    setFee(el.value.replace(/\D/g, "").replace(/^0+(?=\d)/, ""));
+  };
+  useLayoutEffect(() => {
+    const el = feeInput.current;
+    if (caret.current === null || !el || document.activeElement !== el) return;
+    let digits = 0, at = 0;
+    while (at < el.value.length && digits < caret.current) if (/\d/.test(el.value[at++]!)) digits++;
+    el.setSelectionRange(at, at);
+    caret.current = null;
+  }, [fee]);
+  const clearFile = () => {
+    setFile(null);
+    setFileError(null);
+    if (fileInput.current) fileInput.current.value = "";
+  };
 
   const player = config.data?.market.player.name ?? "";
   const parsedFee = fee.trim() ? wholeEuros(fee) : null;
@@ -60,9 +79,9 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   const fileProblem = file && file.size > MAX_DOCUMENT_BYTES ? "The document is larger than 10 MB." : file && file.size === 0 ? "The file is empty." : null;
   const problems = {
     fee: !fee.trim() ? "Enter the fee." : parsedFee && !parsedFee.ok ? parsedFee.reason : null,
-    source: source.trim() ? null : "Name where the filing was published.",
-    proposer: proposer.trim() ? null : "Enter your name or organization.",
-    document: docSource === "link" ? (/^https?:\/\/\S+$/i.test(url.trim()) ? null : "Enter the http or https address of the official document.") : file ? fileProblem : "Choose the document file.",
+    source: source.trim() ? null : "Name the exchange or regulator.",
+    proposer: proposer.trim() ? null : "Enter a name, an organization or a handle.",
+    document: file ? fileProblem : /^https?:\/\/\S+$/i.test(url.trim()) ? null : "Enter a link that starts with http or https, or upload a file.",
   };
   const valid = Object.values(problems).every((p) => p === null);
 
@@ -80,7 +99,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
     setTried(true);
     if (!valid || feeEur === null || !player) return;
     const base = { player, feeEur: feeEur.toString(), source: source.trim(), proposer: proposer.trim() };
-    if (docSource === "link") return propose.mutate({ ...base, documentUrl: url.trim() });
+    if (!file) return propose.mutate({ ...base, documentUrl: url.trim() });
     let documentBase64: string;
     try {
       documentBase64 = await readBase64(file!);
@@ -97,120 +116,98 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       open={open}
       onOpenChange={onOpenChange}
       title="Propose a transfer"
-      description="A proposal changes nothing. The operator can submit it to UMA's optimistic oracle, where anyone can dispute it. The official document is stored with its SHA-256, so anyone can check it."
+      description="A proposal changes nothing by itself. The operator can submit it to UMA, where anyone can dispute it."
       initialFocus={feeInput}
     >
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>
-        <div className={s.field}>
-          <span className={s.label}>Player</span>
-          <span className={s.value}>{player}</span>
+        <div className={s.player}>
+          <span className={s.playerLabel}>Player</span>
+          <span className={s.playerName}>{player}</span>
         </div>
 
-        <div className={s.field}>
-          <label htmlFor={field("fee")} className={s.label}>
-            Fixed transfer fee in euros
-          </label>
-          <input
-            ref={feeInput}
-            id={field("fee")}
-            className={s.input}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="75000000"
-            value={fee}
-            {...decimalHandlers(fee, setFee, false)}
-            aria-invalid={!!show(problems.fee) || undefined}
-            aria-describedby={field("fee-note")}
-          />
-          <p id={field("fee-note")} className={show(problems.fee) ? s.problem : s.note}>
-            {show(problems.fee) ??
-              (feeEur !== null ? (
-                <>
-                  Target mark <Eur value={feeEur} />
-                  {mark && (
-                    <>
-                      , <Num>{changePercentE6(((feeEur - BigInt(mark)) * 1_000_000n) / BigInt(mark))}</Num> from the current mark
-                    </>
-                  )}
-                  .
-                </>
-              ) : (
-                "The guaranteed fee only: no VAT, no contingent bonuses."
-              ))}
-          </p>
-        </div>
+        <TextField
+          id={field("fee")}
+          inputRef={feeInput}
+          label="Transfer fee"
+          prefix="€"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="75,000,000"
+          value={groupDigits(fee)}
+          onChange={(e) => onFeeChange(e.currentTarget)}
+          className={s.number}
+          error={show(problems.fee)}
+          help={
+            feeEur !== null ? (
+              <>
+                <Eur value={feeEur} />
+                {mark && (
+                  <>
+                    , <Num>{changePercentE6(((feeEur - BigInt(mark)) * 1_000_000n) / BigInt(mark))}</Num> from the current mark
+                  </>
+                )}
+              </>
+            ) : (
+              "The fixed fee in the official filing, without VAT or bonuses."
+            )
+          }
+        />
 
-        <div className={s.field}>
-          <label htmlFor={field("source")} className={s.label}>
-            Where the filing was published
-          </label>
-          <input
-            id={field("source")}
-            className={s.input}
-            placeholder="For example KAP, CMVM or Borsa Italiana"
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            aria-invalid={!!show(problems.source) || undefined}
-          />
-          {show(problems.source) && <p className={s.problem}>{problems.source}</p>}
-        </div>
+        <TextField
+          id={field("source")}
+          label="Published by"
+          placeholder="For example KAP, CMVM or Borsa Italiana"
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          error={show(problems.source)}
+          help="The exchange or regulator where the club filed the transfer."
+        />
 
-        <div className={s.field}>
-          <label htmlFor={field("proposer")} className={s.label}>
-            Your name or organization
-          </label>
-          <input
-            id={field("proposer")}
-            className={s.input}
-            autoComplete="name"
-            value={proposer}
-            onChange={(e) => setProposer(e.target.value)}
-            aria-invalid={!!show(problems.proposer) || undefined}
-          />
-          {show(problems.proposer) && <p className={s.problem}>{problems.proposer}</p>}
-        </div>
+        <TextField
+          id={field("document")}
+          label="Official document"
+          type="url"
+          inputMode="url"
+          placeholder="https://"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          error={show(problems.document) ?? fileError}
+          help="A link to the filing, or a PDF, image or text file of up to 10 MB. The guardian stores a copy with its SHA-256."
+          display={file ? <>{file.name} <span className={s.fileSize}>{fileSize(file.size)}</span></> : undefined}
+          end={
+            file ? (
+              <Button size="sm" variant="ghost" className={s.endButton} onClick={clearFile}>
+                Remove
+              </Button>
+            ) : (
+              <Button size="sm" className={s.endButton} onClick={() => fileInput.current?.click()}>
+                Upload a file
+              </Button>
+            )
+          }
+        />
+        <input
+          ref={fileInput}
+          aria-label="Official document file"
+          className="visually-hidden"
+          tabIndex={-1}
+          type="file"
+          accept="application/pdf,image/*,text/plain,text/html"
+          onChange={(e) => {
+            setFileError(null);
+            setFile(e.target.files?.[0] ?? null);
+          }}
+        />
 
-        <fieldset className={s.field}>
-          <legend className={s.label}>Official document</legend>
-          <Segmented<DocumentSource>
-            label="Official document"
-            size="sm"
-            value={docSource}
-            onChange={setDocSource}
-            options={[
-              { value: "link", label: "Link" },
-              { value: "file", label: "Upload a file" },
-            ]}
-          />
-          {docSource === "link" ? (
-            <input
-              aria-label="Address of the official document"
-              className={s.input}
-              type="url"
-              inputMode="url"
-              placeholder="https://"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              aria-invalid={!!show(problems.document) || undefined}
-            />
-          ) : (
-            <input
-              aria-label="Official document file"
-              className={s.file}
-              type="file"
-              accept="application/pdf,image/*,text/plain,text/html"
-              onChange={(e) => {
-                setFileError(null);
-                setFile(e.target.files?.[0] ?? null);
-              }}
-            />
-          )}
-          <p className={show(problems.document) || fileError ? s.problem : s.note}>
-            {show(problems.document) ??
-              fileError ??
-              (docSource === "link" ? "The guardian keeps a copy." : "PDF, image or text, up to 10 MB.")}
-          </p>
-        </fieldset>
+        <TextField
+          id={field("proposer")}
+          label="Proposed by"
+          autoComplete="name"
+          value={proposer}
+          onChange={(e) => setProposer(e.target.value)}
+          error={show(problems.proposer)}
+          help="Shown publicly with the proposal."
+        />
 
         {propose.isError && (
           <p className={s.problem} role="alert">
@@ -224,3 +221,8 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
     </Dialog>
   );
 }
+
+/** "75000000" as "75,000,000". */
+const groupDigits = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);

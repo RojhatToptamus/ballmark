@@ -24,7 +24,9 @@ import { Segmented } from "../ui/Segmented";
 import { TextButton } from "../ui/TextButton";
 import { Term } from "../ui/Tip";
 import { useWalletUi } from "../wallet/walletUi";
+import { useFaucet } from "./faucet";
 import { useFunds } from "./Funds";
+import { FEE_RESERVE_LAMPORTS, SETUP_STEPS, useSetup } from "./setup";
 import { reserveSlot, type Slot } from "./orderSlots";
 import { listText, previewChanges } from "./previewChanges";
 import { PreviewRow as Row, TradePreviewRows as PreviewRows } from "./TradePreview";
@@ -39,9 +41,6 @@ const UNIT_STEP = 10_000n;
 
 /** The message under the amount when its new exposure needs more than the free collateral. */
 const OVER_BALANCE = "More than your balance";
-
-/** Network fees of one transaction with room to spare, for the SOL check before account creation. */
-const FEE_RESERVE_LAMPORTS = 20_000n;
 
 interface TicketProps {
   side: TicketSide;
@@ -144,14 +143,11 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
     gcTime: 30_000,
   });
 
-  // ---- account setup
+  // ---- account setup (setup.ts): until the account holds collateral, the main button is the next step
+  const setup = useSetup();
+  const faucet = useFaucet(publicKey);
+  const faucetInfo = config.data?.faucet;
   const needsAccount = publicKey !== null && !!keys && (!keys.portfolio || !keys.book);
-  const creation = useQuery({
-    queryKey: ["createAccount", publicKey?.toBase58(), chain?.dex.toBase58()],
-    queryFn: () => createTradingAccountIxs(connection!, chain!, publicKey!),
-    enabled: needsAccount && connection !== null && chain !== null,
-    staleTime: 30_000,
-  });
   const needsDeposit = portfolio !== null && portfolio.equity === 0n && position === null;
 
   // ---- the largest amount the chips offer: the position to close, or what free collateral opens at the worst
@@ -283,16 +279,20 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
     if (!publicKey) return { label: "Connect wallet to trade", variant: "primary", onClick: openConnect, reason: null };
     if (!status || !mark) return blocked(state.isError ? "Market data unavailable" : "Loading market data");
     if (accounts.isError) return blocked("Trading account lookup failed");
-    if (!keys || !snap) return blocked("Reading your trading account");
-    if (needsAccount) {
-      const rent = creation.data?.rentLamports;
-      const label = "Create trading account";
-      if (rent === undefined) return { label, variant: "primary", reason: creation.isError ? "The account cost could not be read" : "Reading the account cost" };
-      const need = rent + FEE_RESERVE_LAMPORTS;
-      if (snap.lamports < need) return { label, variant: "primary", reason: `Needs ${sol(need, "ceil")} SOL for rent and fees: use the faucet` };
-      return { label, variant: "primary", onClick: () => void createAccount(), reason: null, note: `One transaction. Rent: ${sol(rent, "ceil")} SOL from your wallet.` };
+    if (!keys || !snap || setup.next === null) return blocked("Reading your trading account");
+    const step = (n: number) => `Step ${n} of ${SETUP_STEPS.length}`;
+    if (setup.next === "funds") {
+      const label = "Get test funds";
+      if (!faucetInfo?.enabled) return { label, variant: "primary", reason: "The test faucet is off on this deployment" };
+      return { label, variant: "primary", onClick: () => faucet.mutate(), reason: null, note: `${step(2)}: test USDC, and SOL for fees` };
     }
-    if (needsDeposit) return { label: "Deposit test USDC", variant: "primary", onClick: () => openFunds("deposit"), reason: null, note: "Deposit collateral to trade." };
+    if (setup.next === "account") {
+      const label = "Create trading account";
+      if (setup.rent === null) return { label, variant: "primary", reason: setup.rentFailed ? "The account cost could not be read" : "Reading the account cost" };
+      if (snap.lamports < setup.rent + FEE_RESERVE_LAMPORTS) return { label, variant: "primary", reason: `Needs ${sol(setup.rent + FEE_RESERVE_LAMPORTS, "ceil")} SOL for rent and fees` };
+      return { label, variant: "primary", onClick: () => void createAccount(), reason: null, note: `${step(3)}: one transaction, ${sol(setup.rent, "ceil")} SOL rent` };
+    }
+    if (setup.next === "deposit") return { label: "Deposit test USDC", variant: "primary", onClick: () => openFunds("deposit"), reason: null, note: `${step(4)}: collateral for your trades` };
 
     if (kind === "market" && status.openBlocked && !reducing) return blocked(status.openBlocked);
     if (kind === "limit" && !status.ordersAllowed) return blocked(status.openBlocked ?? "Orders are not accepted now");
@@ -438,7 +438,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
           nothing can appear there without the user acting. It holds one line; every reason that appears without input
           fits one line, so it never moves the panels below. */}
       <div className={s.action}>
-        <Button variant={action.inLabel ? "secondary" : action.variant} size="lg" block disabled={action.reason !== null || busy} loading={busy} onClick={action.onClick} aria-describedby={publicKey ? ids.reason : undefined}>
+        <Button variant={action.inLabel ? "secondary" : action.variant} size="lg" block disabled={action.reason !== null || busy || faucet.isPending} loading={busy || faucet.isPending} onClick={action.onClick} aria-describedby={publicKey ? ids.reason : undefined}>
           {action.label}
         </Button>
         {publicKey && (

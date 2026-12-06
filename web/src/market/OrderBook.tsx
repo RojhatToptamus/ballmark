@@ -4,11 +4,10 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useMemo } from "react";
 import { aggregate, type Level } from "../lib/book";
-import { describeFailure } from "../lib/failure";
 import { fixed, percentE6, price, units, usdc } from "../lib/format";
 import { useMarketState, useBook } from "../network/queries";
 import { Num } from "../ui/Num";
-import { Delayed, Empty, Failure } from "../ui/states";
+import { Failure, Stale } from "../ui/states";
 import { type Precision, usePrecision } from "./precision";
 import { Dropdown } from "../ui/Dropdown";
 import { InfoTip } from "../ui/Tip";
@@ -54,18 +53,10 @@ export function OrderBook() {
         </span>
       </div>
 
-      {data && book.isError && <Delayed>Not updated: {describeFailure(book.error)}</Delayed>}
+      {data && <Stale error={book.isError ? book.error : null} />}
       {data && levels ? (
-        data.orders.length === 0 ? (
-          <div className={s.area}>
-            <Empty title="No resting orders" fill>
-              {phase === "PRE_OPENING"
-                ? "Auction orders appear here. The market opens at the price that matches the most quantity."
-                : "Orders that traders rest in their books appear here."}
-            </Empty>
-          </div>
-        ) : (
-          <div className={s.table} role="table" aria-label="Order book" aria-describedby="book-mid">
+        // An empty book keeps its shape: each empty side says so next to the middle row (DESIGN.md 0.9).
+        <div className={s.table} role="table" aria-label="Order book" aria-describedby="book-mid">
             <div className={s.head} role="row">
               <span role="columnheader">Price (€m)</span>
               <span role="columnheader">Size</span>
@@ -73,15 +64,12 @@ export function OrderBook() {
             </div>
             {/* Before the opening the mark is a placeholder nobody traded: no mark row and no band boundary. */}
             <Side levels={levels.asks} side="ask" decimals={decimals} band={open ? data.band.high : null} max={maxCumulative(levels.asks, levels.bids)} />
-            <Mid id="book-mid" mark={open ? BigInt(data.markPrice) : null} bestAsk={levels.bestAsk} bestBid={levels.bestBid} decimals={decimals} />
+            <Mid id="book-mid" auction={phase === "PRE_OPENING"} mark={open ? BigInt(data.markPrice) : null} bestAsk={levels.bestAsk} bestBid={levels.bestBid} decimals={decimals} />
             <Side levels={levels.bids} side="bid" decimals={decimals} band={open ? data.band.low : null} max={maxCumulative(levels.asks, levels.bids)} />
           </div>
-        )
       ) : book.isError ? (
         <div className={s.area}>
-          <Failure title="Order book unavailable" fill>
-            {describeFailure(book.error)}
-          </Failure>
+          <Failure title="Order book unavailable" fill error={book.error} />
         </div>
       ) : (
         <div className={`${s.area} ${s.loading}`} aria-busy="true">
@@ -110,6 +98,11 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
   const beyond = band === null ? false : levels.filter((l) => !l.inBand).every((l) => (side === "ask" ? l.price > BigInt(band) : l.price < BigInt(band)));
   return (
     <div className={`${s.side} ${s[side]}`} role="rowgroup" aria-label={side === "ask" ? "Asks, lowest first" : "Bids, highest first"}>
+      {levels.length === 0 && (
+        <div className={s.emptySide} role="row">
+          <span role="cell">{side === "ask" ? "No sell orders" : "No buy orders"}</span>
+        </div>
+      )}
       {rows.map(({ level: l, total: t }, i) => (
         <div key={l.price.toString()} className={s.rowWrap}>
           {i === boundary && (
@@ -152,11 +145,12 @@ function Side({ levels, side, decimals, band, max }: { levels: Level[]; side: "a
   );
 }
 
-function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigint | null; bestAsk: bigint | null; bestBid: bigint | null; decimals: number }) {
+function Mid({ id, auction, mark, bestAsk, bestBid, decimals }: { id: string; auction: boolean; mark: bigint | null; bestAsk: bigint | null; bestBid: bigint | null; decimals: number }) {
   const spread = bestAsk !== null && bestBid !== null ? bestAsk - bestBid : null;
   return (
     <div className={s.mid} role="row" id={id}>
       <span role="cell" className={s.mark}>
+        {auction && spread === null && <span className={s.midLabel}>Nothing fills before the opening</span>}
         {mark !== null && (
           <>
             <span title={`${price(mark)} (€m)`}>
@@ -170,7 +164,7 @@ function Mid({ id, mark, bestAsk, bestBid, decimals }: { id: string; mark: bigin
         {spread === null ? null : spread < 0n ? (
           mark === null ? (
             <>
-              Bids and asks overlap by <Num>{fixed(-spread, decimals)}</Num>; they match at the opening
+              Overlap of <Num>{fixed(-spread, decimals)}</Num> matches at the opening
             </>
           ) : (
             <>

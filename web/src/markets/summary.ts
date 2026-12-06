@@ -39,7 +39,7 @@ function coverageReason(m: MarketSummary, nowSec: number): string {
 export const oiValue = (m: MarketSummary) => (BigInt(m.oiLong) * BigInt(m.markPrice)) / 1_000_000n;
 
 export const PHASE_LABEL: Record<MarketPhase, string> = {
-  PRE_OPENING: "Pre-opening",
+  PRE_OPENING: "Opening auction",
   OPEN: "Open",
   FIXING_UNDER_REVIEW: "Transfer fixing", // not emitted since the on-chain oracle; reads as the walk
   FIXING_APPROVED: "Transfer fixing",

@@ -74,6 +74,14 @@
   line-height: var(--leading-caption);
 }
 
+/* An empty side: one quiet row next to the middle row, so the book keeps its shape and says which side is empty. */
+.emptySide {
+  display: flex;
+  align-items: center;
+  height: var(--row-book);
+  color: var(--text-3);
+}
+
 .ask { flex-direction: column-reverse; }
 .bid { flex-direction: column; }
 

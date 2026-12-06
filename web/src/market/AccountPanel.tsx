@@ -2,7 +2,6 @@
 // snapshot (SDK readUserSnapshot). Rows that need data keep their place with a skeleton while it loads.
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
-import { describeFailure } from "../lib/failure";
 import { oncePer, percentBps, shortAddress, sol, usdc, withSign } from "../lib/format";
 import { explorerUrl } from "../lib/network";
 import { useFundsSlot } from "../lib/fundsSlot";
@@ -11,12 +10,14 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
-import { Delayed, Empty, Failure, Skeleton } from "../ui/states";
+import { Failure, Skeleton, Stale } from "../ui/states";
 import { ChevronDown } from "../ui/icons";
 import { Term } from "../ui/Tip";
 import { NotDerived, Pnl } from "./derived";
 import { grantText, useFaucet } from "./faucet";
 import { useFunds } from "./Funds";
+import { useSetup } from "./setup";
+import { SetupSteps } from "./SetupSteps";
 import s from "./AccountPanel.module.css";
 import { AnimatedNumber } from "../ui/AnimatedNumber";
 
@@ -26,24 +27,24 @@ export function AccountPanel() {
   const accounts = useTradingAccounts(publicKey);
   const snapshot = useUserSnapshot(publicKey);
   const openFunds = useFunds();
+  const setup = useSetup();
   const net = netDeposits(useWalletHistory(publicKey).data, useFundsSlot(publicKey?.toBase58() ?? null));
 
   if (!publicKey) {
     return (
       <section className={s.panel} aria-labelledby="account-title">
         <h2 id="account-title" className={s.title}>
-          Account
+          Get started
         </h2>
-        <Empty title="No wallet connected" compact>
-          Connect a wallet to see your balances and to trade.
-        </Empty>
+        <SetupSteps next="connect" />
       </section>
     );
   }
 
   const failure = accounts.error ?? snapshot.error;
   const snap = snapshot.data;
-  const pf = snap?.portfolio ?? null;
+  // Until the account holds collateral, the panel shows the steps instead of balances of zero.
+  const pf = setup.next === "ready" ? (snap?.portfolio ?? null) : null;
   const address = accounts.data?.portfolio?.toBase58() ?? null;
   const link = address ? explorerUrl("address", address, network, config.data?.rpcUrl) : null;
   const loading = <Skeleton width="10ch" />;
@@ -54,8 +55,9 @@ export function AccountPanel() {
     <section className={s.panel} aria-labelledby="account-title">
       <div className={s.head}>
         <h2 id="account-title" className={s.title}>
-          Account
+          {pf || !snap ? "Account" : "Get started"}
         </h2>
+        {pf && (
         <div className={s.actions}>
           <Button size="sm" onClick={() => openFunds("deposit")} disabled={!pf}>
             Deposit
@@ -64,12 +66,11 @@ export function AccountPanel() {
             Withdraw
           </Button>
         </div>
+        )}
       </div>
-      {snap && snapshot.isError && <Delayed>Balances not updated: {describeFailure(snapshot.error)}</Delayed>}
+      {snap && <Stale error={snapshot.isError ? snapshot.error : null} what="Balances not updated" />}
       {failure && !snap ? (
-        <Failure title="Account unavailable" compact>
-          {describeFailure(failure)}
-        </Failure>
+        <Failure title="Account unavailable" compact error={failure} />
       ) : (
         <>
           {pf ? (
@@ -118,8 +119,8 @@ export function AccountPanel() {
                 </dl>
               </details>
             </>
-          ) : snap && !accounts.isPending ? (
-            <p className={s.none}>No trading account yet. The ticket creates it.</p>
+          ) : snap && !accounts.isPending && setup.next !== null ? (
+            <SetupSteps next={setup.next} />
           ) : (
             // Loading: the loaded block's three rows and its disclosure row, so nothing below moves.
             <div className={s.reserve} aria-hidden="true">
@@ -137,7 +138,8 @@ export function AccountPanel() {
           </dl>
         </>
       )}
-      <TestFaucet />
+      {/* While getting funds is the next step, the ticket's main button is the faucet: it is not offered twice. */}
+      {setup.next !== "funds" && setup.next !== null && <TestFaucet />}
     </section>
   );
 }

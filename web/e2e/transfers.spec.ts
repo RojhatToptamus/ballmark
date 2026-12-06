@@ -32,11 +32,12 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await form.getByRole("button", { name: "Submit proposal" }).click();
     await expect(form.getByText("Enter the fee.")).toBeVisible();
 
-    await form.getByLabel("Fixed transfer fee in euros").fill("7,500,000");
-    await expect(form.getByText(/^Target mark €7\.50m/)).toBeVisible();
-    await form.getByLabel("Where the filing was published").fill("Test filing");
-    await form.getByLabel("Your name or organization").fill("Browser test");
-    await form.getByRole("radio", { name: "Upload a file" }).click();
+    await form.getByLabel("Transfer fee").fill("7500000");
+    // The fee is shown with grouped digits, and the line under it reads it back as a mark.
+    await expect(form.getByLabel("Transfer fee")).toHaveValue("7,500,000");
+    await expect(form.getByText(/^€7\.50m/)).toBeVisible();
+    await form.getByLabel("Published by").fill("Test filing");
+    await form.getByLabel("Proposed by").fill("Browser test");
     await form.getByLabel("Official document file").setInputFiles({ name: "filing.txt", mimeType: "text/plain", buffer: Buffer.from("Test filing: fixed fee EUR 7,500,000.\n") });
     await form.getByRole("button", { name: "Submit proposal" }).click();
 

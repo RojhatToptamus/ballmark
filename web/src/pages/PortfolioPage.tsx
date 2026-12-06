@@ -2,12 +2,13 @@
 // position, open orders and activity. Every number is read from chain or derived from indexed on-chain history.
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { ReactNode } from "react";
-import { describeFailure } from "../lib/failure";
+import { Link } from "react-router";
 import { sol, usdc } from "../lib/format";
 import { useFundsSlot } from "../lib/fundsSlot";
 import { netDeposits } from "../lib/pnl";
 import { ActivityList } from "../market/ActivityList";
 import { NotDerived, Pnl } from "../market/derived";
+import { useSetup } from "../market/setup";
 import { useFaucet } from "../market/faucet";
 import { useFunds } from "../market/Funds";
 import { Orders, Positions } from "../market/MarketTabs";
@@ -16,7 +17,7 @@ import { useTradingAccounts, useUserSnapshot, useWalletHistory } from "../networ
 import { Button } from "../ui/Button";
 import { Num } from "../ui/Num";
 import { PageHeader } from "../ui/PageHeader";
-import { Delayed, Empty, Skeleton } from "../ui/states";
+import { Empty, Skeleton, Stale } from "../ui/states";
 import { Term } from "../ui/Tip";
 import { useWalletUi } from "../wallet/walletUi";
 import s from "./PortfolioPage.module.css";
@@ -34,9 +35,11 @@ export function PortfolioPage() {
           <Sections />
         </>
       ) : (
-        <Empty title="No wallet connected" action={<Button variant="primary" onClick={openConnect}>Connect wallet</Button>}>
+        <section className={s.overview} aria-label="Account overview">
+        <Empty title="No wallet connected" compact action={<Button variant="primary" onClick={openConnect}>Connect wallet</Button>}>
           Connect a wallet to see your balances, positions and history.
         </Empty>
+        </section>
       )}
     </div>
   );
@@ -93,13 +96,14 @@ function Overview() {
   const net = netDeposits(useWalletHistory(publicKey).data, useFundsSlot(publicKey?.toBase58() ?? null));
   const openFunds = useFunds();
   const faucet = useFaucet(publicKey);
+  const setup = useSetup();
   const pf = snap?.portfolio ?? null;
   const none = accounts !== undefined && !accounts.portfolio;
   const value = (v: ReactNode, width = "10ch") => (snap ? v : <Skeleton width={width} />);
 
   return (
     <section className={s.overview} aria-label="Account overview">
-      {snap && snapshot.isError && <Delayed>Balances not updated: {describeFailure(snapshot.error)}</Delayed>}
+      {snap && <Stale error={snapshot.isError ? snapshot.error : null} what="Balances not updated" />}
       <dl className={s.stats}>
         <div className={s.main}>
           <dt>Equity</dt>
@@ -138,7 +142,11 @@ function Overview() {
           </Button>
         )}
       </div>
-      {none && <p className={s.note}>Create a trading account from the ticket on a market page.</p>}
+      {setup.next !== "ready" && setup.next !== null && setup.next !== "funds" && config.data && (
+        <p className={s.note}>
+          Next step: {setup.next === "account" ? "create your trading account" : "deposit test USDC"} on the <Link to={`/markets/${config.data.market.id}`}>market page</Link>.
+        </p>
+      )}
     </section>
   );
 }

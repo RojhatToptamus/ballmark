@@ -20,6 +20,9 @@ async function connectFunded(page: Page) {
 
 const walletMenu = (page: Page) => page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ });
 
+/** The setup step the account panel marks as next (market/SetupSteps.tsx). */
+const nextStep = (page: Page) => page.getByRole("list", { name: "Steps before your first trade" }).locator('[aria-current="step"]');
+
 test("with Ask before signing on, a declined signature sends nothing and an approved one is sent", async ({ page }) => {
   test.setTimeout(120_000);
   await connectFunded(page);
@@ -43,7 +46,7 @@ test("with Ask before signing on, a declined signature sends nothing and an appr
   await expect(prompt.getByRole("button", { name: "Decline" })).toBeFocused();
   await prompt.getByRole("button", { name: "Decline" }).click();
   await expect(toastOf(page, "Create trading account")).toContainText("The wallet did not sign the transaction. Nothing was sent.");
-  await expect(page.getByText("No trading account yet. The ticket creates it.")).toBeVisible();
+  await expect(nextStep(page)).toContainText("Create a trading account");
 
   // The choice is kept in this browser.
   await page.reload();
@@ -84,6 +87,6 @@ for (const [method, message] of [
     await refuse(page, config.rpcUrl, method);
     await ticketOf(page).getByRole("button", { name: "Create trading account" }).click();
     await expect(toastOf(page, "Create trading account")).toContainText(message, { timeout: 30_000 });
-    await expect(page.getByText("No trading account yet. The ticket creates it.")).toBeVisible();
+    await expect(nextStep(page)).toContainText("Create a trading account");
   });
 }
