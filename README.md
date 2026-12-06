@@ -79,42 +79,10 @@ At all times, profits are paid only from the losers' collateral. There is no ins
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph eth["Ethereum Sepolia"]
-    tfo["TransferFeeOracle<br/>(Ballmark)"]
-    uma["UMA Optimistic Oracle V3"]
-    whe["Wormhole core"]
-  end
-  subgraph sol["Solana devnet"]
-    whs["Wormhole core"]
-    feed["FixingFeed<br/>(Ballmark)"]
-    ewma["EwmaOracle<br/>(Percolator, patch 0002)"]
-    core["Percolator core<br/>(patch 0001)"]
-    lm["LimitMatcher<br/>(patch 0001)"]
-  end
-  subgraph off["Off-chain"]
-    web["Web app"]
-    guard["Guardian service"]
-    agents["Test market maker<br/>and activity bots"]
-  end
-  wallet["Trader's wallet"]
-
-  tfo -- "1 assert fee with bond" --> uma
-  uma -- "2 settled as true" --> tfo
-  tfo -- "3 publish fee" --> whe
-  whe -. "4 signed message" .-> whs
-  whs -- "5 verified message" --> feed
-  feed -- "target price" --> ewma
-  ewma -- "mark update" --> core
-  lm -- "fills" --> core
-  wallet -- "signed trades" --> lm
-  web --> wallet
-  web -- "reads" --> guard
-  guard -- "cranks, keeper, relay" --> sol
-  guard -- "assert, settle, publish" --> eth
-  agents -- "ordinary orders" --> lm
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/out/architecture-dark.svg">
+  <img alt="Architecture. Off-chain: the guardian service, the web app, the trader's wallet and the test agents. On Ethereum Sepolia, Ballmark's TransferFeeOracle asserts a transfer fee on UMA's Optimistic Oracle V3 and publishes the settled fee to the Wormhole core contract. On Solana devnet, the Wormhole core program verifies the signed message, FixingFeed holds the target price, EwmaOracle updates the mark in the Percolator core, and the LimitMatcher sends fills to the Percolator core." src="docs/diagrams/out/architecture-light.svg">
+</picture>
 
 On Solana, four programs run the market:
 
