@@ -29,15 +29,22 @@ const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, 
 fs.mkdirSync(DATA, { recursive: true });
 for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Deficit-mode exit — ${CLUSTER} — ${new Date().toISOString()}\n`);
-const d = await bootstrap(chain, { player: { name: "Demo Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });
+// a real (not fictional) player: opening at the mark is then allowed only to reopen after a deficit reset
+const d = await bootstrap(chain, { player: { name: "Deficit Test Player", club: null, position: null, fictional: false }, placeholderPrice: 1_000_000n, say: () => {} });
 const c = new Client(chain, d), oracle = new UmaTransferOracle(DATA, d.market), g = new Guardian(chain, d, admin, oracle, DATA);
 g.start();
 const WALLET = Q(5000);
 const mk = async (n: string, dep: number) => { const u = await c.createUser(n, WALLET); await c.deposit(u, Q(dep)); return u; };
 const alice = await mk("alice", 2000), carol = await mk("carol", 2000), bob = await mk("bob", 505);
+const refusal = await g.open({ atMark: true }).then(() => null, (e: Error) => e.message);
+check(refusal !== null && /fictional player or to reopen after a deficit reset/.test(refusal) && !g.state.opened,
+  "before its first opening, a real player's market cannot open at its mark: it opens through the auction");
 await c.placeOrder(alice, { index: 0, side: "bid", price: Q(5.1), qty: Q(60), flags: LM.FLAG.PRICE_IMPROVE });
 await c.placeOrder(bob, { index: 0, side: "ask", price: Q(4.9), qty: Q(100), flags: LM.FLAG.PRICE_IMPROVE });
+const crossing = await g.open({ atMark: true }).then(() => null, (e: Error) => e.message);
+check(crossing !== null && /orders cross/.test(crossing) && !g.state.opened, "with crossing orders the market opens only through the auction");
 await g.open();
+check(g.state.opened && (await g.open({ atMark: true }).then(() => false, (e: Error) => /already open/.test(e.message))), "an open market cannot be opened at its mark");
 await c.take(alice, bob, { side: "buy", qty: Q(60) }); await c.cancelAll(alice);
 await c.take(carol, bob, { side: "buy", qty: Q(40) });
 out("Start: alice long 60, carol long 40, bob short 100 (minimum collateral 505), mark 5.00. The keeper is off.\n");
@@ -69,7 +76,7 @@ const before = await c.market();
 await g.open({ atMark: true });
 const after = await c.market();
 check(g.state.opened && after.markPrice === before.markPrice && after.maxOi > 1n,
-  `the operator reopened the market at its current mark ${usd(after.markPrice)} (no orders crossed); the open-interest cap is restored (${usd(after.maxOi)} units)`);
+  `after the deficit reset the operator reopened the real player's market at its current mark ${usd(after.markPrice)} (no orders crossed); the open-interest cap is restored (${usd(after.maxOi)} units)`);
 out("\nGuardian events:\n");
 for (const e of events().filter((e) => e.type !== "fixing")) out(`- ${e.type}: ${e.message}`);
 g.stop();

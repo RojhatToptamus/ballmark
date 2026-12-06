@@ -378,6 +378,9 @@ export interface AuctionState {
   askQty: U64;
   /** Set once the market has opened. */
   openingPrice: U64 | null;
+  /** The operator may open at the current mark now (no crossing orders; a fictional market, or a reopening after a
+   *  deficit reset). Absent from older guardians. */
+  atMarkAllowed?: boolean;
 }
 
 // ---------------------------------------------------------------- POST /faucet

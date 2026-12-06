@@ -183,7 +183,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `POST /fixings/:id/review` | operator session | Submit a proposal to UMA: the guardian asserts the fee and posts the bond. Nothing changes on Solana. Refused (HTTP 409) before the opening, and (HTTP 503) without an EVM connection |
 | `POST /fixings/:id/approve` | operator session | Always refused (HTTP 409): nobody approves a fee, UMA decides |
 | `POST /fixings/:id/reject` | operator session | Drop a proposal that was not submitted |
-| `POST /admin/open` | operator session | Run the opening auction and open the market. With `{"atMark": true}` and no crossing orders: open at the current mark (the listing price of a new market, or the last mark after a deficit reset) |
+| `POST /admin/open` | operator session | Run the opening auction and open the market. With `{"atMark": true}`: open at the current mark, only without crossing orders and only for a closed market of a fictional player or to reopen after a deficit reset; refused (409) otherwise. `GET /auction` says whether it is allowed now (`atMarkAllowed`) |
 | `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
 | `POST /auth/logout` | — | Ends the session and clears the cookie |
 | `GET /auth/session` | — | `{signedIn, username?, expiresAt?}` for the caller's cookie |

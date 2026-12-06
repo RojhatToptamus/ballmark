@@ -210,7 +210,7 @@ const marketEvent = tagged<MarketEvent>({
   guardian: object<EventVariant<"guardian">>({ ...eventBase, type: literal({ guardian: true }), level: literal({ info: true, warning: true }) }),
 });
 
-const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullable(u64), matchedQty: u64, bidQty: u64, askQty: u64, openingPrice: nullable(u64) });
+const auction = object<AuctionState>({ preOpening: bool, indicativePrice: nullable(u64), matchedQty: u64, bidQty: u64, askQty: u64, openingPrice: nullable(u64), atMarkAllowed: optional(bool) });
 
 // ---------------------------------------------------------------- endpoints
 
