@@ -7,12 +7,11 @@ transfer.
 
 - App: <https://ballmark.fun> (Solana devnet, test USDC)
 - Documentation: <https://ballmark.fun/docs>
-- Demo video: [placeholder, link to follow before the merge]
 
 This is a test deployment. Test USDC has no value, and the live market is for a fictional player. The programs are not
 audited and not formally verified. One operator runs the off-chain service and holds the admin key of the market.
 
-<!-- Draft screenshots from the live app on 6 December 2026. Replace them when the USD prices are live. -->
+<!-- Draft screenshots: replace them when the USD prices are live. -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/market-dark.png">
   <img alt="The market page: the mark, its chart, the order book and the order ticket" src="docs/images/market-light.png">
@@ -23,13 +22,12 @@ audited and not formally verified. One operator runs the off-chain service and h
 Transfer fees are the one hard number in a footballer's value. Clubs, agents, journalists and fans argue about what a
 player is worth, but no market tracks that value from one transfer to the next. The usual market designs do not fit:
 
-- A perpetual future follows an external index through funding payments. A player has no spot price, and estimated
-  valuations from websites or models are opinions that their publisher can change.
-- A prediction market settles one question, such as "Will the player move this summer?", and then ends. It does not
-  carry a view on the player's value from one transfer to the next.
+- A perpetual future needs an external index. A player has no spot price, and valuations from websites or models are
+  opinions that their publisher can change.
+- A prediction market settles one question, such as "Will the player move this summer?", and then ends.
 
-Ballmark is for people who follow the transfer market and have a view on what a player will be sold for. It gives them
-one market per player for the whole career, priced by its own trades and anchored to official fees.
+Ballmark is for people who follow the transfer market and have a view on what a player will be sold for. It gives each
+player one market for the whole career, priced by its own trades and anchored to official fees.
 
 ## How Ballmark prices a player
 
@@ -106,7 +104,7 @@ flowchart LR
   uma -- "2 settled as true" --> tfo
   tfo -- "3 publish fee" --> whe
   whe -. "4 signed message" .-> whs
-  whs -- "5 verified fee" --> feed
+  whs -- "5 verified message" --> feed
   feed -- "target price" --> ewma
   ewma -- "mark update" --> core
   lm -- "fills" --> core
@@ -162,7 +160,7 @@ You need a Solana wallet set to devnet, or none: the app can create a test walle
 5. Choose Long or Short and place an order. Before you sign, the ticket shows the fill price, the fees and the margin.
 6. To exit, close the position in the Positions tab, then withdraw the test USDC.
 
-[Get started](https://ballmark.fun/docs/get-started) has the same steps with the common errors.
+[Get started](https://ballmark.fun/docs/get-started) explains the common errors.
 
 The operator's test market maker and activity bots are ordinary clients with test funds and no special rights. Any
 user can run the same code ([`agents/`](agents/)). The app labels their wallets and leaves their trades out of the 24-hour volume.
@@ -174,7 +172,7 @@ user can run the same code ([`agents/`](agents/)). The app labels their wallets 
 
 ## Deployment
 
-Solana devnet. Each address was read on-chain on 6 December 2026.
+Solana devnet:
 
 | Component | Address |
 |---|---|
@@ -201,8 +199,8 @@ from <https://ballmark.fun/api/config>.
 
 ## A transfer fee from UMA to Solana, transaction by transaction
 
-The end-to-end test ran on devnet and Sepolia on 5 December 2026, with its own market and a test contract with a
-120-second challenge period. A fee of EUR 10 million moved the mark from 5 to 10 in 24 oracle updates. One short
+One run of `pnpm test:e2e` on devnet and Sepolia used its own market and a test contract with a 120-second
+challenge period. A fee of EUR 10 million moved the mark from 5 to 10 in 24 oracle updates. One short
 position was liquidated on the way, and the long side was reduced by auto-deleveraging. All 55 checks of the test
 matched.
 
@@ -219,8 +217,7 @@ matched.
 
 The test contract is [`0x2ad30E8A…1D9560bB`](https://sepolia.etherscan.io/address/0x2ad30E8Aee5891584467EbC3dA543b8b1D9560bB)
 and the test market is [`GgG9ShVd…YdKK9`](https://explorer.solana.com/address/GgG9ShVdDp5BXcUy5iywAqD5SYJyqxL3TMJTeZkYdKK9?cluster=devnet).
-The player and the disclosure document of the test are fictional. The live market had no transfer fee when this README
-was written.
+The player and the disclosure document of the test are fictional. The live market has had no transfer fee yet.
 
 ## What Ballmark built and what it reuses
 
@@ -239,8 +236,7 @@ Ballmark builds on these existing projects:
 [`programs/README.md`](programs/README.md) lists every change of the patches, the authorities they give, and the proof
 status.
 
-Ballmark wrote these parts during the hackathon (1 to 8 December 2026). [Placeholder: the owner confirms before the
-merge whether any part existed earlier.]
+Ballmark's own work:
 
 - The market design: one perpetual market per player, priced by its own trades and re-priced to official transfer fees
   by a fixing on-chain.
@@ -334,7 +330,8 @@ on devnet. [`deploy/README.md`](deploy/README.md) describes hosting on one serve
 
 ### Tests
 
-Every test sends real transactions and reads every number from chain.
+Every suite except the unit tests sends real transactions, to a local validator or to LiteSVM, and reads every
+number from chain.
 
 | Command | What it covers |
 |---|---|
@@ -349,9 +346,6 @@ Every test sends real transactions and reads every number from chain.
 CI runs these suites on each pull request that changes the code. It also rebuilds the programs, compares their
 checksums and checks the upstream proofs when their inputs change. A merge to `main` deploys only after CI passes. The
 deployment then checks the live site from outside and rolls back if a check fails.
-
-`pnpm test:e2e` also ran once on devnet and Sepolia (55 of 55 checks), as shown in
-[the transaction table above](#a-transfer-fee-from-uma-to-solana-transaction-by-transaction).
 
 ## Known limitations
 
@@ -378,14 +372,11 @@ assumptions and the other known limitations.
 
 ## Third-party code and licenses
 
-[`THIRD_PARTY.md`](THIRD_PARTY.md) lists every third-party component and its license. In short, Percolator, lean-svm
-and Wormhole are Apache-2.0. Three files in `src/percolator/` are copied from
-[percolator-cli](https://github.com/aeyakovenko/percolator-cli) (Apache-2.0). The build downloads the upstream sources
-and does not redistribute them.
+[`THIRD_PARTY.md`](THIRD_PARTY.md) lists every third-party component, its license and what Ballmark changed. The
+[`licenses/`](licenses/) folder holds the license texts.
 
 ## License
 
 Ballmark Code is proprietary, and all rights are reserved. [`LICENSE`](LICENSE) lets you read the code, run it to
 evaluate this hackathon submission, and test it on your own computer for non-commercial purposes. Commercial use,
-redistribution and derivative products need written permission. Third-party components stay under their own licenses,
-which [`THIRD_PARTY.md`](THIRD_PARTY.md) lists.
+redistribution and derivative products need written permission. Third-party components stay under their own licenses.
