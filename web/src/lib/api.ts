@@ -99,6 +99,7 @@ const health = object<Health>({
   ok: bool,
   cluster,
   slot: int,
+  rpc: optional(object<NonNullable<Health["rpc"]>>({ loop: str, indexer: str, api: str })),
   guardian: object<Health["guardian"]>({ lastTickAt: nullable(isoDate), lastTickSlot: nullable(int), lastError: nullable(str) }),
   indexer: object<Health["indexer"]>({ lastSlot: nullable(int), lagSlots: nullable(int), lastError: nullable(str) }),
 });
