@@ -188,6 +188,7 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
 | `POST /auth/logout` | — | Ends the session and clears the cookie |
 | `GET /auth/session` | — | `{signedIn, username?, expiresAt?}` for the caller's cookie |
+| `GET /auth/check` | operator session | For the reverse proxy in front of the agents' control API: 204 for a same-origin request with a valid session, 403 from another site, 401 otherwise. No body |
 | `POST /faucet` | — | Test facility: `{owner}` receives test USDC in its associated token account, and SOL for fees (see below). HTTP 429 with `retryAfterSeconds` when a limit applies |
 
 API reads use their own RPC connection with its own `RPC_MAX_RPS` budget, so keeper and oracle transactions never

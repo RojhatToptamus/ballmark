@@ -4,8 +4,8 @@
 //
 //   node --import tsx agents/src/main.ts        (pnpm agents)
 //
-// Environment: GUARDIAN_URL (default http://127.0.0.1:GUARDIAN_PORT, 8787), SOLANA_RPC_URL (default: the RPC endpoint
-// of GET /config), RPC_MAX_RPS, BALLMARK_DATA (default ./data), MM_KEYPAIR (default BALLMARK_DATA/market-maker.json),
+// Environment: GUARDIAN_URL (default http://127.0.0.1:GUARDIAN_PORT, 8787), AGENTS_RPC_URL (default: the public RPC
+// endpoint of GET /config, as a browser uses; not the guardian's own endpoint), AGENTS_RPC_MAX_RPS (default 3), BALLMARK_DATA (default ./data), MM_KEYPAIR (default BALLMARK_DATA/market-maker.json),
 // AGENTS_ROUND_MS (10000), AGENTS_PORT (8789). On SIGTERM or SIGINT it finishes the round, cancels every agent's
 // orders (3 attempts each) and exits 0.
 import path from "path";
@@ -72,8 +72,9 @@ while (!pub && !stopping) {
 }
 if (pub && !stopping) {
   const cfg = chainConfig(pub);
-  const rpc = process.env.SOLANA_RPC_URL || pub.rpcUrl;
-  const conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps: Number(process.env.RPC_MAX_RPS ?? 0) }) });
+  // the agents are clients like any user: the public endpoint by default, so they never use the guardian's RPC budget
+  const rpc = process.env.AGENTS_RPC_URL || pub.rpcUrl;
+  const conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps: int("AGENTS_RPC_MAX_RPS", 3, 0, 1_000) }) });
   const s = new Supervisor({ conn, api, cfg, pub, data: DATA, roundMs: ROUND_MS, startedAt: STARTED });
   await s.load(defs);
   sup = s;

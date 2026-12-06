@@ -4,6 +4,17 @@
 # validates it, installs it and reloads Caddy; a rollback puts the previous file back.
 {$BALLMARK_DOMAIN:ballmark.example.org} {
 	encode zstd gzip
+	# The agents' control API (agents/src/control-api.ts, loopback only). Reads are public. Every other request first
+	# goes to the guardian's /auth/check with the browser's headers: only a same-origin request with a signed-in
+	# operator session reaches the agents. This block is more specific than /api/*, so Caddy picks it first.
+	redir /api/agents /api/agents/
+	handle_path /api/agents/* {
+		@change not method GET HEAD
+		forward_auth @change 127.0.0.1:8787 {
+			uri /auth/check
+		}
+		reverse_proxy 127.0.0.1:8789
+	}
 	# The guardian's HTTP API. Caddy sets X-Forwarded-For; the guardian trusts it (GUARDIAN_TRUST_PROXY=1).
 	handle_path /api/* {
 		reverse_proxy 127.0.0.1:8787 {

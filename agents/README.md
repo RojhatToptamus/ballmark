@@ -99,6 +99,6 @@ whole basis points, times whole minutes. Changes take effect next round.
 | `dailyLossUsdc` | 1,000 | 100..20,000 |
 | `collateralTargetUsdc` | 1,000 | 100..20,000 |
 
-Environment: `GUARDIAN_URL` (default `http://127.0.0.1:8787`), `SOLANA_RPC_URL` (default: the endpoint in
-`GET /config`), `RPC_MAX_RPS`, `BALLMARK_DATA`, `MM_KEYPAIR`, `AGENTS_ROUND_MS` (10,000), `AGENTS_PORT` (8789). On
+Environment: `GUARDIAN_URL` (default `http://127.0.0.1:8787`), `AGENTS_RPC_URL` (default: the public endpoint in
+`GET /config`, never the guardian's own), `AGENTS_RPC_MAX_RPS` (default 3), `BALLMARK_DATA`, `MM_KEYPAIR`, `AGENTS_ROUND_MS` (10,000), `AGENTS_PORT` (8789). On
 SIGTERM the process finishes its round, cancels every agent's orders (3 attempts each) and exits with code 0.
