@@ -21,7 +21,7 @@ const keys = () => ({ maker: Keypair.generate(), bots: [Keypair.generate(), Keyp
 test("operator-accounts.json: version 1, one entry per agent, mode 644, rewritten only on change", () => {
   const dir = tmp(), k = keys(), defs = roster(k);
   assert.equal(writeDisclosure(dir, operatorAccounts(defs)), true);
-  const file = path.join(dir, "operator-accounts.json");
+  const file = path.join(dir, "agents", "operator-accounts.json");
   assert.equal(fs.statSync(file).mode & 0o777, 0o644);
   const j = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(Object.keys(j), ["version", "accounts"]);

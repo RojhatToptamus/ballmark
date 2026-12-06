@@ -1,6 +1,6 @@
 // Persistence of the agents in BALLMARK_DATA/agents/: config.json (the operator's settings), state.json (per agent:
 // operator state, memory, last actions and errors) and keys/<id>.json (the activity bots' keypairs, mode 600). Every
-// write is atomic (src/files.ts). Also the disclosure file BALLMARK_DATA/operator-accounts.json, mode 644, which
+// write is atomic (src/files.ts). Also the disclosure file BALLMARK_DATA/agents/operator-accounts.json, mode 644, which
 // names the operator's test wallets for the guardian to publish.
 import fs from "fs";
 import path from "path";
@@ -39,9 +39,9 @@ export interface OperatorAccounts { version: 1; accounts: OperatorAccount[] }
 export const disclosure = (accounts: OperatorAccount[]): OperatorAccounts => ({ version: 1, accounts });
 /** Written only when its content changes. */
 export function writeDisclosure(data: string, accounts: OperatorAccount[]): boolean {
-  const file = path.join(data, "operator-accounts.json"), text = JSON.stringify(disclosure(accounts), null, 2) + "\n";
+  const file = path.join(agentsDir(data), "operator-accounts.json"), text = JSON.stringify(disclosure(accounts), null, 2) + "\n";
   try { if (fs.readFileSync(file, "utf8") === text) return false; } catch { /* not written yet */ }
-  fs.mkdirSync(data, { recursive: true });
+  fs.mkdirSync(agentsDir(data), { recursive: true });
   writeFileAtomic(file, text, { mode: 0o644 });
   return true;
 }

@@ -13,8 +13,21 @@ Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server:
 - Nothing in `src/` or `web/` imports from `agents/`. From `src/`, the agents import only `src/sdk/`, `src/files.ts`,
   `src/redact.ts` and `src/oracle/programs.ts` (to read the market's feed account). `agents/test/separation.test.ts`
   checks both rules.
-- `BALLMARK_DATA/operator-accounts.json` lists the agents' wallets with a label and a purpose, so the guardian can
-  disclose that the operator runs them.
+- `BALLMARK_DATA/agents/operator-accounts.json` lists the agents' wallets with a label and a purpose, so the guardian
+  can disclose that the operator runs them.
+
+## What the server enforces
+
+`deploy/ballmark-agents.service` gives the agents an allow list, not a deny list:
+
+- Environment: the release's `deploy/production.env` (non-secret tuning) and `/opt/ballmark/agents.env`, which holds the
+  RPC endpoint only. The deploy tool writes `SOLANA_RPC_URL` there from `guardian.env` at each switch. `guardian.env` is
+  not loaded.
+- Files: `guardian.env`, `/opt/ballmark/keys` and the backups are inaccessible. Of `/opt/ballmark/data` the agents see
+  only `data/agents/` (read and write: their state, configuration, bot keys and the disclosure file) and the maker's key
+  file `data/market-maker.json` (read only). The guardian's stores and claim records are not visible to them.
+- The control API binds to 127.0.0.1. Only Caddy reaches it; every request other than GET or HEAD needs a signed-in
+  operator session (`forward_auth` to the guardian's `/auth/check`).
 
 ## What each agent does
 

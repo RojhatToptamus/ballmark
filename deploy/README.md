@@ -11,7 +11,7 @@ keeps its state in SQLite and JSON files in one data directory.
 | `Caddyfile` | TLS, the web app, and `/api` to the guardian |
 | `ballmark-guardian.service` | The guardian, one market |
 | `ballmark-agents.service` | The test market maker and two activity bots (`agents/README.md`) |
-| `guardian.env.example`, `agents.env.example` | The environment of the services (`agents.env` is optional) |
+| `guardian.env.example`, `agents.env.example` | The environment of the services. The agents get only `agents.env` (the RPC endpoint), never `guardian.env` |
 | `production.env` | Non-secret tuning shipped with each release; `guardian.env` is loaded after it |
 | `services.json` | The services of a release and their health URLs, for the deploy tool |
 

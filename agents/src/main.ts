@@ -63,7 +63,7 @@ const defs = roster({
   maker: loadOrCreateKeypair(process.env.MM_KEYPAIR ?? path.join(DATA, "market-maker.json"), "market maker keypair"),
   bots: [loadOrCreateKeypair(path.join(keys, "activity-1.json"), "activity bot keypair"), loadOrCreateKeypair(path.join(keys, "activity-2.json"), "activity bot keypair")],
 });
-if (writeDisclosure(DATA, operatorAccounts(defs))) log(`wrote ${path.join(DATA, "operator-accounts.json")}`);
+if (writeDisclosure(DATA, operatorAccounts(defs))) log(`wrote ${path.join(agentsDir(DATA), "operator-accounts.json")}`);
 
 const api = createApiClient(GUARDIAN_URL);
 let pub: PublicConfig | null = null;

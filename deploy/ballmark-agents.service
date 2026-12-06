@@ -1,7 +1,11 @@
 # The operator's test market maker and two activity bots (agents/), in the current release. Clients of the market
 # with their own wallets and no special rights. On SIGTERM they cancel their orders before the process exits.
-# Environment: non-secret tuning of the release first, then guardian.env (RPC endpoint, BALLMARK_DATA), then the
-# optional agents.env.
+#
+# What the unit enforces (an allow list):
+# - Environment: the release's non-secret tuning (production.env) and /opt/ballmark/agents.env, which holds only the
+#   RPC endpoint (written by the deploy tool from guardian.env). guardian.env itself is not loaded.
+# - Files: guardian.env, the key folder and the backups are inaccessible. Of the data folder the agents see only
+#   their own folder (read and write) and the maker's key file (read only); the guardian's stores are not visible.
 [Unit]
 Description=Ballmark agents (test market maker and activity bots)
 After=ballmark-guardian.service
@@ -11,21 +15,25 @@ StartLimitIntervalSec=0
 [Service]
 User=ballmark
 WorkingDirectory=/opt/ballmark/current
+Environment=BALLMARK_DATA=/opt/ballmark/data
 EnvironmentFile=/opt/ballmark/current/deploy/production.env
-EnvironmentFile=/opt/ballmark/guardian.env
 EnvironmentFile=-/opt/ballmark/agents.env
-# guardian.env also holds the guardian's secrets; the agents use none of them, so they do not get them
-UnsetEnvironment=ADMIN_KEYPAIR ADMIN_USER ADMIN_PASSWORD_HASH EVM_PRIVATE_KEY
-InaccessiblePaths=-/opt/ballmark/keys
+# the agents' own folder exists before the sandbox binds it (runs as root, outside the sandbox)
+ExecStartPre=+/usr/bin/install -d -o ballmark -g ballmark -m 700 /opt/ballmark/data/agents
 ExecStart=/usr/bin/node --import tsx agents/src/main.ts
 Restart=always
 RestartSec=10
 KillSignal=SIGTERM
 TimeoutStopSec=60
 NoNewPrivileges=true
-ProtectSystem=strict
-ReadWritePaths=/opt/ballmark/data
 PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+TemporaryFileSystem=/opt/ballmark/data:ro
+BindPaths=/opt/ballmark/data/agents
+BindReadOnlyPaths=-/opt/ballmark/data/market-maker.json
+ReadWritePaths=/opt/ballmark/data/agents
+InaccessiblePaths=/opt/ballmark/guardian.env /opt/ballmark/keys -/opt/ballmark/backups
 
 [Install]
 WantedBy=multi-user.target
