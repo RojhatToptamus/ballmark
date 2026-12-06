@@ -48,16 +48,16 @@ function restart(start = true) {
 }
 const codeOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { if (e instanceof TxFailure) return e.code ?? e.runtimeError ?? e.kind; throw e; } };
 const events = () => g.store.events({ limit: 500 }).items.reverse();
-/** The keeper's transactions since log entry `from`, in the order they confirmed, named by the portfolio they touch
- *  (read from each transaction's accounts, not from its label). */
+/** The keeper's transactions since log entry `from`, in the order they confirmed, named by the portfolios they touch
+ *  (read from each transaction's accounts, not from its label). A batched refresh names every portfolio it holds. */
 async function keeperSends(from: number, users: User[]) {
   const out: string[] = [];
   for (const x of chain.log.slice(from).filter((x) => x.label.startsWith("keeper: "))) {
     const tx = await chain.conn.getTransaction(x.sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
     if (!tx) throw new Error(`transaction ${x.sig} (${x.label}) not found`);
     const keys = tx.transaction.message.getAccountKeys().staticAccountKeys.map((k) => k.toBase58());
-    const who = users.find((u) => keys.includes(u.portfolio.toBase58()));
-    out.push(`${x.label.includes("Liquidate") ? "Liquidate" : "RefreshLeg"} ${who?.name ?? "?"}`);
+    const touched = users.filter((u) => keys.includes(u.portfolio.toBase58()));
+    for (const who of touched.length ? touched : [undefined]) out.push(`${x.label.includes("Liquidate") ? "Liquidate" : "RefreshLeg"} ${who?.name ?? "?"}`);
   }
   return out;
 }
