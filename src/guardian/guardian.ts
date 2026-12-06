@@ -394,17 +394,21 @@ export class Guardian {
   }
 
   /** Opening: clear the resting orders at one price, snap the empty market's mark to it, open the market. Runs while
-   *  no tick runs, so that no heartbeat decided before the opening lands after it. */
-  open(): Promise<Clearing> { return this.exclusive(() => this.openNow()); }
-  private async openNow(): Promise<Clearing> {
+   *  no tick runs, so that no heartbeat decided before the opening lands after it.
+   *  `atMark`: when no orders cross, open at the market's current mark instead: the listing price of a new market, or
+   *  the last mark after a deficit reset. The operator decides this; nothing opens a market by itself. */
+  open(opts: { atMark?: boolean } = {}): Promise<Clearing> { return this.exclusive(() => this.openNow(opts.atMark === true)); }
+  private async openNow(atMark: boolean): Promise<Clearing> {
     if (this.state.opened) throw new RequestError("market is already open", 409);
     if (this.state.opening) throw new RequestError("the opening is in progress", 409);
     if (this.state.deficitReset) throw new RequestError("a deficit reset is in progress", 409);
     if ((await this.feed()).active || this.state.fixing) throw new RequestError("a transfer fixing is in progress; the market can open when it has finished", 409);
     const data = await this.chain.data(this.d.market), mk = L.parseMarket(data);
     if (mk.status !== L.STATUS.ACTIVE || L.deficitMode(data)) throw new RequestError(`the market is ${mk.statusName}${L.deficitMode(data) ? " in deficit mode" : ""}; it cannot open now`, 409);
-    const { c } = await this.clearing(mk);
-    if (c.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
+    const { c: auction } = await this.clearing(mk);
+    if (atMark && auction.qty > 0n) throw new RequestError(`resting orders cross at ${price(auction.price)}; open at the auction price instead`, 409);
+    if (!atMark && auction.qty === 0n) throw new RequestError("no crossing orders; the market stays closed", 409);
+    const c: Clearing = atMark ? { price: mk.markPrice, qty: 0n, bids: auction.bids, asks: auction.asks } : auction;
     if (c.price <= 0n || c.price > L.MAX_PRICE || this.capFor(c.price) <= 1n)
       throw new RequestError(`the clearing price ${c.price} is outside the core's price range or gives no open-interest cap; the market stays closed`, 409);
     while ((await this.chain.slot()) <= mk.lastOracleSlot) await this.chain.waitSlots(1);

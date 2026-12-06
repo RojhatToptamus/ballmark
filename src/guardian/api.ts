@@ -301,7 +301,8 @@ export function startApi(g: Guardian, o: ApiOptions): ApiServer {
     }
     if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "open") {
       const user = operator(req);
-      await action(user, req, "open the market", () => g.open());
+      const atMark = (await readJson(req)).atMark === true;
+      await action(user, req, atMark ? "open the market at the current mark" : "open the market", () => g.open({ atMark }));
       return reply(200, await g.marketState());
     }
     if (post && seg.length === 1 && seg[0] === "faucet") return reply(200, await o.faucet.grant(walletParam((await readJson(req)).owner, "owner"), clientAddress(req)));

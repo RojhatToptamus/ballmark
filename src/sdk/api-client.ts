@@ -40,7 +40,8 @@ export interface ApiClient {
   /** Operator decision; needs a session (login). */
   decide(id: string, decision: "review" | "approve" | "reject", input?: DecisionInput): Promise<TransferClaimView>;
   /** Runs the opening auction; needs a session (login). */
-  open(): Promise<MarketState>;
+  /** `atMark`: open at the current mark when no resting orders cross (the operator's decision). */
+  open(opts?: { atMark?: boolean }): Promise<MarketState>;
   /** Test facility: free test USDC (and SOL where enabled). */
   faucet(owner: string): Promise<FaucetResult>;
 }
@@ -95,7 +96,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     logout: () => json("POST", "/auth/logout", {}),
     session: () => json("GET", "/auth/session"),
     decide: (fid, decision, input = {}) => json("POST", `/fixings/${id(fid)}/${decision}`, input),
-    open: () => json("POST", "/admin/open", {}),
+    open: (opts) => json("POST", "/admin/open", opts?.atMark ? { atMark: true } : {}),
     faucet: (owner) => json("POST", "/faucet", { owner }),
   };
 }

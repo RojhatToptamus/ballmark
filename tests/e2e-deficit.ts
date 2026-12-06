@@ -64,6 +64,12 @@ const stages = events().filter((e) => e.type === "deficit").map((e) => (e.type =
 const liq = events().find((e) => e.type === "liquidation");
 check(stages === "started → wind_down → reset_done" && liq?.type === "liquidation" && liq.portfolio === bob.portfolio.toBase58() && BigInt(liq.shortfall) > 0n,
   `market events: bob's liquidation with an uncovered loss of ${liq?.type === "liquidation" ? usd(BigInt(liq.shortfall)) : "?"}, then the reset ${stages}`);
+// the market stays closed after the reset until the operator opens it; without crossing orders, at the current mark
+const before = await c.market();
+await g.open({ atMark: true });
+const after = await c.market();
+check(g.state.opened && after.markPrice === before.markPrice && after.maxOi > 1n,
+  `the operator reopened the market at its current mark ${usd(after.markPrice)} (no orders crossed); the open-interest cap is restored (${usd(after.maxOi)} units)`);
 out("\nGuardian events:\n");
 for (const e of events().filter((e) => e.type !== "fixing")) out(`- ${e.type}: ${e.message}`);
 g.stop();
