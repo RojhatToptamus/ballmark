@@ -7,8 +7,8 @@
 #   SA_USER=sa_123...   the OS Login user of the deploy service account (sudoers); leave unset to skip sudoers
 #   MIGRATE_ID=<id>     first run only: the release id for the code in /opt/ballmark/app (<14 digits>-<12 hex>)
 #
-# What it does: directories of the release layout; the deploy tool and its wrapper; the systemd units of the guardian,
-# the market maker, the deployment timer and the daily backup; the Caddy configuration and its systemd drop-in;
+# What it does: directories of the release layout; the deploy tool and its wrapper; the systemd units in deploy/ (the
+# guardian, the background services, the deployment timer and the daily backup); the Caddy configuration and its systemd drop-in;
 # /etc/ballmark/deploy.json; a 1 GB swap file; on the first run, the move of /opt/ballmark/app into the layout.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -61,8 +61,9 @@ fi
 
 say "systemd units"
 changed=0
-for u in ballmark-guardian.service ballmark-mm.service ballmark-deploy-auto.service ballmark-deploy-auto.timer ballmark-backup.service ballmark-backup.timer; do
-  if ! cmp -s "$HERE/$u" "/etc/systemd/system/$u"; then install -m 644 "$HERE/$u" "/etc/systemd/system/$u"; changed=1; echo "installed $u"; fi
+for f in "$HERE"/*.service "$HERE"/*.timer; do
+  u="$(basename "$f")"
+  if ! cmp -s "$f" "/etc/systemd/system/$u"; then install -m 644 "$f" "/etc/systemd/system/$u"; changed=1; echo "installed $u"; fi
 done
 install -d -m 755 /etc/systemd/system/caddy.service.d
 dropin="$(mktemp)"; sed "s/^Environment=BALLMARK_DOMAIN=DOMAIN$/Environment=BALLMARK_DOMAIN=$DOMAIN/" "$HERE/caddy-ballmark.conf" > "$dropin"
@@ -71,7 +72,13 @@ if ! cmp -s "$dropin" /etc/systemd/system/caddy.service.d/ballmark.conf; then
 fi
 rm -f "$dropin"
 [ "$changed" = 0 ] || systemctl daemon-reload
-systemctl enable --quiet ballmark-guardian ballmark-mm caddy
+systemctl enable --quiet ballmark-guardian caddy
+# the background services of the running release (deploy/services.json; without it the market maker, if installed)
+services="$(/usr/bin/node -e '
+const fs = require("fs"), f = "/opt/ballmark/current/deploy/services.json";
+const list = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).services.map((s) => s.unit) : (fs.existsSync("/etc/systemd/system/ballmark-mm.service") ? ["ballmark-mm"] : []);
+console.log(list.filter((u) => u !== "ballmark-guardian" && /^[a-z][a-z0-9-]*$/.test(u)).join(" "));')"
+for s in $services; do systemctl enable --quiet "$s"; done
 systemctl enable --now --quiet ballmark-deploy-auto.timer ballmark-backup.timer
 
 say "Caddy"
