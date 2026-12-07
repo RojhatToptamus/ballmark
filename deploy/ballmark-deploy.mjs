@@ -282,63 +282,106 @@ async function applyServices(cfg, from, to, { label, check = true, mmBaseline = 
   }
 }
 
+/** What an answer that is not the expected shape says: no answer, an error text, or its type. Never throws. */
+export function describeAnswer(j) {
+  if (j === null || j === undefined) return "no answer";
+  if (typeof j === "object" && typeof j.error === "string") return `error: ${j.error.slice(0, 200)}`;
+  return `unexpected answer (${Array.isArray(j) ? "list" : typeof j})`;
+}
+
 /**
  * The checks of a running deployment. `remote`: a public URL to check from outside (the deploy workflow); otherwise
  * the local API and the public site resolved to this host. Each result: { name, ok, critical, detail }.
  * `expect`: { sha, release } that the site must serve. `mmBaseline`: whether the market maker quoted before a switch.
+ * Every check runs on its own: an exception inside one is that check's failure ("check failed: …"), never a crash of
+ * the whole run, so a failed release is reported with the check and the reason.
  */
 export function runChecks(cfg, { remote = null, expect = {}, mmBaseline = null } = {}) {
-  const out = [], add = (name, ok, detail, critical = true) => out.push({ name, ok: !!ok, critical, detail });
+  const out = [], add = (name, ok, detail, critical = true) => out.push({ name, ok: !!ok, critical, detail: String(detail) });
+  /** Runs one check: `fn` returns [ok, detail]; an exception fails the check with its message. */
+  const check = (name, fn, critical = true) => {
+    try { const [ok, detail] = fn(); add(name, ok, detail, critical); }
+    catch (e) { add(name, false, `check failed: ${(e?.message ?? String(e)).slice(0, 200)}`, critical); }
+  };
+  /** Runs `fn` and returns its value, or null when it throws (the checks that use the value then fail on it). */
+  const safe = (fn) => { try { return fn(); } catch { return null; } };
   const site = remote ?? cfg.site, resolve = remote ? null : `${cfg.domain}:443:127.0.0.1`;
   const api = remote ? `${remote.replace(/\/$/, "")}/api` : cfg.api;
   const get = (url) => http(url, { resolve: url.startsWith(site) ? resolve : null });
 
   // the guardian
-  const health = json(get(`${api}/health`));
-  add("guardian health", health?.ok === true, health ? `ok=${health.ok}, last tick ${health.guardian?.lastTickAt}, indexer lag ${health.indexer?.lagSlots} slots${health.guardian?.lastError ? `, last error: ${health.guardian.lastError}` : ""}` : "no answer");
-  if (health) add("indexer lag", (health.indexer?.lagSlots ?? Infinity) <= cfg.maxIndexerLagSlots, `${health.indexer?.lagSlots} slots (limit ${cfg.maxIndexerLagSlots})`);
-  const state = json(get(`${api}/state`));
-  add("market state", typeof state?.phase === "string" && /^\d+$/.test(state?.markPrice ?? ""), state ? `phase ${state.phase}, mark ${state.markPrice}, deficit ${state.deficitMode}` : "no answer");
-  if (state) add("oracle freshness", state.oracleAgeSlots < cfg.maxOracleAgeSlots, `last oracle update ${state.oracleAgeSlots} slots ago (limit ${cfg.maxOracleAgeSlots})`);
-  const config = json(get(`${api}/config`));
-  const programsOk = config?.programs && (!cfg.expectPrograms || (config.programs.percolator === cfg.expectPrograms.percolator && config.programs.limitMatcher === cfg.expectPrograms.limitMatcher));
-  add("configuration", !!programsOk && typeof config?.market?.address === "string", config ? `market ${config.market?.address}, programs ${config.programs?.percolator} / ${config.programs?.limitMatcher}` : "no answer");
-  const book = json(get(`${api}/book`));
-  add("order book", Array.isArray(book?.orders), book ? `${book.orders.length} orders, mark ${book.markPrice}` : "no answer");
-  const markets = json(get(`${api}/markets`));
-  add("markets list", Array.isArray(markets) && markets.length > 0 && (!config || markets.some((m) => m.address === config.market?.address)), markets ? `${markets.length} market(s)` : "no answer");
-  const marks = json(get(`${api}/history/mark?limit=5`));
-  add("mark history", Array.isArray(marks?.points), marks ? `${marks.points.length} recent points` : "no answer");
+  const health = safe(() => json(get(`${api}/health`)));
+  check("guardian health", () => [health?.ok === true, health && typeof health.ok === "boolean"
+    ? `ok=${health.ok}, last tick ${health.guardian?.lastTickAt}, indexer lag ${health.indexer?.lagSlots} slots${health.guardian?.lastError ? `, last error: ${health.guardian.lastError}` : ""}`
+    : describeAnswer(health)]);
+  if (health && typeof health.ok === "boolean")
+    check("indexer lag", () => [(health.indexer?.lagSlots ?? Infinity) <= cfg.maxIndexerLagSlots, `${health.indexer?.lagSlots} slots (limit ${cfg.maxIndexerLagSlots})`]);
+  const state = safe(() => json(get(`${api}/state`)));
+  const stateOk = typeof state?.phase === "string" && /^\d+$/.test(state?.markPrice ?? "");
+  check("market state", () => [stateOk, stateOk ? `phase ${state.phase}, mark ${state.markPrice}, deficit ${state.deficitMode}` : describeAnswer(state)]);
+  if (stateOk) check("oracle freshness", () => [state.oracleAgeSlots < cfg.maxOracleAgeSlots, `last oracle update ${state.oracleAgeSlots} slots ago (limit ${cfg.maxOracleAgeSlots})`]);
+  const config = safe(() => json(get(`${api}/config`)));
+  check("configuration", () => {
+    const programsOk = config?.programs && (!cfg.expectPrograms || (config.programs.percolator === cfg.expectPrograms.percolator && config.programs.limitMatcher === cfg.expectPrograms.limitMatcher));
+    const ok = !!programsOk && typeof config?.market?.address === "string";
+    return [ok, config?.programs ? `market ${config.market?.address}, programs ${config.programs.percolator} / ${config.programs.limitMatcher}` : describeAnswer(config)];
+  });
+  const book = safe(() => json(get(`${api}/book`)));
+  check("order book", () => [Array.isArray(book?.orders), Array.isArray(book?.orders) ? `${book.orders.length} orders, mark ${book.markPrice}` : describeAnswer(book)]);
+  const markets = safe(() => json(get(`${api}/markets`)));
+  check("markets list", () => [Array.isArray(markets) && markets.length > 0 && (!config?.market || markets.some((m) => m?.address === config.market.address)),
+    Array.isArray(markets) ? `${markets.length} market(s)` : describeAnswer(markets)]);
+  const marks = safe(() => json(get(`${api}/history/mark?limit=5`)));
+  check("mark history", () => [Array.isArray(marks?.points), Array.isArray(marks?.points) ? `${marks.points.length} recent points` : describeAnswer(marks)]);
 
   // the background services of the current release (not checked from outside: they run here)
   if (!remote) {
-    const services = releaseServices(cfg, linkTarget(paths(cfg).current));
+    let services = [];
+    check("service list", () => { services = releaseServices(cfg, linkTarget(paths(cfg).current)); return [true, services.map((x) => x.unit).join(", ") || "none"]; });
     for (const x of services) {
-      if (!unitExists(cfg, x.unit)) { add(`service ${x.unit}`, false, "unit not installed"); continue; }
-      add(`service ${x.unit}`, active(x.unit), `${serviceProp(x.unit, "ActiveState")}, ${serviceProp(x.unit, "NRestarts")} automatic restarts`);
+      check(`service ${x.unit}`, () => unitExists(cfg, x.unit)
+        ? [active(x.unit), `${serviceProp(x.unit, "ActiveState")}, ${serviceProp(x.unit, "NRestarts")} automatic restarts`]
+        : [false, "unit not installed"]);
       if (x.health) {
-        const j = json(http(x.health, { timeout: 3 }));
-        add(`${x.unit} health`, j?.ok === true, j ? `ok=${j.ok}${j.problems?.length ? `, problems: ${j.problems.join("; ")}` : ""}` : "no answer");
+        check(`${x.unit} health`, () => {
+          const j = json(http(x.health, { timeout: 3 }));
+          const problems = Array.isArray(j?.problems) ? j.problems.map(String) : [];
+          return [j?.ok === true, j && typeof j.ok === "boolean" ? `ok=${j.ok}${problems.length ? `, problems: ${problems.join("; ")}` : ""}` : describeAnswer(j)];
+        });
       }
     }
-    const m = makerState(cfg, services);
     // Critical only when it quoted before the switch: it also stops by design (loss limit, position limit, a transfer, a pause).
+    let m = null;
+    try { m = makerState(cfg, services); } catch (e) { add("market maker quotes", false, `check failed: ${(e?.message ?? String(e)).slice(0, 200)}`, mmBaseline === true); }
     if (m) add("market maker quotes", !m.expected || m.quoting || mmBaseline === false, `quoting: ${m.quoting}; expected to quote: ${m.expected}; quoted before: ${mmBaseline}`, mmBaseline === true);
   }
 
   // the web app through Caddy (from here: the public name resolved to this host)
-  const index = get(`${site}/`);
-  const scripts = [...index.body.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
-  add("web app", index.status === 200 && /text\/html/.test(index.type) && /<div id="root">/.test(index.body) && scripts.length > 0, `HTTP ${index.status}${index.error ? ` ${index.error}` : ""}, ${scripts.length} assets referenced`);
-  const missing = scripts.filter((a) => get(`${site}${a}`).status !== 200);
-  add("web assets", scripts.length > 0 && missing.length === 0, missing.length ? `missing: ${missing.join(", ")}` : `${scripts.length} assets load`);
-  const slug = config?.market?.slug ?? config?.market?.id, route = config ? get(`${site}/markets/${slug}`) : { status: 0 };
-  add("web route", route.status === 200 && /<div id="root">/.test(route.body ?? ""), `GET /markets/${slug}: HTTP ${route.status}`);
-  const release = json(get(`${site}/release.json`));
-  const releaseOk = release && (!expect.sha || release.sha === expect.sha) && (!expect.release || release.release === expect.release);
-  add("served release", !!releaseOk, release ? `release ${release.release} (${release.sha})${expect.release ? `, expected ${expect.release}` : ""}` : "no release.json");
-  const publicHealth = json(get(`${site}/api/health`));
-  add("public API", publicHealth?.ok === true, publicHealth ? `ok=${publicHealth.ok}` : "GET /api/health through Caddy does not answer");
+  let scripts = [];
+  check("web app", () => {
+    const index = get(`${site}/`), body = index.body ?? "";
+    scripts = [...body.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map((x) => x[1]);
+    return [index.status === 200 && /text\/html/.test(index.type ?? "") && /<div id="root">/.test(body) && scripts.length > 0, `HTTP ${index.status}${index.error ? ` ${index.error}` : ""}, ${scripts.length} assets referenced`];
+  });
+  check("web assets", () => {
+    const missing = scripts.filter((a) => get(`${site}${a}`).status !== 200);
+    return [scripts.length > 0 && missing.length === 0, missing.length ? `missing: ${missing.join(", ")}` : `${scripts.length} assets load`];
+  });
+  check("web route", () => {
+    const slug = config?.market?.slug ?? config?.market?.id;
+    if (slug === undefined || slug === null) return [false, `no market in the configuration (${describeAnswer(config)})`];
+    const route = get(`${site}/markets/${slug}`);
+    return [route.status === 200 && /<div id="root">/.test(route.body ?? ""), `GET /markets/${slug}: HTTP ${route.status}`];
+  });
+  check("served release", () => {
+    const release = json(get(`${site}/release.json`));
+    const ok = !!release && typeof release.release === "string" && (!expect.sha || release.sha === expect.sha) && (!expect.release || release.release === expect.release);
+    return [ok, release?.release ? `release ${release.release} (${release.sha})${expect.release ? `, expected ${expect.release}` : ""}` : `no release.json (${describeAnswer(release)})`];
+  });
+  check("public API", () => {
+    const publicHealth = json(get(`${site}/api/health`));
+    return [publicHealth?.ok === true, publicHealth && typeof publicHealth.ok === "boolean" ? `ok=${publicHealth.ok}` : `GET /api/health through Caddy: ${describeAnswer(publicHealth)}`];
+  });
   return out;
 }
 export const failedCritical = (checks) => checks.filter((c) => c.critical && !c.ok);
