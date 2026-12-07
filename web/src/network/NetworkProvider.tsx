@@ -1,6 +1,8 @@
 // The market the app talks to: its public configuration from the guardian API, an RPC connection to the endpoint it
 // names, and the network identified by that endpoint's genesis hash. One market is selected at a time (the market
-// page selects its own); every market-scoped read, transaction and signing prompt uses the selected market.
+// page selects its own); every market-scoped read, transaction and signing prompt uses the selected market. A page
+// that shows several markets at once (the portfolio) wraps each market's part in a MarketScope: inside it, the same
+// reads and transactions use that market.
 import type { PublicConfig } from "@ballmark/sdk/api-types";
 import { type ChainConfig, chainConfig, type ConfigCheck, rpcFetch, verifyChainConfig } from "@ballmark/sdk";
 import { Connection } from "@solana/web3.js";
@@ -43,18 +45,54 @@ const NetworkContext = createContext<NetworkValue | null>(null);
 /** The refusal when verifyChainConfig reports a problem. */
 export const CONFIG_MISMATCH = "This deployment's configuration does not match the chain";
 
+/** A market's public configuration (null: the guardian's default market). Every reader of one market shares it. */
+export const configQuery = (market: string | null) => ({
+  queryKey: ["config", market],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.config(market, signal),
+  staleTime: 5 * 60_000,
+  refetchInterval: (q: { state: { data: unknown } }) => (q.state.data ? false : 5_000),
+});
+
+const connections = new Map<string, Connection>();
+/**
+ * One connection per RPC endpoint, shared by every market that names it. Each RPC request gets a time limit (web3.js
+ * sets none) and two retries for network errors and HTTP 502 to 504.
+ */
+export function connectionFor(rpcUrl: string): Connection {
+  let c = connections.get(rpcUrl);
+  if (!c) connections.set(rpcUrl, (c = new Connection(rpcUrl, { commitment: "confirmed", fetch: rpcFetch({ timeoutMs: 15_000, retries: 2 }) })));
+  return c;
+}
+
+const chains = new WeakMap<PublicConfig, ChainConfig>();
+/** The deployment's addresses as public keys, computed once per configuration answer. */
+export function chainFor(config: PublicConfig): ChainConfig {
+  let c = chains.get(config);
+  if (!c) chains.set(config, (c = chainConfig(config)));
+  return c;
+}
+
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [market, selectMarket] = useState<string | null>(null);
-  const config = useQuery<PublicConfig, ApiFailure>({
-    queryKey: ["config", market],
-    queryFn: ({ signal }) => api.config(market, signal),
-    staleTime: 5 * 60_000,
-    refetchInterval: (q) => (q.state.data ? false : 5_000),
-  });
+  const value = useNetworkValue(market, selectMarket);
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
+}
+
+/**
+ * The network value of one market, for a part of a page that shows several markets. Reads, transactions and dialogs
+ * inside it use this market; selecting a market still selects it for the whole app.
+ */
+export function MarketScope({ market, children }: { market: string | null; children: ReactNode }) {
+  const { selectMarket } = useNetwork();
+  const value = useNetworkValue(market, selectMarket);
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
+}
+
+function useNetworkValue(market: string | null, selectMarket: (slug: string | null) => void): NetworkValue {
+  const config = useQuery<PublicConfig, ApiFailure>(configQuery(market));
   const rpcUrl = config.data?.rpcUrl;
-  // Each RPC request gets a time limit (web3.js sets none) and two retries for network errors and HTTP 502 to 504.
-  const connection = useMemo(() => (rpcUrl ? new Connection(rpcUrl, { commitment: "confirmed", fetch: rpcFetch({ timeoutMs: 15_000, retries: 2 }) }) : null), [rpcUrl]);
-  const chain = useMemo(() => (config.data ? chainConfig(config.data) : null), [config.data]);
+  const connection = rpcUrl ? connectionFor(rpcUrl) : null;
+  const chain = config.data ? chainFor(config.data) : null;
   const mismatch = useMemo(() => (config.data ? pinMismatch(config.data.programs) : null), [config.data]);
   const genesis = useQuery({
     queryKey: ["genesis", rpcUrl],
@@ -76,11 +114,10 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   // History, events and claims change slowly; on public networks they are read less often to spare the RPC and the API.
   const slowPollMs = network?.kind === "test" && network.name === "localnet" ? pollMs * 2 : pollMs * 4;
 
-  const value = useMemo<NetworkValue>(
+  return useMemo<NetworkValue>(
     () => ({ market, selectMarket, config, connection, chain, network, rpcError: genesis.error, pollMs, slowPollMs, mismatch, chainCheck: chainCheck.data ?? null, chainCheckError: chainCheck.data ? null : chainCheck.error }),
-    [market, config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch, chainCheck.data, chainCheck.error],
+    [market, selectMarket, config, connection, chain, network, genesis.error, pollMs, slowPollMs, mismatch, chainCheck.data, chainCheck.error],
   );
-  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }
 
 export function useNetwork(): NetworkValue {

@@ -23,12 +23,12 @@ import { AnimatedNumber } from "../ui/AnimatedNumber";
 
 export function AccountPanel() {
   const { publicKey } = useWallet();
-  const { config, network } = useNetwork();
+  const { config, network, chain } = useNetwork();
   const accounts = useTradingAccounts(publicKey);
   const snapshot = useUserSnapshot(publicKey);
   const openFunds = useFunds();
   const setup = useSetup();
-  const net = netDeposits(useWalletHistory(publicKey).data, useFundsSlot(publicKey?.toBase58() ?? null));
+  const net = netDeposits(useWalletHistory(publicKey).data, useFundsSlot(publicKey?.toBase58() ?? null, chain?.market.toBase58() ?? null));
 
   if (!publicKey) {
     return (

@@ -51,7 +51,9 @@ const MAX_TOASTS = 3;
 
 /** Runs a job and resolves true when every transaction is confirmed. */
 type Run = (job: TxJob) => Promise<boolean>;
-const TxContext = createContext<{ run: Run; notify: (n: Notice) => void } | null>(null);
+/** What a job is checked against before anything is signed: the market of the caller's scope (MarketScope). */
+type TxScope = Pick<ReturnType<typeof useNetwork>, "connection" | "network" | "mismatch" | "chainCheck">;
+const TxContext = createContext<{ run: (job: TxJob, scope: TxScope) => Promise<boolean>; notify: (n: Notice) => void } | null>(null);
 
 function failureText(e: unknown): string {
   if (e instanceof TxFailure) return describeFailure(e);
@@ -59,7 +61,7 @@ function failureText(e: unknown): string {
 }
 
 export function TxProvider({ children }: { children: ReactNode }) {
-  const { connection, network, config, mismatch, chainCheck } = useNetwork();
+  const { network, config } = useNetwork();
   const { publicKey, signTransaction, wallet } = useWallet();
   const queryClient = useQueryClient();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -83,7 +85,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
 
   const notify = useCallback((n: Notice) => add({ ...n, kind: "notice", id: nextId.current++ }), [add]);
 
-  const run = useCallback<Run>(async (job) => {
+  const run = useCallback(async (job: TxJob, { connection, network, mismatch, chainCheck }: TxScope) => {
     const id = nextId.current++, count = job.count ?? 1;
     add({ kind: "tx", id, title: job.title, step: "preparing", index: 0, count, signatures: [], failed: null, error: null });
     const signatures: string[] = [];
@@ -122,7 +124,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
       update(id, { step: e instanceof TxFailure && e.kind === "expired" ? "expired" : "failed", error: failureText(e) + partial, failed: reached ? ((e as TxFailure).signature ?? signed) : null });
       return false;
     }
-  }, [connection, network, mismatch, chainCheck, publicKey, signTransaction, wallet, queryClient, update, add]);
+  }, [publicKey, signTransaction, wallet, queryClient, update, add]);
 
   const value = useMemo(() => ({ run, notify }), [run, notify]);
   const link = (sig: string) => explorerUrl("tx", sig, network, config.data?.rpcUrl);
@@ -220,10 +222,13 @@ function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () 
   );
 }
 
+/** Runs transactions in the market of the caller's scope: the selected market, or the market of a MarketScope. */
 export function useTx(): Run {
   const v = useContext(TxContext);
   if (!v) throw new Error("useTx outside TxProvider");
-  return v.run;
+  const { connection, network, mismatch, chainCheck } = useNetwork();
+  const run = v.run;
+  return useCallback((job: TxJob) => run(job, { connection, network, mismatch, chainCheck }), [run, connection, network, mismatch, chainCheck]);
 }
 
 export function useNotify(): (n: Notice) => void {

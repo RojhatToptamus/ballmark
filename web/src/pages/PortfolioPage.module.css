@@ -1,5 +1,5 @@
-/* Portfolio (DESIGN.md 0.2, 0.5, 10.6): an overview panel with the one display value, the equity, and quiet figures
-   beside it; then one panel per section: position, open orders, activity. */
+/* Portfolio (DESIGN.md 0.2, 0.5, 10.6): an overview panel with the one display value, the sum of the accounts' equity,
+   and the shared wallet beside it; then one panel per section: trading accounts, positions, open orders, activity. */
 .page {
   max-width: var(--page-max-narrow);
   margin: 0 auto;
@@ -7,7 +7,7 @@
 }
 
 /* ---- overview */
-.overview {
+.panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
@@ -16,11 +16,19 @@
   background: var(--surface-panel);
 }
 
+/* Each figure is a label, a value and a line under it. The three share rows across the figures, so the labels sit on
+   one line and the values on the next, whatever the value's size. */
 .stats {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
-  gap: var(--space-4) var(--space-8);
-  align-items: end;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  column-gap: var(--space-8);
+}
+
+.stats > div {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
 }
 
 .stats dt {
@@ -29,8 +37,12 @@
   line-height: var(--leading-caption);
 }
 
-.stats dd {
+.stats dt + dd {
+  align-self: end;
   margin-top: var(--space-1);
+}
+
+.stats dd {
   font-size: var(--text-body);
   line-height: var(--leading-body);
   font-variant-numeric: tabular-nums;
@@ -53,8 +65,9 @@
   font-weight: var(--weight-regular);
 }
 
-.sub {
+.stats .sub {
   display: block;
+  margin-top: var(--space-1);
   color: var(--text-3);
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
@@ -76,10 +89,14 @@
   gap: var(--space-2);
 }
 
-.note {
-  color: var(--text-3);
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
+/* ---- trading accounts: Deposit and Withdraw of each market sit in its row. */
+.fundsCol {
+  width: var(--col-funds);
+}
+
+.funds {
+  display: inline-flex;
+  gap: var(--space-2);
 }
 
 /* ---- sections: one panel each */
@@ -101,26 +118,21 @@
 
 @media (width < 64rem) {
   .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (width < 48rem) {
   .stats {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
     gap: var(--space-4);
+  }
+  .stats > div {
+    display: block;
+    grid-row: auto;
   }
   .actions > * {
     flex: 1 1 0;
   }
-}
-
-.sectionsLoading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin-top: var(--gap-section);
-  padding: var(--pad-panel);
-  border-radius: var(--radius-xl);
-  background: var(--surface-panel);
 }

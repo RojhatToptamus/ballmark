@@ -13,7 +13,7 @@ import { External } from "../ui/icons";
 import { Price, Num } from "../ui/Num";
 import { Empty, Failure, Loading, Stale } from "../ui/states";
 import { InfoTip, Term } from "../ui/Tip";
-import { ListMore } from "./ListMore";
+import { ListMore, type PagedQuery } from "./ListMore";
 import { RAW_BASIS } from "./rawBasis";
 import t from "./table.module.css";
 import s from "./ActivityList.module.css";
@@ -126,47 +126,66 @@ function dayLabel(sec: number | null, now: number): string {
 
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
+const NO_ACTIVITY = "Deposits, trades and withdrawals of this wallet appear here, each with its transaction.";
+
 export function ActivityList() {
   const { publicKey } = useWallet();
   const activity = useActivity(publicKey);
-  const { network, config } = useNetwork();
-  const now = useNow(60_000);
   // Without a wallet the list is empty: the account panel and the ticket already ask to connect.
-  if (!publicKey) return <Empty title="No activity yet">Deposits, trades and withdrawals of this wallet appear here, each with its transaction.</Empty>;
+  if (!publicKey) return <Empty title="No activity yet">{NO_ACTIVITY}</Empty>;
   if (!activity.data) return activity.isError ? <Failure title="Activity unavailable" error={activity.error} /> : <Loading />;
   const items = activity.data.pages.flatMap((p) => p.items);
   // With every page loaded and no account creation in it, the indexer did not see the start of this wallet.
   const incomplete = !activity.hasNextPage && !items.some((a) => a.type === "account_created");
+  return (
+    <>
+      <Stale error={activity.isError ? activity.error : null} />
+      <ActivityTable rows={items.map((a) => ({ activity: a }))} more={activity} incomplete={incomplete && items.length > 0 ? "Older activity is not available: indexing started later." : null} />
+    </>
+  );
+}
+
+/** One row of the activity table. `market` names the row's market in a list that spans markets. */
+export interface ActivityRow { activity: Activity; market?: ReactNode }
+
+/**
+ * The activity table, newest first and grouped by day. With `market` on the rows, a Market column follows the time.
+ * `incomplete` says which older activity is missing, when the indexed history does not reach back far enough.
+ */
+export function ActivityTable({ rows, more, incomplete }: { rows: ActivityRow[]; more?: PagedQuery; incomplete: string | null }) {
+  const { network, config } = useNetwork();
+  const now = useNow(60_000);
   const notes = (
     <p className={t.caption}>
-      {incomplete && items.length > 0 && "Older activity is not available: indexing started later. "}
+      {incomplete && `${incomplete} `}
       Auto-deleveraging appears only when the operator's keeper caused it; your position on chain is always current.
     </p>
   );
-  if (items.length === 0)
+  if (rows.length === 0)
     return (
       <>
-        <Empty title="No activity yet">Deposits, trades and withdrawals of this wallet appear here, each with its transaction.</Empty>
+        <Empty title="No activity yet">{NO_ACTIVITY}</Empty>
         {notes}
       </>
     );
 
-  const groups: { key: string; label: string; items: Activity[] }[] = [];
-  for (const a of items) {
-    const key = dayKey(a.blockTime);
+  const withMarket = rows.some((r) => r.market !== undefined);
+  const groups: { key: string; label: string; rows: ActivityRow[] }[] = [];
+  for (const r of rows) {
+    const key = dayKey(r.activity.blockTime);
     const last = groups.at(-1);
-    if (last && last.key === key) last.items.push(a);
-    else groups.push({ key, label: dayLabel(a.blockTime, now), items: [a] });
+    if (last && last.key === key) last.rows.push(r);
+    else groups.push({ key, label: dayLabel(r.activity.blockTime, now), rows: [r] });
   }
 
   return (
     <>
-      <Stale error={activity.isError ? activity.error : null} />
       <div className={t.scroll}>
         <table className={`${t.table} ${t.stack} ${t.list} ${s.table}`}>
           <thead>
             <tr>
               <th scope="col" className={s.colTime}>Time</th>
+              {withMarket && <th scope="col" className={s.colMarket}>Market</th>}
               <th scope="col" className={s.colEvent}>Event</th>
               <th scope="col">Details</th>
               <th scope="col" className={`${t.num} ${s.colAmount}`}>Amount (USDC)</th>
@@ -176,11 +195,11 @@ export function ActivityList() {
           {groups.map((g) => (
             <tbody key={g.key}>
               <tr className={s.day}>
-                <th scope="colgroup" colSpan={5}>
+                <th scope="colgroup" colSpan={withMarket ? 6 : 5}>
                   {g.label}
                 </th>
               </tr>
-              {g.items.map((a) => {
+              {g.rows.map(({ activity: a, market }) => {
                 const link = a.signature ? explorerUrl("tx", a.signature, network, config.data?.rpcUrl) : null;
                 const amt = amount(a);
                 return (
@@ -188,6 +207,11 @@ export function ActivityList() {
                     <td data-label="Time" data-slot="meta" className={s.time}>
                       {a.blockTime ? <time dateTime={new Date(a.blockTime * 1000).toISOString()} title={fullTime(a.blockTime * 1000)}>{clock.format(a.blockTime * 1000)}</time> : <>Slot <Num>{String(a.slot)}</Num></>}
                     </td>
+                    {withMarket && (
+                      <td data-label="Market" data-slot="market">
+                        {market}
+                      </td>
+                    )}
                     <td data-label="Event" data-slot="title" className={t.strong}>
                       {activityLabel[a.type]}
                     </td>
@@ -225,7 +249,7 @@ export function ActivityList() {
           ))}
         </table>
       </div>
-      <ListMore query={activity} />
+      {more && <ListMore query={more} />}
       {notes}
     </>
   );
