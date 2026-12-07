@@ -9,7 +9,6 @@
 // market before the reset (the ClearDeadLeg branch); tests/deficit-recovery.ts covers ForceClosePair, a fixing that the
 // deficit interrupts, resting orders and guardian restarts.
 import fs from "fs";
-import path from "path";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client } from "../src/client.ts";
@@ -27,7 +26,6 @@ const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.che
 
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
 fs.mkdirSync(DATA, { recursive: true });
-for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Deficit-mode exit — ${CLUSTER} — ${new Date().toISOString()}\n`);
 // a real (not fictional) player: opening at the mark is then allowed only to reopen after a deficit reset
 const d = await bootstrap(chain, { player: { name: "Deficit Test Player", club: null, position: null, fictional: false }, placeholderPrice: 1_000_000n, say: () => {} });

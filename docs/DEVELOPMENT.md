@@ -93,9 +93,7 @@ pnpm guardian                            # oracle, keeper, fixing; HTTP API on G
 `pnpm bootstrap` writes the market record `data/markets/<market id>.<cluster>.json`. That file must
 stay private: it is written with mode 600, and a record that other users can read is set to mode 600 when it is
 loaded. Off localnet the scripts refuse an admin keypair file that other users can read (`chmod 600` fixes it).
-Claims and faucet records are written atomically (a temporary file, then a rename). State and claims files of the
-older per-cluster format are taken over by a market only if they were last written after the market was created.
-Whether the market is open is then read from chain, and an active claim is kept only for an open market in a fixing. Club and position are optional facts shown in the app; the placeholder price only matters until the
+Claims and faucet records are written atomically (a temporary file, then a rename). Club and position are optional facts shown in the app; the placeholder price only matters until the
 opening auction. Users do not go through the service to trade: they sign their own transactions.
 
 ### Operator account

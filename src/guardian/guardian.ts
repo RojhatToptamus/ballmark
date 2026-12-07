@@ -15,7 +15,6 @@
 // Everything financial happens in on-chain instructions; this service only decides which ones to send.
 // With the admin key it can close the market, set the opening price of an empty market and, through the core's
 // UpdateMarketAuth, replace the oracle authority (see README, "Trust assumptions").
-import fs from "fs";
 import { errorText, redactUrls } from "../redact.ts";
 import path from "path";
 import { Connection, Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
@@ -53,24 +52,6 @@ interface State {
 }
 type OpenLeg = { pubkey: PublicKey; p: L.Portfolio; leg: L.Leg };
 
-/** A state file of the older per-cluster format names no market. Its events and deficit-reset progress move into this
- *  market's store only when it was last written after the market was created (`writtenAfter`, ms); whether the market
- *  is open is never taken from it. Returns the adopted part, or null. */
-export function adoptLegacyState(dataDir: string, store: Store, writtenAfter: number): Pick<State, "openingPrice" | "deficitReset"> | null {
-  const file = path.join(dataDir, `guardian-state.${CLUSTER}.json`);
-  if (!fs.existsSync(file)) return null;
-  if (fs.statSync(file).mtimeMs < writtenAfter) {
-    console.log(`[guardian] ${file} (older per-cluster format) was last written before this market was created; it is left as it is`);
-    return null;
-  }
-  const old = JSON.parse(fs.readFileSync(file, "utf8")) as State & { events?: { at: string; slot: string; kind: string; detail: string; sig?: string }[] };
-  store.atomic(() => (old.events ?? []).forEach((e, n) => store.addEvent({ type: "guardian", level: "info", id: `legacy:${n}`, at: e.at, slot: Number(e.slot),
-    signature: e.sig?.split(" ")[0] ?? null, message: `${e.kind}: ${e.detail}` })));
-  fs.renameSync(file, `${file}.migrated`);
-  console.log(`[guardian] adopted ${file} (older per-cluster format) into this market's store and renamed it ${path.basename(file)}.migrated`);
-  return { openingPrice: old.openingPrice, deficitReset: old.deficitReset };
-}
-
 /** What the keeper knows about its own liquidation: the position before, and the opposite side's ADL index before
  *  and after, from a simulation of the liquidation. */
 function liquidationDetails(x: OpenLeg, before: UserView, pre: L.Market, post: L.Market, open: OpenLeg[]): LiquidationDetails {
@@ -94,7 +75,7 @@ export class Guardian {
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
-  private dataDir: string; private acc: OracleSetup;
+  private acc: OracleSetup;
   /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
   health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
@@ -109,7 +90,6 @@ export class Guardian {
     this.lockFile = path.join(dataDir, `guardian-${market}.lock`);
     this.store = new Store(path.join(dataDir, `store.${CLUSTER}.${market}.sqlite`));
     this.store.claimStateVersion();
-    this.dataDir = dataDir;
     this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
     // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
@@ -289,19 +269,7 @@ export class Guardian {
     try { return await fn(); } finally { this.busy = false; }
   }
 
-  /** Files of the older per-cluster format are taken over on the first tick, when the market's state on chain is known. */
-  private adoptLegacy(mk: L.Market) {
-    if (this.store.meta<boolean>("legacyChecked")) return;
-    const writtenAfter = Date.parse(this.d.createdAt);
-    // positions above one raw unit exist only after an opening; maxOi is 1 before the opening and during a fixing
-    const opened = mk.maxOi > 1n || mk.oiLong > 1n || mk.oiShort > 1n;
-    const old = adoptLegacyState(this.dataDir, this.store, writtenAfter);
-    if (old) { this.state = { ...this.state, ...old, opened }; this.save(); }
-    this.store.setMeta("legacyChecked", true);
-  }
-
   private async step(data: Buffer, mk: L.Market, slot: bigint) {
-    this.adoptLegacy(mk);
     if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
     if (mk.status !== L.STATUS.ACTIVE) return;
     // Active while a reset is recorded: either Reopen landed and its bookkeeping was lost (a restart right after the

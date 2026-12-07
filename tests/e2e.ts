@@ -53,7 +53,6 @@ const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.che
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL);
 const chain = new Chain(RPC, admin);
 fs.mkdirSync(DATA, { recursive: true });
-for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 
 out(`# End-to-end run — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Every step is a real transaction; balances are read from on-chain accounts. Price unit: 1.00 = 1 million USD. The player and the document are fictional.\n");

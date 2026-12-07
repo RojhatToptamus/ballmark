@@ -1,4 +1,4 @@
-// Files of the older per-cluster format, files that hold secrets, and limits on transfer proposals.
+// Files that hold secrets, and limits on transfer proposals.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
@@ -6,12 +6,10 @@ import os from "os";
 import path from "path";
 import { Keypair } from "@solana/web3.js";
 import { requirePrivateFile } from "../../src/files.ts";
-import { adoptLegacyState } from "../../src/guardian/guardian.ts";
 import { UmaTransferOracle, feeProblem } from "../../src/guardian/transfer-oracle.ts";
 import { PROPOSALS } from "../../src/config.ts";
-import { Store } from "../../src/guardian/store.ts";
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "legacy-"));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
 
 test("a file with a secret must not be readable by other users", () => {
   const f = path.join(tmp(), "key.json");
@@ -19,18 +17,6 @@ test("a file with a secret must not be readable by other users", () => {
   assert.throws(() => requirePrivateFile(f, "admin keypair", { fix: false }), /chmod 600/);
   requirePrivateFile(f, "deployment record", { fix: true });
   assert.equal(fs.statSync(f).mode & 0o777, 0o600);
-});
-
-test("an old per-cluster state file is taken over only if written after the market was created, never 'opened'", () => {
-  const dir = tmp(), file = path.join(dir, "guardian-state.localnet.json");
-  fs.writeFileSync(file, JSON.stringify({ opened: true, openingPrice: "5000000", events: [{ at: "2026-01-01T00:00:00Z", slot: "5", kind: "opening", detail: "old" }] }));
-  assert.equal(adoptLegacyState(dir, new Store(":memory:"), Date.now() + 60_000), null, "written before the market: ignored");
-  assert.ok(fs.existsSync(file), "and left as it is");
-  const store = new Store(":memory:"), adopted = adoptLegacyState(dir, store, 0);
-  assert.deepEqual(adopted, { openingPrice: "5000000", deficitReset: undefined });
-  assert.ok(!("opened" in adopted!), "whether the market is open comes from chain");
-  assert.equal(store.events().items.length, 1);
-  assert.ok(fs.existsSync(`${file}.migrated`));
 });
 
 test("claims: nobody approves a fee, only a proposal can be dropped, and without an EVM connection nothing is submitted", async () => {

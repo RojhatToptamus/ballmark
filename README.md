@@ -8,8 +8,8 @@ transfer.
 - App: <https://ballmark.fun> (Solana devnet, test USDC)
 - Documentation: <https://ballmark.fun/docs>
 
-This is a test deployment. Test USDC has no value, and the live market is for a fictional player. The programs are not
-audited and not formally verified. One operator runs the off-chain service and holds the admin key of the market.
+This is a test deployment. Test USDC has no value, and the live markets are for fictional players. The programs are not
+audited and not formally verified. One operator runs the off-chain service and holds the admin key of the markets.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/trade-dark.png">
