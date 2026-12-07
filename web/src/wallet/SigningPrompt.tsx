@@ -62,7 +62,7 @@ export function SigningPrompt({ wallet }: { wallet: TestWalletAdapter }) {
         if (!open) current?.answer(false);
       }}
       title={action?.title ?? "Approve this transaction?"}
-      description="The app asks the test wallet in this browser to sign. If you approve, the app sends the transaction. If you decline, nothing is sent."
+      description="The app asks to sign with the test account in this browser. If you approve, the app sends the transaction. If you decline, nothing is sent."
       initialFocus={decline}
     >
       {shown && <Summary key={shown.id} message={message} rows={action?.rows ?? []} signer={wallet.publicKey?.toBase58() ?? null} />}

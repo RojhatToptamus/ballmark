@@ -40,10 +40,10 @@ test("the watchlist stars a market, filters to it and survives a reload", async 
   await expect(page.getByRole("table").getByRole("button", { name: `Add ${name} to the watchlist` })).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a test wallet connects and the faucet funds it, read back from chain", async ({ page }) => {
+test("a test account signs in and the faucet funds it, read back from chain", async ({ page }) => {
   await gotoMarket(page);
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue with a test account" }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
 
   const walletUsdc = page.locator("dt", { hasText: /^Test USDC$/ }).locator("xpath=following-sibling::dd[1]");
@@ -70,15 +70,15 @@ test("the theme follows the system on the first visit and the toggle's choice af
   await context.close();
 });
 
-test("deleting the test wallet key connects a new test wallet", async ({ page }) => {
+test("deleting the test account signs in with a new one", async ({ page }) => {
   await gotoMarket(page);
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue with a test account" }).click();
   const button = page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ });
   const before = await button.getAttribute("aria-label");
   await button.click();
-  await page.getByRole("menuitem", { name: "Delete test wallet key" }).click();
-  await page.getByRole("dialog", { name: "Delete the test wallet key?" }).getByRole("button", { name: "Delete key" }).click();
+  await page.getByRole("menuitem", { name: "Delete test account" }).click();
+  await page.getByRole("dialog", { name: "Delete the test account?" }).getByRole("button", { name: "Delete account" }).click();
   await expect(button).toBeVisible();
   await expect(button).not.toHaveAttribute("aria-label", before!);
 });

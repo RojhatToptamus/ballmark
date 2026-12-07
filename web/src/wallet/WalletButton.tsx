@@ -1,7 +1,7 @@
-// The navbar's wallet control (DESIGN.md 10.1). Disconnected: "Connect". Connected: the short address, which
+// The navbar's wallet control (DESIGN.md 10.1). Signed out: "Sign in". Signed in: the short address, which
 // opens the account menu with balances read from chain, the funds actions, the test faucet and the wallet settings.
 // Both states have the same width, so connecting moves nothing. While a wallet from an earlier visit reconnects, a
-// skeleton of the connected button's size holds the slot, so the navbar does not show "Connect" first.
+// skeleton of the connected button's size holds the slot, so the navbar does not show "Sign in" first.
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useReducer, useState } from "react";
@@ -51,9 +51,8 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
 
   if (!publicKey || !wallet) {
     return (
-      // One short word at every width; the accessible name keeps the object ("Connect wallet").
-      <Button variant="primary" className={compact ? undefined : s.connect} onClick={openConnect} loading={connecting} aria-label="Connect wallet">
-        Connect
+      <Button variant="primary" className={compact ? undefined : s.connect} onClick={openConnect} loading={connecting}>
+        Sign in
       </Button>
     );
   }
@@ -86,7 +85,7 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
           </button>
         </MenuTrigger>
         <MenuContent className={s.menu}>
-          <MenuLabel>{isTest ? "Test wallet for this browser" : wallet.adapter.name}</MenuLabel>
+          <MenuLabel>{isTest ? "Test account in this browser" : wallet.adapter.name}</MenuLabel>
           <p className={s.full}>{address}</p>
           {pf && (
             <div className={s.lead}>
@@ -96,8 +95,8 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
               </span>
             </div>
           )}
-          {isTest && testWallet && !testWallet.persistent && <p className={s.warn}>This browser does not keep the key. It is lost when you close this tab, with its test funds.</p>}
-          {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored key could not be read. It was kept aside, not overwritten, and a new key was created.</p>}
+          {isTest && testWallet && !testWallet.persistent && <p className={s.warn}>This browser does not keep the test account. It is lost when you close this tab, with its test funds.</p>}
+          {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored test account could not be read. It was kept aside, not overwritten, and a new test account was created.</p>}
           <dl className={s.balances}>
             <div>
               <dt>Wallet</dt>
@@ -134,22 +133,22 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
                 Ask before signing
               </MenuCheckboxItem>
               <MenuItem danger onSelect={() => setConfirmReset(true)}>
-                Delete test wallet key
+                Delete test account
               </MenuItem>
             </>
           )}
-          <MenuItem onSelect={() => void disconnect()}>Disconnect</MenuItem>
+          <MenuItem onSelect={() => void disconnect()}>Sign out</MenuItem>
         </MenuContent>
       </Menu>
       <Dialog
         open={confirmReset}
         onOpenChange={setConfirmReset}
-        title="Delete the test wallet key?"
-        description="A new test wallet replaces it. This browser can no longer use the current key, its test funds or its trading account. This cannot be undone."
+        title="Delete the test account?"
+        description="A new test account replaces it. Its key is deleted from this browser, so this browser can no longer use its test funds or its trading account. This cannot be undone."
       >
         <div className={s.actions}>
           <Button variant="secondary" onClick={() => setConfirmReset(false)}>
-            Keep this wallet
+            Keep this account
           </Button>
           <Button
             variant="short"
@@ -158,7 +157,7 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
               testWallet?.renewKey();
             }}
           >
-            Delete key
+            Delete account
           </Button>
         </div>
       </Dialog>

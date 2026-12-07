@@ -6,7 +6,7 @@ import { type SetupStep, SETUP_STEPS, stepState } from "./setup";
 import s from "./SetupSteps.module.css";
 
 const TEXT: Record<SetupStep, { title: string; detail: string }> = {
-  connect: { title: "Connect a wallet", detail: "A test wallet kept in this browser is enough." },
+  connect: { title: "Sign in", detail: "A test account kept in this browser is enough. No wallet needed." },
   funds: { title: "Get test funds", detail: "Test USDC to trade and SOL for network fees. Neither has any value." },
   account: { title: "Create a trading account", detail: "It holds your collateral, position and orders. One transaction." },
   deposit: { title: "Deposit test USDC", detail: "Moves test USDC from your wallet into the account as collateral." },

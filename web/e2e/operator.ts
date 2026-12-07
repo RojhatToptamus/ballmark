@@ -9,7 +9,8 @@ export async function signIn(page: Page) {
   await page.goto("/admin");
   await page.getByLabel("Username").fill(operator!.username);
   await page.getByLabel("Password").fill(operator!.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  // The navbar has its own "Sign in" for the trader's account; the operator's is the form's button.
+  await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 

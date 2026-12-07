@@ -276,7 +276,7 @@ export function Ticket({ side, onSideChange, bare = false, onSubmit }: TicketPro
     const blocked = (reason: string): Action => ({ label: sideWord, variant: side, reason });
     const missing = (reason: string): Action => ({ label: reason, variant: side, reason, inLabel: true });
     const inField = (reason: string): Action => ({ label: sideWord, variant: side, reason, inField: true });
-    if (!publicKey) return { label: "Connect wallet to trade", variant: "primary", onClick: openConnect, reason: null };
+    if (!publicKey) return { label: "Sign in to trade", variant: "primary", onClick: openConnect, reason: null };
     if (!status || !mark) return blocked(state.isError ? "Market data unavailable" : "Loading market data");
     if (accounts.isError) return blocked("Trading account lookup failed");
     if (!keys || !snap || setup.next === null) return blocked("Reading your trading account");

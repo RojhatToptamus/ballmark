@@ -8,23 +8,23 @@ export function GetStarted() {
     <DocPage title="Get started" lead="Trade on devnet in a few minutes. Everything uses test funds.">
       <Section id="before" title="What you need">
         <p>
-          A Solana wallet set to devnet, or none: the app can create a test wallet that lives in this browser. Choose{" "}
-          <strong>Test wallet for this browser</strong> when you connect.
+          Nothing to install. Choose <strong>Continue with a test account</strong> when you sign in: the account is a key
+          kept in this browser. If you prefer, use your own Solana wallet set to devnet, such as Phantom.
         </p>
       </Section>
 
       <Section id="steps" title="Steps">
         <ol>
           <li>
-            Open a <Link to="/">market</Link> and select <strong>Connect</strong>.
+            Open a <Link to="/">market</Link> and select <strong>Sign in</strong>.
           </li>
           <li>
-            Select <strong>Get test funds</strong>. You receive <N>{d.faucetUsdc.toLocaleString("en-US")}</N> test USDC. A wallet with
+            Select <strong>Get test funds</strong>. You receive <N>{d.faucetUsdc.toLocaleString("en-US")}</N> test USDC. An account with
             less than <N>0.01</N> SOL also receives <N>{d.faucetSol}</N> SOL for transaction fees, once.
           </li>
           <li>
             Select <strong>Create trading account</strong>. One transaction creates your portfolio and your order book at addresses
-            derived from your wallet. You can find them again from any device.
+            derived from your key. With the same key, the app finds them again on any device.
           </li>
           <li>
             Select <strong>Deposit test USDC</strong>. The deposit becomes your collateral.

@@ -53,8 +53,8 @@ export async function submitTake(page: Page, scope: Locator, button: Locator, ti
 /** Connect a fresh test wallet, fund it from the faucet, create its trading account and deposit. */
 export async function onboard(page: Page, deposit: string) {
   await gotoMarket(page);
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue with a test account" }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
   await getTestFunds(page);
 

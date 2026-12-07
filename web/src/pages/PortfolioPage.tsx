@@ -37,8 +37,8 @@ export function PortfolioPage() {
         </>
       ) : (
         <section className={s.overview} aria-label="Account overview">
-        <Empty title="No wallet connected" compact action={<Button variant="primary" onClick={openConnect}>Connect wallet</Button>}>
-          Connect a wallet to see your balances, positions and history.
+        <Empty title="You are not signed in" compact action={<Button variant="primary" onClick={openConnect}>Sign in</Button>}>
+          Sign in to see your balances, positions and history.
         </Empty>
         </section>
       )}
