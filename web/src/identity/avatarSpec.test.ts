@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarSpec, facetPaths, fnv1a, PLAYER_COLORS, SIDES } from "./avatarSpec";
+import { avatarSpec, facetPaths, fnv1a, marketIcons, PLAYER_COLORS, SIDES } from "./avatarSpec";
 
 const NAMES = ["Tomas Quillfeather", "Ilka Varrow", "Dario Menthe", "Sefu Okonkwe", "Lior Abendroth", "Mateus Brindle", "Kasimir Odell", "Ren Takeshiro", "Joaquin Varela-Strom", "Ayo Lindqvist", "Pim Hartsook", "Elan Mercier-Holt"];
 
@@ -23,7 +23,7 @@ describe("player icon", () => {
     const specs = NAMES.map((player) => JSON.stringify(avatarSpec({ player, marketId: "1" })));
     expect(new Set(specs).size).toBe(NAMES.length);
     const colors = new Set(NAMES.map((player) => avatarSpec({ player, marketId: "1" }).color));
-    expect(colors.size).toBeGreaterThanOrEqual(5);
+    expect(colors.size).toBe(PLAYER_COLORS);
   });
 
   it("falls back to the market id without a name", () => {
@@ -32,10 +32,28 @@ describe("player icon", () => {
     expect(many.size).toBeGreaterThan(10);
   });
 
-  it("moves the color with a tie break and keeps the panel", () => {
-    const a = avatarSpec({ player: "A B", marketId: "1" }), b = avatarSpec({ player: "A B", marketId: "1", tieBreak: 1 });
-    expect(b.color).not.toBe(a.color);
-    expect({ ...b, color: 0 }).toEqual({ ...a, color: 0 });
+  it("gives the markets of a list different colors, even when their names prefer the same one", () => {
+    // the deployment's markets: four of these five names prefer the same color on their own
+    const live = ["Tomas Quillfeather", "Emil Larkspire", "Oskar Brindlemoor", "Dario Sundquill", "Felix Wrenhallow"].map((name, i) => ({ slug: String(i), name }));
+    const preferred = live.map((m) => avatarSpec({ player: m.name, marketId: m.slug }).color);
+    expect(new Set(preferred).size).toBeLessThan(live.length);
+    const icons = marketIcons(live);
+    expect(new Set([...icons.values()].map((x) => x.color)).size).toBe(live.length);
+  });
+
+  it("keeps each market's own color when it is free, and the icons before a market added at the end", () => {
+    const list = NAMES.slice(0, 4).map((name) => ({ slug: name, name }));
+    const first = marketIcons(list).get(list[0].slug)!;
+    expect(first).toEqual(avatarSpec({ player: list[0].name, marketId: list[0].slug }));
+    const before = marketIcons(list), after = marketIcons([...list, { slug: "new", name: "Nils Ambery" }]);
+    for (const m of list) expect(after.get(m.slug)).toEqual(before.get(m.slug));
+  });
+
+  it("gives up to fifteen markets different color and sides pairs, also for names that are the same", () => {
+    const list = Array.from({ length: PLAYER_COLORS * SIDES.length }, (_, i) => ({ slug: `m${i}`, name: i % 2 ? "Same Name" : NAMES[i % NAMES.length] }));
+    const icons = [...marketIcons(list).values()];
+    expect(new Set(icons.map((x) => `${x.color}/${x.sides}`)).size).toBe(list.length);
+    for (const x of icons) expect(x.turn).toBeLessThan(360 / x.sides);
   });
 
   it("draws one closed panel with one seam per corner, inside the icon's space", () => {

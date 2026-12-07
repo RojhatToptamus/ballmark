@@ -1,25 +1,25 @@
 // A player's icon (DESIGN.md 2.3): a ball panel and its seams cut out of a disc in the player's color, like the
 // Ballmark mark. The cut-outs are transparent, so the surface behind shows through and the icon reads on any surface.
 // Decorative next to the player's name, so it is hidden from screen readers unless `label` is given.
+import type { MarketSummary } from "@ballmark/sdk/api-types";
 import { useId } from "react";
-import { type AvatarSpec, avatarSpec, facetPaths, SEAM_WIDTH } from "./avatarSpec";
+import { useMarkets } from "../markets/useMarkets";
+import { type AvatarSpec, avatarSpec, facetPaths, marketIcons, SEAM_WIDTH } from "./avatarSpec";
 import s from "./Avatar.module.css";
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 interface AvatarProps {
-  /** Kept for the callers; the player's name decides the icon. */
-  club?: string | null;
-  player: string;
+  /** The market's slug. The icon is assigned over the list of markets, so that no two markets look alike. */
   marketId: string;
   size?: AvatarSize;
-  tieBreak?: number;
   label?: string;
 }
 
-function Facets({ spec, size, label }: { spec: AvatarSpec; size: AvatarSize; label?: string }) {
+/** A disc with the panel cut out; without a spec, a plain disc in the skeleton's fill until the icon is known. */
+function Facets({ spec, size, label }: { spec: AvatarSpec | null; size: AvatarSize; label?: string }) {
   const mask = useId();
-  const { panel, seams } = facetPaths(spec);
+  const paths = spec && facetPaths(spec);
   return (
     <svg
       className={`${s.avatar} ${s[size]}`}
@@ -28,21 +28,32 @@ function Facets({ spec, size, label }: { spec: AvatarSpec; size: AvatarSize; lab
       aria-label={label}
       aria-hidden={label ? undefined : true}
       focusable="false"
-      data-color={spec.color}
-      data-sides={spec.sides}
+      data-color={spec?.color}
+      data-sides={spec?.sides}
     >
-      <mask id={mask}>
-        <rect width="40" height="40" fill="white" />
-        <path d={seams} stroke="black" strokeWidth={SEAM_WIDTH} />
-        <path d={panel} fill="black" stroke="black" strokeWidth="1.6" strokeLinejoin="round" />
-      </mask>
-      <circle cx="20" cy="20" r="20" mask={`url(#${mask})`} style={{ fill: `var(--player-${spec.color})` }} />
+      {paths && (
+        <mask id={mask}>
+          <rect width="40" height="40" fill="white" />
+          <path d={paths.seams} stroke="black" strokeWidth={SEAM_WIDTH} />
+          <path d={paths.panel} fill="black" stroke="black" strokeWidth="1.6" strokeLinejoin="round" />
+        </mask>
+      )}
+      <circle cx="20" cy="20" r="20" mask={paths ? `url(#${mask})` : undefined} className={spec ? undefined : s.pending} style={spec ? { fill: `var(--player-${spec.color})` } : undefined} />
     </svg>
   );
 }
 
-export function Avatar({ player, marketId, size = "sm", tieBreak, label }: AvatarProps) {
-  return <Facets spec={avatarSpec({ player, marketId, tieBreak })} size={size} label={label} />;
+/** The icons of the current market list, computed once per answer of GET /markets. */
+const assigned = new WeakMap<MarketSummary[], Map<string, AvatarSpec>>();
+function iconsOf(markets: MarketSummary[]): Map<string, AvatarSpec> {
+  let icons = assigned.get(markets);
+  if (!icons) assigned.set(markets, (icons = marketIcons(markets.map((m) => ({ slug: m.slug, name: m.player.name })))));
+  return icons;
+}
+
+export function Avatar({ marketId, size = "sm", label }: AvatarProps) {
+  const markets = useMarkets().data;
+  return <Facets spec={markets ? (iconsOf(markets).get(marketId) ?? null) : null} size={size} label={label} />;
 }
 
 /**

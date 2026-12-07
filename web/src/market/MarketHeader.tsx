@@ -32,7 +32,7 @@ export function MarketHeader() {
     <div className={s.header}>
       <div className={s.top}>
         <div className={s.identity}>
-          {c && player ? <Avatar club={player.club} player={player.name} marketId={c.market.slug} size="lg" /> : <span className={s.avatarSkeleton} />}
+          {c && player ? <Avatar marketId={c.market.slug} size="lg" /> : <span className={s.avatarSkeleton} />}
           <div className={s.names}>
             <div className={s.nameRow}>
               <h1 className={s.name}>{player ? player.name : <Skeleton width="14ch" />}</h1>

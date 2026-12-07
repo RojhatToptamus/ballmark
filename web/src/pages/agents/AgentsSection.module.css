@@ -1,12 +1,5 @@
-/* The operator's agents on the operator page: one card per agent, set apart by a subtle fill like a pending
-   proposal (AdminPage.module.css .review). */
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
+/* The agents on a market's operator page: one card per agent inside the section's panel, set apart by a subtle fill,
+   not a border (DESIGN.md 0.5). */
 .card {
   display: flex;
   flex-direction: column;

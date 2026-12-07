@@ -2,7 +2,7 @@
 import { findTradingAccounts, type MarketView, marketView, readUserSnapshot, type TradingAccountKeys, type UserSnapshot } from "@ballmark/sdk";
 import type { Activity, AuctionState, BookSnapshot, Health, MarketEvent, MarketState, MarkHistory, Page, Trade, TransferClaimView } from "@ballmark/sdk/api-types";
 import type { PublicKey } from "@solana/web3.js";
-import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { api, type ApiFailure } from "../lib/api";
 import { withChain } from "../lib/market";
 import type { WalletHistory } from "../lib/pnl";
@@ -176,9 +176,22 @@ export function useBlockTime(slot: number | undefined) {
   });
 }
 
+/** A market's transfer claims (null: the default market). Every reader of one market's claims shares this query. */
+const fixingsQuery = (market: string | null, slowPollMs: number) => ({
+  queryKey: ["fixings", market],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.fixings(market, signal),
+  refetchInterval: Math.max(slowPollMs, 8_000),
+});
+
 export function useFixings() {
   const { market, slowPollMs } = useNetwork();
-  return useQuery<TransferClaimView[], ApiFailure>({ queryKey: ["fixings", market], queryFn: ({ signal }) => api.fixings(market, signal), refetchInterval: Math.max(slowPollMs, 8_000) });
+  return useQuery<TransferClaimView[], ApiFailure>(fixingsQuery(market, slowPollMs));
+}
+
+/** The transfer claims of each of these markets, one query per market, in the same order. */
+export function useMarketsFixings(slugs: readonly string[]): UseQueryResult<TransferClaimView[], ApiFailure>[] {
+  const { slowPollMs } = useNetwork();
+  return useQueries({ queries: slugs.map((slug) => fixingsQuery(slug, slowPollMs)) });
 }
 
 export function useFixing(id: string, enabled = true) {

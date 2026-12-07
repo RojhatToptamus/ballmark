@@ -1,5 +1,5 @@
 import { ORDER_FLAG } from "@ballmark/sdk";
-import type { AuctionState, BookSnapshot, MarketState } from "@ballmark/sdk/api-types";
+import type { AuctionState, BookSnapshot, MarketState, PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 import { usdMillions, price, units } from "../src/lib/format";
 import { operator, signIn } from "./operator";
@@ -46,8 +46,11 @@ test("before the opening orders rest and trading waits; the market opens at the 
   await expect(buyer.getByText("Indicative opening price", { exact: true })).toBeVisible();
   await expect(buyer.getByTestId("indicative")).toHaveAttribute("title", `${price(BigInt(auction.indicativePrice!))} ($m)`);
 
-  // The operator opens the market from the operator page.
+  // The operator opens the market from its card on the operator page.
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
   await signIn(buyer);
+  await buyer.getByRole("list", { name: "Markets" }).getByRole("link", { name: config.market.player.name, exact: true }).click();
+  await expect(buyer).toHaveURL(`/admin/markets/${config.market.slug}`);
   await buyer.getByRole("button", { name: `Open the market at ${usdMillions(BigInt(auction.indicativePrice!))}` }).click();
   await buyer.getByRole("dialog", { name: "Open the market?" }).getByRole("button", { name: "Open the market" }).click();
   await expect(buyer.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });

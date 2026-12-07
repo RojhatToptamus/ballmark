@@ -1,7 +1,7 @@
-// The one dropdown of the app (DESIGN.md 9): a trigger shaped like our buttons with a chevron that turns when open, a
-// panel of radio items with a check on the selected one. Radix gives arrow keys, Enter, Escape and typing to jump. On
-// phones it opens as a bottom sheet: focus starts on the selected option, and the arrows, Home and End move between
-// options.
+// The one dropdown of the app (DESIGN.md 9): a trigger shaped like our buttons, as wide as its widest option, with a
+// chevron that turns when open, a panel of radio items with a check on the selected one. Radix gives arrow keys,
+// Enter, Escape and typing to jump. On phones it opens as a bottom sheet: focus starts on the selected option, and the
+// arrows, Home and End move between options.
 import * as M from "@radix-ui/react-dropdown-menu";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -32,7 +32,15 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pr
   const trigger = (
     <button type="button" className={`${s.trigger} ${s[size]} ${s[variant]}`} aria-label={`${label}: ${current?.text ?? String(current?.value ?? "")}`} data-state={open ? "open" : "closed"} {...(phone ? { onClick: () => setOpen(true), "aria-haspopup": "dialog" as const, "aria-expanded": open } : {})}>
       {prefix && <span className={s.prefix}>{prefix}</span>}
-      <span className={s.value}>{current?.label}</span>
+      {/* Every label sits in the same cell and only the selected one shows, so the trigger keeps the width of the
+          widest option and nothing beside it moves when the selection changes. */}
+      <span className={s.value}>
+        {options.map((o) => (
+          <span key={o.value} className={s.option} data-selected={o.value === value || undefined}>
+            {o.label}
+          </span>
+        ))}
+      </span>
       <ChevronDown className={s.chevron} />
     </button>
   );
@@ -55,7 +63,7 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pr
                     setOpen(false);
                   }}
                 >
-                  <span>{o.label}</span>
+                  <span className={s.label}>{o.label}</span>
                   {o.value === value && <Check className={s.check} />}
                 </button>
               </li>
@@ -72,7 +80,7 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pr
           <M.RadioGroup value={value} onValueChange={(v) => onChange(v as T)}>
             {options.map((o) => (
               <M.RadioItem key={o.value} value={o.value} className={s.item} textValue={o.text}>
-                <span>{o.label}</span>
+                <span className={s.label}>{o.label}</span>
                 <M.ItemIndicator className={s.check}>
                   <Check />
                 </M.ItemIndicator>

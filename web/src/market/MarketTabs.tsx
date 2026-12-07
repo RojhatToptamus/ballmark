@@ -300,7 +300,7 @@ function MarketCell() {
   const p = c.market.player;
   return (
     <Link to={`/markets/${c.market.slug}`} className={t.market}>
-      <Avatar club={p.club} player={p.name} marketId={c.market.slug} size="xs" />
+      <Avatar marketId={c.market.slug} size="xs" />
       <span>{p.name}</span>
     </Link>
   );

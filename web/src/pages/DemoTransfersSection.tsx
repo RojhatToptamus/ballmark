@@ -17,12 +17,17 @@ import s from "./pages.module.css";
 
 const eth = (wei: string) => (Number(BigInt(wei)) / 1e18).toFixed(4);
 
+/** A market's self-service switch with its limits and usage (operator session needed). */
+export function useDemoTransfers(market: string | null) {
+  return useQuery({ queryKey: ["demo-transfers", market], queryFn: ({ signal }) => api.demoTransfers(market, signal), refetchInterval: 30_000 });
+}
+
 export function DemoTransfersSection() {
   const id = useId();
   const queryClient = useQueryClient();
   const { market } = useNetwork();
   const KEY = ["demo-transfers", market];
-  const state = useQuery({ queryKey: KEY, queryFn: ({ signal }) => api.demoTransfers(market, signal), refetchInterval: 30_000 });
+  const state = useDemoTransfers(market);
   const [confirm, setConfirm] = useState(false);
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => api.setDemoTransfers(market, enabled),
