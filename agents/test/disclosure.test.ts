@@ -220,8 +220,10 @@ test("several markets' supervisors share the state and config files without losi
 test("health of several markets: every problem, and the maker quotes when one market's maker quotes", async () => {
   const { mergeHealth } = await import("../src/supervisor.ts");
   const at = (s: string) => new Date(Date.parse("2026-12-06T12:00:00Z") + Number(s) * 1000).toISOString();
-  const h = (ok: boolean, quoting: boolean, expected: boolean, round: string) => ({ ok, problems: ok ? [] : ["x: SOL below 0.005"], marketMaker: { quoting, expected, reason: "r" },
-    activity: [{ id: `bot-${round}`, active: false, expected: false, reason: "paused" }], startedAt: at("0"), lastRoundAt: at(round) });
-  const m = mergeHealth([h(true, true, true, "20"), h(false, false, false, "10")]);
+  const h = (market: string, ok: boolean, quoting: boolean, expected: boolean, round: string, reason: string) => ({ market, health: { ok, problems: ok ? [] : ["x: SOL below 0.005"],
+    marketMaker: { quoting, expected, reason }, activity: [{ id: `bot-${round}`, active: false, expected: false, reason: "paused" }], startedAt: at("0"), lastRoundAt: at(round) } });
+  const m = mergeHealth([h("alpha", true, true, true, "20", "the maker is quoting"), h("beta", false, false, false, "10", "the market phase is PRE_OPENING")]);
   assert.deepEqual([m.ok, m.problems, m.marketMaker.quoting, m.marketMaker.expected, m.activity.length, m.lastRoundAt], [false, ["x: SOL below 0.005"], true, true, 2, at("10")]);
+  assert.equal(m.marketMaker.reason, "alpha: the maker is quoting; beta: the market phase is PRE_OPENING", "each part names its market");
+  assert.equal(mergeHealth([h("alpha", true, true, true, "20", "the maker is quoting")]).marketMaker.reason, "the maker is quoting", "one market: no prefix");
 });

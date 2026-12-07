@@ -46,7 +46,7 @@ export function controlHandler(current: () => Supervisor[], starting: { startedA
       }
       const rounds = sups.map((x) => x.lastRoundAt);
       if (m === "GET" && seg.length === 0) return reply(200, { agents: sups.flatMap((x) => x.views()), updatedAt: rounds.includes(null) ? null : new Date(Math.min(...(rounds as number[]))).toISOString() });
-      if (m === "GET" && seg.length === 1 && seg[0] === "health") return reply(200, mergeHealth(sups.map((x) => x.health())));
+      if (m === "GET" && seg.length === 1 && seg[0] === "health") return reply(200, mergeHealth(sups.map((x) => ({ market: x.market, health: x.health() }))));
       if (m === "POST" && seg.length === 1 && seg[0] === "pause-all") {
         for (const x of sups) for (const id of x.ids()) x.setOperator(id, "paused");
         return reply(200, { paused: sups.flatMap((x) => x.ids()) });

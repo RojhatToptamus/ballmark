@@ -69,6 +69,8 @@ export class Supervisor {
     this.stateFile = path.join(agentsDir(o.data), "state.json");
     this.configFile = path.join(agentsDir(o.data), "config.json");
   }
+  /** The market's slug. */
+  get market() { return this.o.market; }
   private say(s: string) { (this.o.log ?? console.log)(`${new Date().toISOString()} [agents] ${s}`); }
 
   /** Adds the agents with their stored config and state. */
@@ -286,13 +288,14 @@ export function healthOf(i: { now: number; startedAt: number; lastRoundAt: numbe
 }
 
 /** GET /health of every market's supervisor in one answer: all problems; the maker counts as quoting and as expected
- *  when one market's maker is, so a market that is not open yet does not make the others look broken. */
-export function mergeHealth(hs: Health[]): Health {
-  if (hs.length === 1) return hs[0];
-  const makers = hs.map((h) => h.marketMaker), rounds = hs.map((h) => h.lastRoundAt);
+ *  when one market's maker is, so a market that is not open yet does not make the others look broken. With several
+ *  markets, each market's part of the maker's reason starts with the market's slug. */
+export function mergeHealth(ms: { market: string; health: Health }[]): Health {
+  if (ms.length === 1) return ms[0].health;
+  const hs = ms.map((m) => m.health), makers = hs.map((h) => h.marketMaker), rounds = hs.map((h) => h.lastRoundAt);
   return {
     ok: hs.every((h) => h.ok), problems: hs.flatMap((h) => h.problems),
-    marketMaker: { quoting: makers.some((m) => m.quoting), expected: makers.some((m) => m.expected), reason: makers.map((m) => m.reason).join("; ") },
+    marketMaker: { quoting: makers.some((m) => m.quoting), expected: makers.some((m) => m.expected), reason: ms.map((m) => `${m.market}: ${m.health.marketMaker.reason}`).join("; ") },
     activity: hs.flatMap((h) => h.activity), startedAt: hs[0].startedAt,
     lastRoundAt: rounds.includes(null) ? null : rounds.reduce((a, b) => (a! < b! ? a : b)),
   };
