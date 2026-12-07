@@ -1,7 +1,7 @@
 # Hosting on one server
 
 This folder holds a simple public deployment of Ballmark for a test network: one small Linux server runs the guardian
-(cranks, keeper, relay, indexer, HTTP API, test faucet), the optional test market maker, and Caddy. Caddy serves the
+(cranks, keeper, relay, indexer, HTTP API, test faucet), the optional test market makers and activity bots, and Caddy. Caddy serves the
 static web build, forwards `/api` to the guardian and gets the TLS certificate by itself. systemd starts all three at
 boot and restarts them when they stop. There is no container, no database server and no other service. The guardian
 keeps its state in SQLite and JSON files in one data directory.
@@ -10,7 +10,7 @@ keeps its state in SQLite and JSON files in one data directory.
 |---|---|
 | `Caddyfile` | TLS, the web app, and `/api` to the guardian |
 | `ballmark-guardian.service` | The guardian, every market. Before it starts, it creates the markets of `deploy/markets.json` that have no record yet |
-| `ballmark-agents.service` | The test market maker and two activity bots (`agents/README.md`) |
+| `ballmark-agents.service` | Two test market makers and two activity bots per market (`agents/README.md`) |
 | `ballmark-agents-setup.service` | One-shot, without a sandbox: creates the agents' state folder and copies the RPC line of `guardian.env` into memory for them. The agents unit requires it |
 | `guardian.env.example`, `agents.env.example` | The environment of the services. The agents get only `agents.env` (the RPC endpoint), never `guardian.env` |
 | `production.env` | Non-secret tuning shipped with each release; `guardian.env` is loaded after it |
@@ -21,7 +21,7 @@ keeps its state in SQLite and JSON files in one data directory.
 - A server with 2 vCPU, 2 to 4 GB of memory and 20 GB of disk, running Debian 12 or Ubuntu 24.04, with ports 80 and 443
   open. The guardian does not run a validator, so a small virtual server is enough.
 - A domain name, or a subdomain, with an A record (and an AAAA record if the server has IPv6) that points at the server.
-- A private devnet RPC endpoint for the guardian. The public endpoint limits the request rate (see "Devnet" in
+- A private devnet RPC endpoint for the guardian. The public endpoint limits the request rate (see "Devnet deployment" in
   [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md)).
 - A Sepolia RPC endpoint for the relay.
 - The deployment's data directory (the market records in `markets/`, `programs.devnet.json` and the stores) and the
@@ -48,7 +48,7 @@ Run these steps as root on the server. Each step depends on the one before it.
    mkdir -p /opt/ballmark/data /opt/ballmark/keys && chown -R ballmark: /opt/ballmark && chmod 700 /opt/ballmark/keys /opt/ballmark/data
    ```
 
-3. Get the code and build the web app. The repository is private: give the server a read-only deploy key on GitHub, or
+3. Get the code and build the web app. Clone the repository (a private copy needs a read-only deploy key on GitHub), or
    copy a checkout with `rsync` (without `.keys/`, `data/` and `.env`). Set `VITE_PROGRAM_PERCOLATOR` and `VITE_PROGRAM_LIMIT_MATCHER` to the
    deployment's program ids, so that the app refuses a configuration that names other programs:
 
@@ -156,7 +156,7 @@ request.
 - `ROLLBACK FAILED` in the log or an alert: the guardian of the previous release did not get ready either. The cause
   is usually outside the code (the RPC endpoint, the disk). Fix it, then `sudo ballmark-deploy rollback <known good id>`.
 - Restart by hand only if needed: `systemctl restart ballmark-guardian`. SIGTERM is a graceful stop (running work
-  finishes within 20 s); the guardian continues an assertion, a delivery, a walk and a deficit reset from its data
+  finishes within 20 s); the guardian continues an assertion, a delivery, a fixing and a deficit reset from its data
   directory and the chain (`pnpm test:guardian-shutdown`, `pnpm test:oracle-recovery`, `pnpm test:recovery`).
 - A crank at least every 9,000 slots (about an hour) keeps trading possible. If the server is down longer, the first
   crank after it comes back restores trading.

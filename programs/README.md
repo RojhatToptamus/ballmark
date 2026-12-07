@@ -19,9 +19,7 @@ Full checksums are in `SHA256SUMS`. The binaries are not committed.
 The live devnet deployment runs these binaries. On 6 December 2026 the program data of the core
 `4wgFUSYLAbGezLQGxkyrrh6gY1EjSxDFSBUsitsLZQfG`, the LimitMatcher `BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw`, the
 EwmaOracle `8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2` and FixingFeed `5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`
-matched `SHA256SUMS`. An earlier deployment (core `Ab4UMHF7KPQzMUBohN7LzNYAADgcGCVFdvtgJFjeeizN`, LimitMatcher
-`CbDikqAgJQtiWE1epmemXPiUXCYjnJNoXMwZwAwEjVoa`) runs a previous build of the core, `9c6722fe…bc56e0` (95,232 B), with
-the changes C3, C4b and C5b that this version removes. The app does not use it.
+matched `SHA256SUMS`.
 
 ## Build
 

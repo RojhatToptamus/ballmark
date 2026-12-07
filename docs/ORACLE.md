@@ -65,7 +65,7 @@ The feed's price changes in two ways only:
 | 4 | **Settlement.** After the period (or the vote) UMA records the result. Status `APPROVED`. From here the fee is **eligible for publication** | anybody; the guardian does it | Sepolia | None |
 | 5 | **Publication.** `publish` sends one Wormhole message with market, fee, assertion time and assertion id | anybody; the guardian does it | Sepolia | None |
 | 6 | **Delivery.** The Wormhole guardians sign. The signed message is posted to the Wormhole core on Solana and handed to the feed (`Publish`) | anybody; the guardian does it | Solana | **EwmaOracle starts using the fee**: from the next crank the mark steps toward it. Status `CARRYING` |
-| 7 | **Walk.** The guardian closes the market to new positions (`maxOi = 1`), cranks every two slots, and runs the keeper after every step: losses are settled, positions below their maintenance margin are liquidated | guardian (cranks: anybody) | Solana | Every open position gains or loses `quantity × step` |
+| 7 | **Fixing.** The guardian closes the market to new positions (`maxOi = 1`), cranks every two slots, and runs the keeper after every step: losses are settled, positions below their maintenance margin are liquidated | guardian (cranks: anybody) | Solana | Every open position gains or loses `quantity × step` |
 | 8 | **End.** The mark equals the fee. `Touch` ends the fixing, the guardian restores the open-interest cap. Status `DONE` | guardian | Solana | The market is open at the new price |
 | 9 | **Internal pricing resumes** 150 slots (about one minute) after the end, when the feed is stale again | nobody | Solana | Trades move the mark again |
 
@@ -73,9 +73,9 @@ Rules that follow from the programs:
 
 - An unverified fee never touches the mark. Steps 1 to 5 change nothing on Solana.
 - Several assertions can be open at once. The feed applies verified fees in the order of their assertion times;
-  an older one that arrives late is refused. A fee that arrives during a walk replaces the target.
+  an older one that arrives late is refused. A fee that arrives during a fixing replaces the target.
 - A wrong fee that nobody disputed can only be corrected by a later true assertion.
-- If the guardian is down, anybody can do steps 4 to 6 and crank. The mark then walks with the market open and
+- If the guardian is down, anybody can do steps 4 to 6 and crank. The fixing then runs with the market open and
   without the guardian's keeper. Liquidations are permissionless too.
 - A fixing that arrives while the market is closed (before its opening, or after a deficit reset) runs on the
   closed market. The opening auction comes afterwards.
@@ -87,7 +87,7 @@ Rules that follow from the programs:
 | Crank the oracle (follower update while there is premium, a heartbeat otherwise) | none |
 | Keeper: refresh, liquidate | none |
 | Relay: assert for the operator, settle, publish, deliver | none on the result; an EVM account that pays gas and posts bonds |
-| Open-interest cap: follow the mark; close for a walk; restore | market admin |
+| Open-interest cap: follow the mark; close for a fixing; restore | market admin |
 | Opening auction: clear the resting orders, set the price in the feed (`Open`) | feed admin (the same key) |
 | Deficit reset: wind-down, Reopen | market admin |
 | Indexer and HTTP API | none |
@@ -99,8 +99,8 @@ Removed from the guardian: the oracle key, the follower formula, the carry steps
 | Parameter | Value | Why |
 |---|---|---|
 | Oracle horizon | 4,800 slots, equal to the premium decay | The mark follows trades as before |
-| Feed freshness (`maxFeedAge`) | 150 slots | The guardian touches the feed with every step of a walk; one minute of tail afterwards |
-| Challenge period | 7,200 s (UMA's default). The test deployment uses 120 s | Long enough to dispute in a demo. Use days, not hours, if real value depends on it |
+| Feed freshness (`maxFeedAge`) | 150 slots | The guardian touches the feed with every step of a fixing; one minute of tail afterwards |
+| Challenge period | 7,200 s (UMA's default). The live contract uses 300 s, the end-to-end test contract 120 s | Long enough to dispute in a demo. Use days, not hours, if real value depends on it |
 | Bond | 1,000 test tokens | The asserter loses it if a dispute succeeds; the disputer gains half |
 | Bond token on Sepolia | `0x96d738c9Fd8Ab12d92ef215FE4cbd6A07F254799` | On UMA's whitelist; anybody can mint it |
 | Escalation manager | none | Standard UMA: its vote decides a dispute |
@@ -153,16 +153,17 @@ the claims file and the EVM event cursor. A restart reads them and the chain and
 | The challenge period | Keeps the claim `UNDER_REVIEW`, sends no second assertion, settles after the period |
 | Settlement and publication by somebody else | Finds the Wormhole sequence from the contract's event; publishes nothing again |
 | Delivery, between the Wormhole post and `Publish` | Reuses the posted message and sends only `Publish` |
-| The walk, longer than the feed's freshness | Touches the feed and continues from the current mark; the keeper liquidates on the way |
+| The fixing, longer than the feed's freshness | Touches the feed and continues from the current mark; the keeper liquidates on the way |
 
 Restarts around a deficit reset are covered by `pnpm test:recovery`. A crash right after the guardian sent its own
 assertion, before it recorded it, is resolved on the next start: the event scan gives the assertion to its proposal
 (the guardian's address, fee and evidence match), so the proposal cannot be bonded twice (`tests/unit/relay.test.ts`).
-A delivered fee whose walk the guardian did not see (finished by others, superseded before the next tick, or replaced
+A delivered fee whose fixing the guardian did not see (finished by others, superseded before the next tick, or replaced
 by an opening price) is closed as `DONE` or `REJECTED` from the feed.
 
-`deploy/README.md` describes a deployment on one server with systemd and Caddy; `agents/` runs a test market maker
-that quotes only while the market trades normally, and two activity bots.
+`deploy/README.md` describes a deployment on one server with systemd and Caddy. `agents/` runs two test market makers
+and two activity bots per market. They cancel their orders while a transfer claim is active, from its assertion to the
+end of its fixing.
 
 ## Trust assumptions
 
@@ -184,23 +185,23 @@ replace the oracle and upgrade the programs.
 
 1. **The challenge period is public.** Everybody sees the asserted fee before the mark moves. Resting orders near
    the old mark can be taken by traders who expect the fixing. The market closes to new positions only when the
-   walk starts.
+   fixing starts.
 2. **A fixing arrives late**: after the challenge period, against minutes with an administrator.
 3. **A dispute on Sepolia needs UMA's test vote**, which this project cannot decide. Disputes are tested on the local
    fork only.
 4. **One guardian relays.** Nothing replaces it automatically, although anybody can.
 5. **The claim text is a first version.** UMA disputes are often about wording. Read
    `TransferFeeOracle.claimText` before using it for a real disclosure.
-6. **The feed must be touched during a walk.** If nobody touches it for 150 slots, the walk pauses until somebody
-   does.
+6. **The feed must be touched during a fixing.** If nobody touches it for 150 slots, the fixing pauses until
+   somebody does.
 7. **Leftover premium.** Premium from trades before a fixing is not cleared and moves the mark slightly after the
-   walk, as before.
+   fixing, as before.
 8. **Two upstream commits.** The core stays on its pinned commit; the oracle is built from a later one. Upstream's
    proofs do not cover patch 0002 or FixingFeed.
-9. **A walk that others finish without `Touch` stays active in the feed.** `active` is cleared only by a `Touch` sent
+9. **A fixing that others finish without `Touch` stays active in the feed.** `active` is cleared only by a `Touch` sent
    while the mark equals the fee. If cranks alone bring the mark there (for example while the guardian is down), the
    feed goes stale with `active` still set, internal pricing moves the mark away, and a later `Touch` (by anybody, or by
-   the guardian after a restart) starts the walk back to the same fee. The fee is still the latest verified one, so the
+   the guardian after a restart) starts a new fixing to the same fee. The fee is still the latest verified one, so the
    positions are re-priced to it again. A program change would be needed to end the fixing at the first crossing.
 10. **`Open` does not check that no fixing is active.** A fee delivered between the guardian's check of the feed and
     its `Open` transaction is overwritten by the opening price and can never apply. The guardian's own relay delivers
