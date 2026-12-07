@@ -1,4 +1,4 @@
-// Wallet UI state shared by the provider, the connect dialog and every "Connect wallet" action. A module of its
+// Wallet UI state shared by the provider, the sign-in dialog and every "Sign in" action. A module of its
 // own, so that the provider and the dialog do not import each other.
 import type { WalletError } from "@solana/wallet-adapter-base";
 import { createContext, useContext } from "react";

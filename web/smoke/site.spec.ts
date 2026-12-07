@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { price, units } from "../src/lib/format";
 
 // What a visitor sees on the deployed site, read only: the release, the markets index, the market page with its
-// headline price, order book and chart (the opening auction before the opening), the transfers page, a test wallet that connects without funds, and no
+// headline price, order book and chart (the opening auction before the opening), the transfers page, a test account that signs in without funds, and no
 // script error on the way. The market's phase decides what the headline shows.
 
 const expectSha = process.env.EXPECT_SHA;
@@ -86,12 +86,12 @@ test("the transfers page, the documentation and an unknown route render", async 
   expect(errors).toEqual([]);
 });
 
-test("a test wallet connects without funds; nothing is sent", async ({ page, request }) => {
+test("a test account signs in without funds; nothing is sent", async ({ page, request }) => {
   const errors = watchErrors(page);
   const config = (await (await request.get("/api/config")).json()) as PublicConfig;
   await page.goto(`/markets/${config.market.slug}`);
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue with a test account" }).click();
   await expect(page.getByRole("button", { name: /^Wallet [1-9A-HJ-NP-Za-km-z]{32,44}$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Get test funds" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Trade" })).toBeVisible();

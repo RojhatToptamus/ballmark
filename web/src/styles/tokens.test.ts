@@ -109,6 +109,13 @@ describe("color tokens", () => {
         expect(Math.abs(color(vars, fill).l - color(vars, surface).l), `${fill} on ${surface}`).toBeGreaterThanOrEqual(0.025);
     });
 
+    // The selected Long or Short segment sits on the switch's track (--fill), and the phone's side buttons sit on the
+    // panel. Its tint is one lightness step apart from both, so the selected side does not depend on hue alone.
+    it.each(["--long-tint", "--short-tint"])(`${theme}: %s stands out from the track and the panel`, (tint) => {
+      for (const surface of ["--fill", "--surface-panel", "--surface-overlay"])
+        expect(Math.abs(color(vars, tint).l - color(vars, surface).l), `${tint} on ${surface}`).toBeGreaterThanOrEqual(0.025);
+    });
+
     it(`${theme}: every color is inside sRGB`, () => {
       const out = Object.keys(vars).filter((k) => /^oklch\(/.test(resolve(vars, k)) && !inGamut(color(vars, k)));
       expect(out).toEqual([]);
@@ -174,7 +181,7 @@ describe("components use tokens", () => {
   });
 
   // Tokens set at run time by a component's inline style, not in tokens.css.
-  const inline = new Set(["--lines"]);
+  const inline = new Set(["--lines", "--swipe"]);
   const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   it.each(Object.keys(modules))("%s uses only tokens that tokens.css defines", (file) => {
     const css = rules(modules[file]);

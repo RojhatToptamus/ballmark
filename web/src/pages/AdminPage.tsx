@@ -33,7 +33,7 @@ function OperatorGate({ children }: { children: ReactNode }) {
         <SignIn />
       ) : session.isError ? (
         <div className={s.section}>
-          <Failure title="Sign-in unavailable">{describeFailure(session.error)}</Failure>
+          <Failure title="Operator sign-in unavailable">{describeFailure(session.error)}</Failure>
         </div>
       ) : (
         <div className={s.section}>
@@ -77,7 +77,7 @@ function SignIn() {
   return (
     <section className={s.section} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className={s.sectionTitle}>
-        Sign in
+        Operator sign-in
       </h2>
       <form className={a.fields} onSubmit={submit}>
         <div className={s.form}>
@@ -99,7 +99,7 @@ function SignIn() {
         )}
         <div className={s.row}>
           <Button type="submit" variant="primary" loading={login.isPending} disabled={!username.trim() || !password}>
-            Sign in
+            Sign in as operator
           </Button>
         </div>
       </form>

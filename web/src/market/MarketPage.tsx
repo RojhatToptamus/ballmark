@@ -240,7 +240,7 @@ function TradeBar({ onOpen }: { onOpen: (side: TicketSide) => void }) {
   // ticket, whose main button sends the transaction and shows its cost.
   if (setup.next !== "ready" && setup.next !== null) {
     const step =
-      setup.next === "connect" ? { label: "Connect wallet", run: openConnect }
+      setup.next === "connect" ? { label: "Sign in", run: openConnect }
       : setup.next === "funds" ? { label: "Get test funds", run: () => faucet.mutate() }
       : setup.next === "account" ? { label: "Create trading account", run: () => onOpen("long") }
       : { label: "Deposit test USDC", run: () => openFunds("deposit") };

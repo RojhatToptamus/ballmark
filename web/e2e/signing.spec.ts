@@ -12,8 +12,8 @@ const toastOf = (page: Page, title: string) => page.getByRole("region", { name: 
 
 async function connectFunded(page: Page) {
   await gotoMarket(page);
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue with a test account" }).click();
   await getTestFunds(page);
   await expect(ticketOf(page).getByRole("button", { name: "Create trading account" })).toBeEnabled({ timeout: 30_000 });
 }

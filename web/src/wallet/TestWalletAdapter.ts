@@ -1,6 +1,6 @@
 // A wallet whose key lives in this browser's localStorage. Offered only on a local validator and on devnet
-// (see lib/network.ts), labelled as a test wallet everywhere, and resettable. Anyone with access to this browser
-// profile can read the key, which is acceptable only because test-network funds have no value.
+// (see lib/network.ts), shown as a "test account" everywhere in the interface, and resettable. Anyone with access to
+// this browser profile can read the key, which is acceptable only because test-network funds have no value.
 // With "Ask before signing" on, every signature waits for the user's answer in an approval prompt, as a browser
 // wallet's own prompt would. The prompt belongs to this app's page, so it is a convenience, not a security control.
 import {

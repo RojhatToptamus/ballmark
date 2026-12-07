@@ -1,6 +1,6 @@
 /* Segmented control (DESIGN.md 0.6): the one pattern for a mode or a range inside a component. A filled track and a
    raised thumb; nested radius = track radius minus the 2 px inset. The side tone tints the selected segment (Long,
-   Short): solid side colors are for the ticket's final action only. */
+   Short) with the same tokens as the phone's side buttons: solid side colors are for the ticket's final action only. */
 .group {
   display: inline-flex;
   align-items: stretch;
@@ -67,13 +67,15 @@
   box-shadow: var(--shadow-raised);
 }
 
-/* The selected side is the same raised thumb as every selected segment, in the side's color. A tint on the track
-   would have almost the track's own lightness and could be told apart by hue alone. */
+/* The selected side is the raised thumb in the side's tint and text color, in both themes and at every width. The
+   tints stand one lightness step apart from the track (tokens.test.ts), so the side does not depend on hue alone. */
 .option[aria-checked="true"][data-tone="long"] {
+  background: var(--long-tint);
   color: var(--positive);
 }
 
 .option[aria-checked="true"][data-tone="short"] {
+  background: var(--short-tint);
   color: var(--negative);
 }
 

@@ -1,4 +1,7 @@
-/* Toasts (DESIGN.md 0.5, 0.7): the overlay surface, bottom right, bottom center on phones, at most three. Enter 240 ms, leave by unmount. */
+/* Toasts (DESIGN.md 0.5, 0.7): the overlay surface with its edge and shadow, bottom right, the full width between the
+   gutters on phones, at most three. Body text size. The status is the icon's color; the rest of the toast stays
+   neutral. Enter 240 ms, leave by unmount. On a touch screen a horizontal swipe dismisses a toast (Toasts.tsx sets
+   --swipe while the finger moves). */
 .region {
   position: fixed;
   right: var(--gutter);
@@ -23,12 +26,21 @@
   background: var(--surface-overlay);
   box-shadow: var(--shadow-overlay);
   pointer-events: auto;
+  /* Vertical panning stays with the page; a horizontal swipe belongs to the toast. */
+  touch-action: pan-y;
+  transform: translateX(var(--swipe, 0));
+  transition: transform var(--dur-3) var(--ease-out);
   animation: toast-in var(--dur-4) var(--ease-out);
+}
+
+/* The toast follows the finger without delay. */
+.toast[data-swiping] {
+  transition: none;
 }
 
 .toast[data-leaving] {
   opacity: 0;
-  transform: translateY(var(--exit-shift));
+  transform: translate(var(--swipe, 0), var(--exit-shift));
   pointer-events: none;
   transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out);
 }
@@ -83,6 +95,7 @@
 }
 
 .close {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -93,6 +106,15 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--icon);
+}
+
+/* The close button keeps its size in the head; on a touch screen its target grows to the touch minimum. */
+@media (pointer: coarse) {
+  .close::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--control-xs) - var(--touch-min)) / 2);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -106,20 +128,10 @@
 .body,
 .links {
   padding-left: calc(var(--icon-sm) + var(--space-2));
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
 }
 
 .step {
   color: var(--text-3);
-}
-
-.toast[data-tone="positive"] .step {
-  color: var(--positive);
-}
-
-.toast[data-tone="negative"] .step {
-  color: var(--negative);
 }
 
 .body {
