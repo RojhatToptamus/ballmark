@@ -181,7 +181,7 @@ describe("components use tokens", () => {
   });
 
   // Tokens set at run time by a component's inline style, not in tokens.css.
-  const inline = new Set(["--lines"]);
+  const inline = new Set(["--lines", "--swipe"]);
   const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   it.each(Object.keys(modules))("%s uses only tokens that tokens.css defines", (file) => {
     const css = rules(modules[file]);

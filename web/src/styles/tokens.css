@@ -35,10 +35,10 @@
   /* Overlays for transparent controls (ghost buttons, rows, menu items). */
   --surface-hover: oklch(0.200 0.012 255 / 0.05);
   --surface-active: oklch(0.200 0.012 255 / 0.09);
-  /* Lines remain in four places only (0.5): the navbar edge, the tab indicator, a dark overlay's edge, a sticky
-     dialog footer. */
+  /* Lines remain in four places only (0.5): the navbar edge, the tab indicator, an overlay's edge, a sticky dialog
+     footer. An overlay (a toast, a menu, a popover) can float over a white panel, so its edge shows in both themes. */
   --line: var(--gray-6);
-  --line-overlay: transparent;
+  --line-overlay: oklch(0.200 0.012 255 / 0.10);
   --icon: var(--gray-9);
   --text-3: var(--gray-10);
   --text-2: var(--gray-11);

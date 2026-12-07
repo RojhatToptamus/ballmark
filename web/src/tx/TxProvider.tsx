@@ -10,6 +10,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { explorerUrl } from "../lib/network";
 import { CONFIG_MISMATCH, useNetwork } from "../network/NetworkProvider";
 import { Check, Close, Warning } from "../ui/icons";
+import { useSwipeToDismiss } from "./swipe";
 import s from "./Toasts.module.css";
 
 export interface TxJob {
@@ -95,7 +96,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
       if (mismatch) throw new Error(mismatch);
       // The configuration's accounts must match the chain (verifyChainConfig) before anything is built or signed.
       if (!chainCheck?.ok) throw new Error(chainCheck ? `${CONFIG_MISMATCH}.` : "The deployment has not been checked against the chain yet. Try again in a moment.");
-      if (!connection || !publicKey) throw new Error("Connect a wallet first.");
+      if (!connection || !publicKey) throw new Error("Sign in first.");
       if (!signTransaction) throw new Error("This wallet cannot sign transactions.");
       if (wallet && !wallet.adapter.supportedTransactionVersions?.has(0)) throw new Error("This wallet cannot sign version 0 transactions, which Ballmark uses. Use another wallet.");
       const signer: WalletSigner = { publicKey, signTransaction };
@@ -138,7 +139,10 @@ export function TxProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** One toast. A finished success leaves after six seconds, paused while the pointer or focus is on it. */
+/**
+ * One toast. A finished success leaves after six seconds, paused while the pointer or focus is on it. The close button
+ * dismisses it, and on a touch screen so does a sideways swipe.
+ */
 function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () => void; link: (sig: string) => string | null }) {
   const [held, setHeld] = useState(false);
   const autoDismiss = t.kind === "notice" ? t.tone !== "negative" : t.step === "confirmed";
@@ -147,11 +151,13 @@ function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () 
     const timer = setTimeout(onDismiss, DISMISS_MS);
     return () => clearTimeout(timer);
   }, [autoDismiss, held, onDismiss]);
+  const swipe = useSwipeToDismiss(onDismiss);
   const hold = { onPointerEnter: () => setHeld(true), onPointerLeave: () => setHeld(false), onFocus: () => setHeld(true), onBlur: () => setHeld(false) };
+  const frame = { ...hold, ...swipe.handlers, style: swipe.style, "data-swiping": swipe.swiping || undefined, "data-leaving": t.leaving || undefined };
 
   if (t.kind === "notice")
     return (
-      <div className={s.toast} data-tone={t.tone} data-leaving={t.leaving || undefined} role={t.tone === "negative" ? "alert" : undefined} {...hold}>
+      <div className={s.toast} data-tone={t.tone} role={t.tone === "negative" ? "alert" : undefined} {...frame}>
         <div className={s.head}>
           <span className={s.icon} aria-hidden="true">{t.tone === "negative" ? <Warning /> : <Check />}</span>
           <p className={s.title}>{t.title}</p>
@@ -175,7 +181,7 @@ function ToastView({ toast: t, onDismiss, link }: { toast: Toast; onDismiss: () 
   const done = DONE.includes(t.step);
   const bad = t.step === "failed" || t.step === "expired";
   return (
-    <div className={s.toast} data-step={t.step} data-tone={t.step === "confirmed" ? "positive" : bad ? "negative" : undefined} data-leaving={t.leaving || undefined} role={bad ? "alert" : undefined} {...hold}>
+    <div className={s.toast} data-step={t.step} data-tone={t.step === "confirmed" ? "positive" : bad ? "negative" : undefined} role={bad ? "alert" : undefined} {...frame}>
       <div className={s.head}>
         <span className={s.icon} aria-hidden="true">{t.step === "confirmed" ? <Check /> : bad ? <Warning /> : <span className={s.spinner} />}</span>
         <p className={s.title}>{t.title}</p>
