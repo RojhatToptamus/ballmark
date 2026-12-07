@@ -175,6 +175,24 @@ test("health: error loop, low SOL, and the maker expected but not quoting for mo
   assert.match(h({ lastRoundAt: t0 + 400_000 }).problems.join(), /no round for 200 s/);
 });
 
+test("health: an unfunded agent fails health only when it is expected to act; an idle one waits for funding", () => {
+  const t0 = Date.parse("2026-12-06T12:00:00.000Z");
+  const shared = (phase: "PRE_OPENING" | "OPEN") => ({ guardian: { phase, activeClaim: false }, feedActive: false, book: [] });
+  const maker = (id: string, lamports: bigint): HealthAgent => ({ id, kind: "market-maker", operator: "active", state: "running", blockedReason: null,
+    failedRounds: 0, lamports, oracleAgeSlots: 10n, quoting: false });
+  const agents = [maker("m-maker-a", 50_000_000n), maker("m-maker-b", 0n)];
+  const h = (phase: "PRE_OPENING" | "OPEN") =>
+    healthOf({ now: t0 + 600_000, startedAt: t0, lastRoundAt: t0 + 595_000, roundMs: 10_000, shared: shared(phase), makerNotQuotingSince: null, agents });
+
+  const pre = h("PRE_OPENING");
+  assert.equal(pre.ok, true, pre.problems.join());
+  assert.equal(pre.marketMaker.reason, "the market phase is PRE_OPENING; m-maker-b waiting for funding (SOL below 0.005)");
+  const open = h("OPEN");
+  assert.equal(open.ok, false);
+  assert.deepEqual(open.problems, ["m-maker-b: SOL below 0.005"]);
+  assert.doesNotMatch(open.marketMaker.reason, /waiting for funding/);
+});
+
 test("a market's roster: two makers and two bots, ids prefixed with the slug, makers running and bots paused", async () => {
   const { marketRoster } = await import("../src/roster.ts");
   const defs = marketRoster("brindlemoor", () => Keypair.generate());

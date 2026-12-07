@@ -260,24 +260,27 @@ export function healthOf(i: { now: number; startedAt: number; lastRoundAt: numbe
   if (i.lastRoundAt === null) return startingHealth(i.startedAt, i.agents.filter((a) => a.kind === "activity-bot").map((a) => a.id));
   const problems: string[] = [], grace = i.now - i.startedAt < HEALTH_GRACE_MS;
   if (i.now - i.lastRoundAt > 3 * i.roundMs + 60_000) problems.push(`no round for ${Math.round((i.now - i.lastRoundAt) / 1000)} s`);
+  const why = (a: HealthAgent) => notExpectedReason(i.shared?.guardian ?? null, i.shared?.feedActive ?? null, a.oracleAgeSlots, a.operator);
+  const poor = (a: HealthAgent) => a.lamports !== null && a.lamports < MIN_SOL_LAMPORTS;
   for (const a of i.agents) {
     if (a.failedRounds >= ERROR_LOOP_ROUNDS) problems.push(`${a.id}: ${a.failedRounds} failed rounds in a row`);
-    // a paused agent does not act, so its SOL does not matter
-    if (a.operator !== "paused" && a.lamports !== null && a.lamports < MIN_SOL_LAMPORTS) problems.push(`${a.id}: SOL below 0.005`);
+    // SOL matters only to an agent that should act now; an idle one waits for funding (see `funding` below)
+    if (poor(a) && why(a) === null) problems.push(`${a.id}: SOL below 0.005`);
   }
-  const why = (a: HealthAgent) => notExpectedReason(i.shared?.guardian ?? null, i.shared?.feedActive ?? null, a.oracleAgeSlots, a.operator);
+  /** Information, not a problem: an idle agent whose SOL is below the minimum. */
+  const funding = (a: HealthAgent) => (poor(a) && why(a) !== null ? `; ${a.id} waiting for funding (SOL below 0.005)` : "");
   const m = i.agents.find((a) => a.kind === "market-maker");
   let marketMaker = { quoting: false, expected: false, reason: "no market maker" };
   if (m) {
     const no = why(m);
     marketMaker = { quoting: m.quoting, expected: no === null,
-      reason: no ?? (m.quoting ? "the maker is quoting" : `the maker has no resting orders${m.blockedReason ? `: ${m.blockedReason}` : ""}`) };
+      reason: (no ?? (m.quoting ? "the maker is quoting" : `the maker has no resting orders${m.blockedReason ? `: ${m.blockedReason}` : ""}`)) + i.agents.filter((a) => a.kind === "market-maker").map(funding).join("") };
     if (!grace && marketMaker.expected && !m.quoting && i.makerNotQuotingSince !== null && i.now - i.makerNotQuotingSince > NOT_QUOTING_MS)
       problems.push(`${m.id}: expected to quote but not quoting for ${Math.round((i.now - i.makerNotQuotingSince) / 1000)} s (${marketMaker.reason})`);
   }
   const activity = i.agents.filter((a) => a.kind === "activity-bot").map((a) => {
     const no = why(a), active = a.state === "running";
-    return { id: a.id, active, expected: no === null, reason: no ?? (active ? "the bot is running" : `the bot is ${a.state}${a.blockedReason ? `: ${a.blockedReason}` : ""}`) };
+    return { id: a.id, active, expected: no === null, reason: (no ?? (active ? "the bot is running" : `the bot is ${a.state}${a.blockedReason ? `: ${a.blockedReason}` : ""}`)) + funding(a) };
   });
   return { ok: problems.length === 0, problems, marketMaker, activity, startedAt: at(i.startedAt)!, lastRoundAt: at(i.lastRoundAt) };
 }
