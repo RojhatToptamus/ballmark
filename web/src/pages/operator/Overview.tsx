@@ -66,7 +66,7 @@ function SignOut() {
   });
   return (
     <Button size="sm" loading={logout.isPending} onClick={() => logout.mutate()}>
-      Sign out
+      Sign out as operator
     </Button>
   );
 }
