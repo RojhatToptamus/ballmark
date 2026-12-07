@@ -37,13 +37,15 @@ test("three errors within the window move to the next endpoint, also with answer
   install({ [A]: "429", [B]: "up", [C]: "up" });
   const log: string[] = [], f = rpcFailover(endpoints(), { log: (m) => log.push(m) });
   try {
-    await call(f.fetch); await call(f.fetch);
+    assert.equal(await call(f.fetch), 200, "the failed request is answered by the next endpoint");
+    await call(f.fetch);
     states[A] = "up"; await call(f.fetch); await call(f.fetch); states[A] = "429";
     assert.equal(f.level(), "primary");
     await call(f.fetch);
     assert.equal(f.level(), "secondary");
+    assert.equal(hits[B].length, 3, "three retries, one per failed request");
     assert.equal(await call(f.fetch), 200);
-    assert.equal(hits[B].length, 1);
+    assert.equal(hits[B].length, 4);
     assert.match(log[0], /^RPC primary → secondary: 3 errors within 60 s, the last HTTP 429$/);
   } finally { f.stop(); globalThis.fetch = real; }
   install({ [A]: "429", [B]: "up", [C]: "up" });
@@ -123,4 +125,23 @@ test("an endpoint whose probe answers but whose other calls fail is tried less a
     assert.ok(climbs >= 2 && climbs <= 6, `${climbs} climbs in 700 ms (a fixed 20 ms probe would give about 30)`);
     assert.ok(log.some((m) => /next probe in 0\.16 s$/.test(m)), log.join("\n"));
   } finally { f.stop(); globalThis.fetch = real; }
+});
+
+test("a failed request is retried once on the next endpoint only; a transaction's pinned fetch is never retried elsewhere", async () => {
+  install({ [A]: "429", [B]: "429", [C]: "up" });
+  const f = rpcFailover(endpoints());
+  try {
+    assert.equal(await call(f.fetch), 429, "the next endpoint's answer, even when it fails too");
+    assert.deepEqual([hits[A]?.length, hits[B]?.length, hits[C]?.length], [1, 1, undefined]);
+    assert.equal(await call(f.pin()), 429);
+    assert.deepEqual([hits[A].length, hits[B].length], [2, 1], "no retry of the pinned fetch");
+    states[A] = "up";
+    assert.equal(await call(f.fetch, "sendTransaction"), 200, "a simulation failure (-32002) is an answer, not retried");
+    assert.equal(hits[B].length, 1);
+  } finally { f.stop(); globalThis.fetch = real; }
+  install({ [A]: "down", [B]: "up", [C]: "up" });
+  const g = rpcFailover(endpoints());
+  try {
+    assert.equal(await call(g.fetch), 200, "an unreachable endpoint is retried on the next one");
+  } finally { g.stop(); globalThis.fetch = real; }
 });
