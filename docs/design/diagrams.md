@@ -164,7 +164,7 @@ Diagrams, captions, the README and the documentation use the same names, written
 | Operator, Anyone, Trader | Admin, permissionless user, user |
 | mark, transfer fee, fixing | price (for the mark), valuation |
 
-Prices are in US dollars: "$10 million", "a mark of 10.00". Name euros only for the one older market that uses them.
+Prices are in US dollars: "$10 million", "a mark of 10.00".
 
 Captions follow the plain-English rules of the documentation: one or two sentences, active voice, simple tenses,
 at most 25 words per sentence. A caption says what the reader learns from the figure, not what it shows ("Trades,

@@ -11,13 +11,10 @@
 //   6. opening          — uniform-price auction over resting orders; the admin sets the price in the feed of the
 //                         closed, empty market
 //   7. deficit exit     — wind-down, force-close, reopen closed (maxOi = 1); trading resumes only with a new opening
-//   7b. retirement      — the operator retires a test market: closed to new positions (maxOi = 1) for good; holders
-//                         close and withdraw as usual, and the crank and the keeper keep running
 //   8. indexer          — keeps this market's on-chain history in the store (indexer.ts)
 // Everything financial happens in on-chain instructions; this service only decides which ones to send.
 // With the admin key it can close the market, set the opening price of an empty market and, through the core's
 // UpdateMarketAuth, replace the oracle authority (see README, "Trust assumptions").
-import fs from "fs";
 import { errorText, redactUrls } from "../redact.ts";
 import path from "path";
 import { Connection, Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
@@ -49,32 +46,11 @@ interface State {
   opened: boolean; openingPrice?: string;
   opening?: { price: string; matchedQty: string; fromMark: string; startedSlot: string; steps: number };
   deficitReset?: { startedSlot: string; windDown?: boolean };
-  /** The operator retired this test market (retire()): it stays closed to new positions. Nobody's position is closed by
-   *  it: holders close and withdraw as usual. */
-  retired?: boolean;
   /** A fixing this guardian is carrying out: the feed's price and assertion when it started. */
   fixing?: { price: string; assertionId: string | null; fromMark: string; startedSlot: string; steps: number; closed: boolean };
   afterReset?: boolean;
 }
 type OpenLeg = { pubkey: PublicKey; p: L.Portfolio; leg: L.Leg };
-
-/** A state file of the older per-cluster format names no market. Its events and deficit-reset progress move into this
- *  market's store only when it was last written after the market was created (`writtenAfter`, ms); whether the market
- *  is open is never taken from it. Returns the adopted part, or null. */
-export function adoptLegacyState(dataDir: string, store: Store, writtenAfter: number): Pick<State, "openingPrice" | "deficitReset"> | null {
-  const file = path.join(dataDir, `guardian-state.${CLUSTER}.json`);
-  if (!fs.existsSync(file)) return null;
-  if (fs.statSync(file).mtimeMs < writtenAfter) {
-    console.log(`[guardian] ${file} (older per-cluster format) was last written before this market was created; it is left as it is`);
-    return null;
-  }
-  const old = JSON.parse(fs.readFileSync(file, "utf8")) as State & { events?: { at: string; slot: string; kind: string; detail: string; sig?: string }[] };
-  store.atomic(() => (old.events ?? []).forEach((e, n) => store.addEvent({ type: "guardian", level: "info", id: `legacy:${n}`, at: e.at, slot: Number(e.slot),
-    signature: e.sig?.split(" ")[0] ?? null, message: `${e.kind}: ${e.detail}` })));
-  fs.renameSync(file, `${file}.migrated`);
-  console.log(`[guardian] adopted ${file} (older per-cluster format) into this market's store and renamed it ${path.basename(file)}.migrated`);
-  return { openingPrice: old.openingPrice, deficitReset: old.deficitReset };
-}
 
 /** What the keeper knows about its own liquidation: the position before, and the opposite side's ADL index before
  *  and after, from a simulation of the liquidation. */
@@ -99,7 +75,7 @@ export class Guardian {
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
-  private dataDir: string; private acc: OracleSetup;
+  private acc: OracleSetup;
   /** Progress of the loop, for GET /health: the last tick that completed and the last failure. */
   health: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null } = { lastTickAt: null, lastTickSlot: null, lastError: null };
   /** Test hook: with the keeper off, losses can outgrow collateral, which is how deficit mode arises. */
@@ -114,7 +90,6 @@ export class Guardian {
     this.lockFile = path.join(dataDir, `guardian-${market}.lock`);
     this.store = new Store(path.join(dataDir, `store.${CLUSTER}.${market}.sqlite`));
     this.store.claimStateVersion();
-    this.dataDir = dataDir;
     this.state = this.store.meta<State>("guardian") ?? { opened: false };
     this.save();
     // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
@@ -294,19 +269,7 @@ export class Guardian {
     try { return await fn(); } finally { this.busy = false; }
   }
 
-  /** Files of the older per-cluster format are taken over on the first tick, when the market's state on chain is known. */
-  private adoptLegacy(mk: L.Market) {
-    if (this.store.meta<boolean>("legacyChecked")) return;
-    const writtenAfter = Date.parse(this.d.createdAt);
-    // positions above one raw unit exist only after an opening; maxOi is 1 before the opening and during a fixing
-    const opened = mk.maxOi > 1n || mk.oiLong > 1n || mk.oiShort > 1n;
-    const old = adoptLegacyState(this.dataDir, this.store, writtenAfter);
-    if (old) { this.state = { ...this.state, ...old, opened }; this.save(); }
-    this.store.setMeta("legacyChecked", true);
-  }
-
   private async step(data: Buffer, mk: L.Market, slot: bigint) {
-    this.adoptLegacy(mk);
     if (mk.status === L.STATUS.WINDDOWN) return await this.continueDeficitReset(mk, slot);
     if (mk.status !== L.STATUS.ACTIVE) return;
     // Active while a reset is recorded: either Reopen landed and its bookkeeping was lost (a restart right after the
@@ -423,7 +386,6 @@ export class Guardian {
    *  nothing opens a market by itself. */
   open(opts: { atMark?: boolean } = {}): Promise<Clearing> { return this.exclusive(() => this.openNow(opts.atMark === true)); }
   private async openNow(atMark: boolean): Promise<Clearing> {
-    if (this.state.retired) throw new RequestError("the market is retired; it does not open again", 409);
     if (this.state.opened) throw new RequestError("market is already open", 409);
     if (this.state.opening) throw new RequestError("the opening is in progress", 409);
     if (this.state.deficitReset) throw new RequestError("a deficit reset is in progress", 409);
@@ -479,24 +441,6 @@ export class Guardian {
     await this.record({ type: "market_opened", price: price.toString(), matchedQty: matchedQty.toString() }, sig ?? capSig);
   }
 
-  /** Retire a test market (operator): close it to new positions for good (maxOi = 1, as during a fixing walk). No
-   *  position is closed by it: holders close against resting orders and withdraw as usual, and the crank and the keeper
-   *  keep running, so the oracle stays fresh. Allowed for a market of a fictional player only. */
-  retire(): Promise<void> {
-    return this.exclusive(async () => {
-      if (!this.d.player.fictional) throw new RequestError("only a market of a fictional player can be retired", 409);
-      if (this.state.retired) throw new RequestError("the market is already retired", 409);
-      if (this.state.opening || this.state.fixing || this.state.deficitReset || (await this.feed()).active)
-        throw new RequestError("an opening, a transfer fixing or a deficit reset is in progress; retire the market when it has finished", 409);
-      const mk = await this.client.market();
-      const sig = mk.maxOi === 1n ? null : await this.setMaxOi("retire: SetMaxOi 1", 1n);
-      // not opened: the guardian never restores the cap, and a fixing leaves it closed
-      this.state = { ...this.state, opened: false, retired: true };
-      this.save();
-      await this.record({ type: "guardian", level: "info" }, sig, "The operator retired this test market. New positions are off for good. Open positions stay: their holders can close them and withdraw their collateral as usual.");
-    });
-  }
-
   /** Opening auction for GET /auction: the indicative clearing on the current books before the opening. */
   /** `client`: the connection to read with (the API passes its own, so that its reads never delay the guardian). */
   async auction(client: Client = this.client): Promise<AuctionState> {
@@ -549,7 +493,7 @@ export class Guardian {
     await this.record({ type: "deficit", stage: "reset_done" }, sig);
   }
 
-  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, retirement, a fixing in progress,
+  /** Phase as published in GET /state. Precedence: on-chain status, deficit mode, a fixing in progress,
    *  opening. An assertion on UMA that is not yet a fixing does not change the phase: the market is open and trades as
    *  usual (GET /state names it in `activeClaimId`). */
   phase(mk: L.Market, deficit: boolean): MarketPhase {
@@ -557,7 +501,6 @@ export class Guardian {
     if (mk.status === L.STATUS.RESOLVED) return "RESOLVED";
     if (mk.status === L.STATUS.TOMBSTONED) return "TOMBSTONED";
     if (deficit) return "DEFICIT";
-    if (this.state.retired) return "RETIRED";
     // a fixing on a market that is not open (before the opening, or one that a deficit reset interrupted) is shown
     if (this.state.fixing) return "FIXING_CARRYING";
     return this.state.opened ? "OPEN" : "PRE_OPENING";

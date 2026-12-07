@@ -70,9 +70,8 @@ chain.keepLog = false;
 const fmt = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 console.log(`Ballmark LOCALNET DEMO on ${RPC}. Every step below is a real transaction on the local validator.\n`);
 
-// 1. a fresh, closed market. Per-cluster state files of an older version would be adopted by the new market.
+// 1. a fresh, closed market.
 fs.mkdirSync(DATA, { recursive: true });
-for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 // With --uma: a fork of Sepolia with the TransferFeeOracle contract, which the market's feed is bound to.
 let fork: Fork | null = null, evm: EvmOracle | null = null, fromBlock: number | null = null;
 if (values.uma) {

@@ -7,14 +7,14 @@ import { Keypair, PublicKey, LAMPORTS_PER_SOL, SystemProgram, TransactionInstruc
 import { ACCOUNT_SIZE, MINT_SIZE, TOKEN_PROGRAM_ID, createInitializeAccount3Instruction, createInitializeMint2Instruction } from "@solana/spl-token";
 import { Chain } from "./chain.ts";
 import * as L from "./percolator/index.ts";
-import { CLUSTER, DATA, DEPLOYMENT, ELF_DIR, IS_LOCAL, LOCAL_TEST_EMITTER, marketParams, ORACLE, PROGRAMS_FILE, RPC } from "./config.ts";
+import { CLUSTER, DATA, ELF_DIR, IS_LOCAL, LOCAL_TEST_EMITTER, marketParams, ORACLE, PROGRAMS_FILE, RPC } from "./config.ts";
 import * as O from "./oracle/programs.ts";
 import type { PlayerInfo } from "./sdk/api-types.ts";
 import type { ChainConfig } from "./sdk/config.ts";
 import { requirePrivateFile, writeFileAtomic } from "./files.ts";
 
 export interface Deployment {
-  /** The market's key in app URLs and API routes. A record written before slugs existed uses its market id. */
+  /** The market's key in app URLs and API routes. */
   slug: string;
   rpc: string; createdAt: string;
   /** Facts the operator entered at market creation. Never a valuation. */
@@ -40,35 +40,31 @@ export const chainConfigOf = (d: Deployment): ChainConfig => ({
   mintDecimals: L.COLLATERAL_DECIMALS, vault: d.vault, market: d.market, marketId: d.marketId,
 });
 
-export function saveDeployment(d: Deployment, file = DEPLOYMENT) {
+export function saveDeployment(d: Deployment, file: string) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const o: any = { ...d, marketId: d.marketId.toString(), oracle: d.oracle && { ...d.oracle }, testOracleKey: d.testOracleKey && [...d.testOracleKey.secretKey] };
   for (const k of PK_FIELDS) o[k] = d[k].toBase58();
   if (d.oracle) for (const k of ORACLE_PK_FIELDS) o.oracle[k] = d.oracle[k].toBase58();
   writeFileAtomic(file, JSON.stringify(o, null, 1), { mode: 0o600 });
 }
-export function loadDeployment(file = DEPLOYMENT): Deployment {
+export function loadDeployment(file: string): Deployment {
   if (!fs.existsSync(file)) throw new Error(`no deployment at ${file}; run "pnpm bootstrap" first`);
   requirePrivateFile(file, "deployment record", { fix: true });
   const o = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (Array.isArray(o.oracle)) throw new Error(`${file} describes a market whose oracle is a key held by the guardian. This version runs markets with the on-chain oracle only; create a new market with "pnpm bootstrap"`);
   for (const k of PK_FIELDS) o[k] = new PublicKey(o[k]);
   if (o.oracle) for (const k of ORACLE_PK_FIELDS) o.oracle[k] = new PublicKey(o.oracle[k]);
-  // records written before player metadata existed store only the name
-  const player: PlayerInfo = typeof o.player === "string" ? { name: o.player, club: null, position: null, fictional: false } : { ...o.player, fictional: o.player.fictional === true };
-  return { ...o, slug: o.slug ?? String(o.marketId), player, marketId: BigInt(o.marketId), oracle: o.oracle ?? null, testOracleKey: o.testOracleKey ? Keypair.fromSecretKey(Uint8Array.from(o.testOracleKey)) : undefined };
+  return { ...o, marketId: BigInt(o.marketId), oracle: o.oracle ?? null, testOracleKey: o.testOracleKey ? Keypair.fromSecretKey(Uint8Array.from(o.testOracleKey)) : undefined };
 }
 
-/** Records of the markets created with a base deployment: one file per market, data/markets/<slug>.<cluster>.json. */
+/** The market records: one file per market, data/markets/<slug>.<cluster>.json. The guardian runs every market here. */
 export const MARKETS_DIR = path.join(DATA, "markets");
 export const marketFile = (slug: string) => path.join(MARKETS_DIR, `${slug}.${CLUSTER}.json`);
 
-/** Every market of this cluster: the first deployment's record, then the others in the order they were created. */
+/** Every market of this cluster, in the order they were created. */
 export function loadDeployments(): Deployment[] {
   const suffix = `.${CLUSTER}.json`;
-  const others = fs.existsSync(MARKETS_DIR) ? fs.readdirSync(MARKETS_DIR).filter((f) => f.endsWith(suffix)).map((f) => loadDeployment(path.join(MARKETS_DIR, f))) : [];
-  const all = [...(fs.existsSync(DEPLOYMENT) ? [loadDeployment()] : []), ...others.sort((a, b) => a.createdAt.localeCompare(b.createdAt))];
-  if (!all.length) throw new Error(`no deployment at ${DEPLOYMENT} or in ${MARKETS_DIR}; run "pnpm bootstrap" first`);
+  const all = (fs.existsSync(MARKETS_DIR) ? fs.readdirSync(MARKETS_DIR).filter((f) => f.endsWith(suffix)).map((f) => loadDeployment(path.join(MARKETS_DIR, f))) : [])
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (new Set(all.map((d) => d.slug)).size !== all.length) throw new Error("two market records have the same slug");
   return all;
 }
@@ -108,7 +104,8 @@ export async function deployPrograms(chain: Chain, say: (s: string) => void = co
  *  fees from one EVM contract (TRANSFER_FEE_ORACLE; on localnet the test emitter if unset) and opening prices from
  *  the admin. `transferFeeOracle`: the contract's address, instead of the configured one. `keyOracle`: program tests only, a market whose oracle authority is a key the test holds. */
 export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeholderPrice: bigint; say?: (s: string) => void; keyOracle?: boolean; transferFeeOracle?: string;
-  /** A new Dex on this deployment's programs, test-USDC mint, fee vault and keeper account, saved as `slug`. */
+  /** `base`: a new Dex on that market's programs, test-USDC mint, fee vault and keeper account. `slug`: the record's
+   *  name, data/markets/<slug>.<cluster>.json (default: the market id). */
   base?: Deployment; slug?: string }): Promise<Deployment> {
   const say = opts.say ?? console.log, admin = chain.payer;
   if (!opts.player.name.trim()) throw new Error("the player name is required");
@@ -158,6 +155,6 @@ export async function bootstrap(chain: Chain, opts: { player: PlayerInfo; placeh
   }
   const mk = L.parseMarket(await chain.data(market));
   const d: Deployment = { slug: opts.slug ?? String(mk.marketId), rpc: redactUrls(RPC) /* the cluster, not its key: records get copied */, createdAt: new Date().toISOString(), player: opts.player, percolator: P, limitMatcher: programs.limitMatcher, dex, mint, vault, feeVault, keeperToken, market, marketId: mk.marketId, oracle, testOracleKey, signatures };
-  saveDeployment(d, opts.slug ? marketFile(opts.slug) : DEPLOYMENT);
+  saveDeployment(d, marketFile(d.slug));
   return d;
 }

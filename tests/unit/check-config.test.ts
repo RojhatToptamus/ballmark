@@ -18,12 +18,13 @@ fs.writeFileSync(keypair, JSON.stringify([...Keypair.generate().secretKey]), { m
 const contract = "0x" + "ab".repeat(20);
 const pk = () => Keypair.generate().publicKey.toBase58();
 const record = {
-  rpc: "http://127.0.0.1:9", createdAt: "2026-12-05T00:00:00Z", player: { name: "Test", club: null, position: null, fictional: true },
+  slug: "test", rpc: "http://127.0.0.1:9", createdAt: "2026-12-05T00:00:00Z", player: { name: "Test", club: null, position: null, fictional: true },
   percolator: pk(), limitMatcher: pk(), dex: pk(), mint: pk(), vault: pk(), feeVault: pk(), keeperToken: pk(), market: pk(), marketId: "1", signatures: {},
   oracle: { oracleProgram: pk(), oracleConfig: pk(), oracleAuthority: pk(), feedProgram: pk(), feed: pk(), percolator: pk(), market: pk(), wormhole: pk(),
     emitterChain: 10002, emitterAddress: "0".repeat(24) + "ab".repeat(20) },
 };
-fs.writeFileSync(path.join(dir, "deployment.devnet.json"), JSON.stringify(record), { mode: 0o600 });
+fs.mkdirSync(path.join(dir, "markets"));
+fs.writeFileSync(path.join(dir, "markets", "test.devnet.json"), JSON.stringify(record), { mode: 0o600 });
 const PASSWORD_HASH = await hashPassword("a test password for this run only");
 const base = {
   PATH: process.env.PATH!, HOME: process.env.HOME!, GUARDIAN_CHECK_CONFIG: "1", SOLANA_CLUSTER: "devnet",

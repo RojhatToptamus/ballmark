@@ -34,7 +34,6 @@ ProtectSystem=strict
 ProtectHome=true
 TemporaryFileSystem=/opt/ballmark/data:ro
 BindPaths=/opt/ballmark/data/agents
-BindReadOnlyPaths=-/opt/ballmark/data/market-maker.json
 ReadWritePaths=/opt/ballmark/data/agents
 InaccessiblePaths=/opt/ballmark/guardian.env /opt/ballmark/keys -/opt/ballmark/backups
 

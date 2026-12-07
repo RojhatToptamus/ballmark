@@ -32,7 +32,6 @@ const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.che
 // ------------------------------------------------------------------ operator side
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
 fs.mkdirSync(DATA, { recursive: true });
-for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Wallet path — ${CLUSTER} — ${new Date().toISOString()}\n`);
 out("Two wallets use only the SDK and the guardian API, sign with keypairs and pay their own fees. Price unit: 1.00 = 1 million USD.\n");
 const d = await bootstrap(chain, { player: { name: "Wallet Test Player", club: null, position: null, fictional: true }, placeholderPrice: 1_000_000n, say: () => {} });

@@ -7,7 +7,6 @@ import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState, useSync
 import { useNavigate } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { absolute, changePercentE6, usdMillions, fullTime, integer, price } from "../lib/format";
-import { pricedInEur } from "../lib/market";
 import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
 import { claimLabel } from "../pages/claims";
@@ -122,7 +121,6 @@ export function ChartPanel() {
         {history.data && <Stale error={history.isError ? history.error : null} />}
         {history.data && !history.isError && lag !== null && lag > LAG_SLOTS && <Delayed>Price history is {integer(lag)} slots behind the chain.</Delayed>}
         {config.data?.market.player.fictional && <p className={s.note}>Fictional player. Arbitrary starting price, not a valuation.</p>}
-        {config.data && pricedInEur(config.data) && <p className={s.note}>Priced in EUR: this market was created before Ballmark moved to US dollars, so its prices and fees are millions of euros.</p>}
         {bots && <p className={s.note}>Simulated activity: the operator's test bots also trade on this market. Their fills are marked in Trades.</p>}
       </div>
     </div>

@@ -174,7 +174,7 @@ function RiskText() {
           <li>The deficit reset is only partly tested.</li>
           <li>The operator&rsquo;s service keeps its state in files and its admin key in plain text on its server.</li>
           <li>One service relays transfer fees from UMA to Solana. If it stops, anybody can relay, but nobody does so automatically.</li>
-          <li>One deployment holds one market.</li>
+          <li>Each market has its own Dex on the same programs and test-USDC mint: collateral in one market does not back a position in another.</li>
           <li>Two browser tabs of one wallet can overwrite each other&rsquo;s limit order: the order program reuses an occupied slot.</li>
           <li>The legal classification of this product has not been examined.</li>
         </ul>

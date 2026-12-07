@@ -4,7 +4,7 @@
 // does not start without them. On localnet a test account may give ADMIN_PASSWORD instead of the hash.
 import { redactUrls } from "../src/redact.ts";
 import { Chain, guardianFailover, loadAdminKeypair } from "../src/chain.ts";
-import { loadDeployments } from "../src/deployment.ts";
+import { loadDeployments, MARKETS_DIR } from "../src/deployment.ts";
 import { ADMIN_KEYPAIR, DATA, GUARDIAN, IS_LOCAL, ORACLE, PUBLIC_RPC, RPC } from "../src/config.ts";
 import { Guardian } from "../src/guardian/guardian.ts";
 import { UmaTransferOracle, type UmaLink } from "../src/guardian/transfer-oracle.ts";
@@ -22,6 +22,7 @@ if (!PUBLIC_RPC) throw new Error("set PUBLIC_RPC_URL: off localnet, GET /config 
 // LAST_RESORT_RPC_URL, each step after 3 errors within 60 s, back when a higher endpoint answers its probe. The indexer and
 // the API reads have their own failovers (guardian.ts, api.ts). Switches are logged by level, never by URL.
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin, undefined, guardianFailover("main", "loop")), deployments = loadDeployments();
+if (!deployments.length) throw new Error(`no market record in ${MARKETS_DIR}; run "pnpm bootstrap" or "pnpm markets:create" first`);
 chain.keepLog = false; // a long-running service keeps no in-memory transaction list
 const evmConnected = !!(ORACLE.evmRpc && ORACLE.evmPrivateKey);
 if (!evmConnected) console.log("no EVM connection (EVM_RPC_URL, EVM_PRIVATE_KEY): the guardian submits and relays no transfer fees; a fee that somebody else relays is still carried out");

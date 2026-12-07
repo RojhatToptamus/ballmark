@@ -145,7 +145,7 @@ function OperatorView() {
     <div className={s.page}>
       <PageHeader
         title="Operator"
-        meta="Review transfer proposals, open or retire the selected market and control the operator's agents."
+        meta="Review transfer proposals, open the selected market and control the operator's agents."
         actions={
           <>
             <MarketSelect />
@@ -184,8 +184,6 @@ function OperatorView() {
           </section>
 
           <DemoTransfersSection />
-
-          {(phase === "PRE_OPENING" || phase === "OPEN") && <Retire />}
 
           <AgentsSection />
         </>
@@ -492,41 +490,3 @@ function Opening() {
   );
 }
 
-/** Retires the selected test market (fictional players only; the guardian refuses others): new positions stop for
- *  good and the market leaves the list. No position is closed by it. */
-function Retire() {
-  const { market, config } = useNetwork();
-  const after = useAfterDecision();
-  const [confirming, setConfirming] = useState(false);
-  const retire = useMutation({
-    mutationFn: () => api.retireMarket(market),
-    onSuccess: () => {
-      setConfirming(false);
-      after.done();
-    },
-    onError: after.failed,
-  });
-  const c = config.data;
-  if (!c?.market.player.fictional) return null;
-  return (
-    <section className={s.section} aria-labelledby="retire-title">
-      <h2 id="retire-title" className={s.sectionTitle}>
-        Retire this test market
-      </h2>
-      <p className={a.hint}>For a test market that is replaced. It leaves the markets list and takes no new positions. Open positions stay with their holders, who can close them and withdraw.</p>
-      <div className={s.row}>
-        <Button variant="secondary" onClick={() => setConfirming(true)}>
-          Retire {c.market.player.name} ({c.market.slug})
-        </Button>
-      </div>
-      <Dialog
-        open={confirming}
-        onOpenChange={(o) => !retire.isPending && !o && setConfirming(false)}
-        title={`Retire ${c.market.player.name} (${c.market.slug})?`}
-        description="New positions stop for good and the market leaves the markets list. No position is closed: holders close their own and withdraw their collateral, and the guardian keeps the oracle fresh. The operator's agents cancel their quotes; an agent that holds a position rests one reduce-only order at the mark, so that holders on the other side can close. This cannot be undone."
-      >
-        <Confirm busy={retire.isPending} error={retire.isError ? describeRefusal(retire.error) : null} onCancel={() => setConfirming(false)} onConfirm={() => retire.mutate()} label="Retire the market" variant="short" />
-      </Dialog>
-    </section>
-  );
-}

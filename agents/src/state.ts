@@ -7,7 +7,6 @@ import type { MarketView, OwnOrder, PortfolioView } from "../../src/sdk/reads.ts
 import type { RestingOrder } from "../../src/sdk/book.ts";
 import type { MarketPhase } from "../../src/sdk/api-types.ts";
 import { planClose, type TakePlan } from "../../src/sdk/planner.ts";
-import { ORDER_FLAG } from "../../src/sdk/index.ts";
 
 export const E6 = 1_000_000n;
 export const LAMPORTS_PER_SOL = 1_000_000_000n;
@@ -160,25 +159,10 @@ export function takeFrom(plan: TakePlan, reduce: boolean): Action | null {
 
 const cancelAll = (s: Snapshot): Action[] => (s.orders.length ? [{ kind: "cancel", index: "all" }] : []);
 
-/** On a retired market nobody opens new positions, so a holder can close only against somebody who reduces too. An
- *  agent that holds a position there rests one reduce-only order at the mark on the side that closes it (a short bids,
- *  a long asks), and holders on the other side close against it until the agent is flat. A reduce-only order fills
- *  only against a taker who reduces as well, so it never opens a position. */
-export const EXIT_REQUOTE_BPS = 25n;
-export function exitOrder(s: Snapshot): Action[] {
-  const pos = s.portfolio?.position, mark = s.market.markPrice;
-  if (!pos || pos.closeQty <= 0n || mark <= 0n) return cancelAll(s);
-  const side = pos.side === "long" ? "ask" : "bid", have = s.orders.find((o) => o.index === 0);
-  const off = have ? (have.price > mark ? have.price - mark : mark - have.price) : 0n;
-  const keep = have && s.orders.length === 1 && have.side === side && (have.flags & ORDER_FLAG.REDUCE_ONLY) !== 0
-    && have.qty <= pos.closeQty && off * 10_000n <= mark * EXIT_REQUOTE_BPS;
-  return keep ? [] : [...cancelAll(s), { kind: "place", order: { index: 0, side, price: mark, qty: pos.closeQty, flags: ORDER_FLAG.REDUCE_ONLY } }];
-}
-
 /**
  * The state machine around a strategy. Funding runs while the agent is running or blocked. Blocked and paused cancel
- * the orders and keep the position (on a retired market a blocked agent rests its exit order instead, exitOrder);
- * stopped cancels and closes the position with reduce trades until flat. Only a running agent runs its strategy.
+ * the orders and keep the position; stopped cancels and closes the position with reduce trades until flat. Only a
+ * running agent runs its strategy.
  */
 export function runAgent<C extends { dailyLossUsdc: number; collateralTargetUsdc: number }, S>(s: Snapshot, c: C, m: Memory<S>, strategy: Strategy<C, S>): Decision<S> {
   const acct = roll(m.acct, valueOf(s.portfolio), s.now);
@@ -194,8 +178,6 @@ export function runAgent<C extends { dailyLossUsdc: number; collateralTargetUsdc
     return out([...cancelAll(s), ...(close ? [close] : [])], base, s.portfolio?.position && !close ? ["stopped: no resting order to close the position against yet"] : undefined);
   }
   const fund = funding(s, m, c.collateralTargetUsdc);
-  if (state === "blocked" && s.guardian?.phase === "RETIRED")
-    return out([...exitOrder(s), ...(fund ? [fund] : [])], base, s.portfolio?.position ? ["retired market: a reduce-only order at the mark lets holders close"] : undefined);
   if (state === "blocked") return out([...cancelAll(s), ...(fund ? [fund] : [])]);
   if (fund) return out([fund]);
   const r = strategy(s, c, m.strategy);

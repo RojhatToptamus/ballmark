@@ -11,26 +11,23 @@ import type { ApiClient } from "../../src/sdk/api-client.ts";
 import type { PublicConfig } from "../../src/sdk/api-types.ts";
 import { chainConfig } from "../../src/sdk/config.ts";
 import { controlHandler } from "../src/control-api.ts";
-import { operatorAccounts, roster } from "../src/roster.ts";
+import { marketRoster, operatorAccounts } from "../src/roster.ts";
 import { fromJson, loadOrCreateKeypair, toJson, writeDisclosure } from "../src/store.ts";
 import { healthOf, Supervisor, type HealthAgent } from "../src/supervisor.ts";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ballmark-agents-"));
-const keys = () => ({ maker: Keypair.generate(), bots: [Keypair.generate(), Keypair.generate()] as [Keypair, Keypair] });
+const roster = () => marketRoster("t", () => Keypair.generate());
 
 test("operator-accounts.json: version 1, one entry per agent, mode 644, rewritten only on change", () => {
-  const dir = tmp(), k = keys(), defs = roster(k);
+  const dir = tmp(), defs = roster();
   assert.equal(writeDisclosure(dir, operatorAccounts(defs)), true);
   const file = path.join(dir, "agents", "operator-accounts.json");
   assert.equal(fs.statSync(file).mode & 0o777, 0o644);
   const j = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(Object.keys(j), ["version", "accounts"]);
   assert.equal(j.version, 1);
-  assert.deepEqual(j.accounts.map((a: { wallet: string; label: string; role: string }) => [a.wallet, a.label, a.role]), [
-    [k.maker.publicKey.toBase58(), "Test maker", "market-maker"],
-    [k.bots[0].publicKey.toBase58(), "Test bot 1", "activity-bot"],
-    [k.bots[1].publicKey.toBase58(), "Test bot 2", "activity-bot"],
-  ]);
+  assert.deepEqual(j.accounts.map((a: { wallet: string; label: string; role: string }) => [a.wallet, a.label, a.role]),
+    defs.map((d, i) => [d.keypair.publicKey.toBase58(), ["Test maker A", "Test maker B", "Test bot 1", "Test bot 2"][i], i < 2 ? "market-maker" : "activity-bot"]));
   for (const a of j.accounts) {
     assert.deepEqual(Object.keys(a), ["wallet", "label", "role", "purpose"]);
     assert.match(a.purpose, /^[A-Z][^.]*[.;][^]*\.$/, "a sentence");
@@ -41,7 +38,7 @@ test("operator-accounts.json: version 1, one entry per agent, mode 644, rewritte
 });
 
 test("keypairs are created mode 600 and loaded again; persisted bigints survive a round trip", () => {
-  const file = path.join(tmp(), "keys", "activity-1.json");
+  const file = path.join(tmp(), "keys", "t-bot-1.json");
   const a = loadOrCreateKeypair(file, "test key");
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.ok(loadOrCreateKeypair(file, "test key").publicKey.equals(a.publicKey));
@@ -62,8 +59,8 @@ const pub: PublicConfig = {
 async function withApi(fn: (call: (method: string, p: string, body?: unknown) => Promise<{ status: number; body: any }>, sup: Supervisor, data: string) => Promise<void>) {
   const data = tmp();
   const sup = new Supervisor({ conn: new Connection(pub.rpcUrl), api: {} as ApiClient, cfg: chainConfig(pub), pub, market: "1", data, roundMs: 10_000, log: () => {} });
-  await sup.load(roster(keys()));
-  const server = http.createServer(controlHandler(() => [sup], { startedAt: sup.startedAt, botIds: ["activity-1", "activity-2"] }));
+  await sup.load(roster());
+  const server = http.createServer(controlHandler(() => [sup], { startedAt: sup.startedAt, botIds: ["t-bot-1", "t-bot-2"] }));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = (server.address() as { port: number }).port;
   const call = async (method: string, p: string, body?: unknown) => {
@@ -77,12 +74,12 @@ test("control API: list, health, pause, resume, stop, pause-all, config with bou
   await withApi(async (call, _sup, data) => {
     const list = await call("GET", "/");
     assert.equal(list.status, 200);
-    assert.deepEqual(list.body.agents.map((a: { id: string }) => a.id), ["market-maker", "activity-1", "activity-2"]);
+    assert.deepEqual(list.body.agents.map((a: { id: string }) => a.id), ["t-maker-a", "t-maker-b", "t-bot-1", "t-bot-2"]);
     assert.equal(list.body.updatedAt, null);
     const a0 = list.body.agents[0];
     assert.equal(a0.equity, null, "nothing read from chain yet: no number");
     assert.equal(a0.state, "running");
-    assert.deepEqual(list.body.agents.slice(1).map((a: { state: string; operator: string }) => [a.state, a.operator]), [["paused", "paused"], ["paused", "paused"]],
+    assert.deepEqual(list.body.agents.slice(2).map((a: { state: string; operator: string }) => [a.state, a.operator]), [["paused", "paused"], ["paused", "paused"]],
       "the bots start paused until the operator resumes them");
     assert.match(a0.pnlBasis, /00:00 UTC/);
 
@@ -91,34 +88,34 @@ test("control API: list, health, pause, resume, stop, pause-all, config with bou
     assert.deepEqual(Object.keys(h.body).slice(0, 4), ["ok", "problems", "marketMaker", "activity"]);
     assert.equal(h.body.ok, true, "before the first round");
     assert.deepEqual(h.body.marketMaker, { quoting: false, expected: false, reason: "starting" });
-    assert.deepEqual(h.body.activity.map((x: { id: string }) => x.id), ["activity-1", "activity-2"]);
+    assert.deepEqual(h.body.activity.map((x: { id: string }) => x.id), ["t-bot-1", "t-bot-2"]);
 
-    assert.deepEqual((await call("POST", "/activity-1/pause")).body, { id: "activity-1", operator: "paused" });
-    assert.deepEqual((await call("POST", "/activity-1/stop")).body, { id: "activity-1", operator: "stopped" });
-    assert.deepEqual((await call("POST", "/activity-1/resume")).body, { id: "activity-1", operator: "active" });
+    assert.deepEqual((await call("POST", "/t-bot-1/pause")).body, { id: "t-bot-1", operator: "paused" });
+    assert.deepEqual((await call("POST", "/t-bot-1/stop")).body, { id: "t-bot-1", operator: "stopped" });
+    assert.deepEqual((await call("POST", "/t-bot-1/resume")).body, { id: "t-bot-1", operator: "active" });
     assert.equal((await call("POST", "/nobody/pause")).status, 404);
-    assert.equal((await call("POST", "/activity-1/constructor")).status, 404);
+    assert.equal((await call("POST", "/t-bot-1/constructor")).status, 404);
     const all = await call("POST", "/pause-all");
-    assert.deepEqual(all.body.paused, ["market-maker", "activity-1", "activity-2"]);
+    assert.deepEqual(all.body.paused, ["t-maker-a", "t-maker-b", "t-bot-1", "t-bot-2"]);
     const state = fromJson(fs.readFileSync(path.join(data, "agents", "state.json"), "utf8")) as { agents: Record<string, { memory: { operator: string } }> };
-    assert.equal(state.agents["activity-2"].memory.operator, "paused", "persisted");
+    assert.equal(state.agents["t-bot-2"].memory.operator, "paused", "persisted");
 
-    const ok = await call("PATCH", "/market-maker/config", { spreadBps: 150, levels: 3 });
+    const ok = await call("PATCH", "/t-maker-a/config", { spreadBps: 150, levels: 3 });
     assert.equal(ok.status, 200);
     assert.equal(ok.body.config.spreadBps, 150);
     const stored = JSON.parse(fs.readFileSync(path.join(data, "agents", "config.json"), "utf8"));
-    assert.equal(stored["market-maker"].levels, 3, "persisted");
-    const bad = await call("PATCH", "/market-maker/config", { spreadBps: 301 });
+    assert.equal(stored["t-maker-a"].levels, 3, "persisted");
+    const bad = await call("PATCH", "/t-maker-a/config", { spreadBps: 301 });
     assert.equal(bad.status, 400);
     assert.match(bad.body.error, /spreadBps must be between 50 and 300/);
-    assert.equal((await call("PATCH", "/activity-1/config", { maxUsdc: 5 })).status, 400);
-    assert.equal((await call("PATCH", "/activity-1/config", "{not json")).status, 400);
+    assert.equal((await call("PATCH", "/t-bot-1/config", { maxUsdc: 5 })).status, 400);
+    assert.equal((await call("PATCH", "/t-bot-1/config", "{not json")).status, 400);
     assert.equal((await call("GET", "/agents")).status, 404, "no /agents prefix: the proxy strips it");
   });
 });
 
 test("before the supervisor exists the control API answers health from memory, and refuses commands", async () => {
-  const server = http.createServer(controlHandler(() => [], { startedAt: Date.now(), botIds: ["activity-1", "activity-2"] }));
+  const server = http.createServer(controlHandler(() => [], { startedAt: Date.now(), botIds: ["t-bot-1", "t-bot-2"] }));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {
@@ -126,9 +123,9 @@ test("before the supervisor exists the control API answers health from memory, a
     assert.ok(Date.now() - t < 2_000);
     assert.equal(h.ok, true);
     assert.deepEqual(h.marketMaker, { quoting: false, expected: false, reason: "starting" });
-    assert.deepEqual(h.activity, [{ id: "activity-1", active: false, expected: false, reason: "starting" }, { id: "activity-2", active: false, expected: false, reason: "starting" }]);
+    assert.deepEqual(h.activity, [{ id: "t-bot-1", active: false, expected: false, reason: "starting" }, { id: "t-bot-2", active: false, expected: false, reason: "starting" }]);
     assert.deepEqual(await (await fetch(`${base}/`)).json(), { agents: [], updatedAt: null });
-    assert.equal((await fetch(`${base}/activity-1/resume`, { method: "POST" })).status, 503);
+    assert.equal((await fetch(`${base}/t-bot-1/resume`, { method: "POST" })).status, 503);
   } finally { server.close(); }
 });
 

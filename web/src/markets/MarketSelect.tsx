@@ -14,11 +14,7 @@ export function MarketSelect() {
       label="Market"
       prefix="Market:"
       value={current}
-      options={markets.map((m) => {
-        // the slug tells markets apart: a retired market and a new one can carry similar names
-        const name = `${m.player.name} (${m.slug}${m.phase === "RETIRED" ? ", retired" : ""})`;
-        return { value: m.slug, label: name, text: name };
-      })}
+      options={markets.map((m) => ({ value: m.slug, label: m.player.name, text: m.player.name }))}
       onChange={(slug) => selectMarket(slug)}
     />
   );

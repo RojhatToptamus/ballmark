@@ -165,7 +165,7 @@ export function Protocol() {
           <li>The losing side can withdraw collateral above its initial margin before a fixing.</li>
           <li>Most transfers never disclose a fee, so many players have no outside anchor at all.</li>
           <li>Nobody runs takeover liquidations, and one service relays fees.</li>
-          <li>One deployment holds one market.</li>
+          <li>Each market has its own Dex on the same programs and test-USDC mint: collateral in one market does not back a position in another.</li>
         </ul>
         <p>
           The same limits appear, with their mechanism, on <D to="/docs/trading#how-the-mark-moves">Trading</D>,{" "}

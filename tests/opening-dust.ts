@@ -4,7 +4,6 @@
 //
 //   pnpm test:opening-dust      → results/opening-dust-<cluster>.md
 import fs from "fs";
-import path from "path";
 import { Chain, loadAdminKeypair } from "../src/chain.ts";
 import { bootstrap } from "../src/deployment.ts";
 import { Client } from "../src/client.ts";
@@ -19,7 +18,6 @@ const r = new Report();
 const out = (s: string) => r.out(s), check = (ok: boolean, msg: string) => r.check(ok, msg);
 const admin = loadAdminKeypair(ADMIN_KEYPAIR, IS_LOCAL), chain = new Chain(RPC, admin);
 fs.mkdirSync(DATA, { recursive: true });
-for (const f of [`guardian-state.${CLUSTER}.json`, `transfer-claims.${CLUSTER}.json`]) fs.rmSync(path.join(DATA, f), { force: true });
 out(`# Opening with dust positions — ${CLUSTER} — ${new Date().toISOString()}\n`);
 
 const d = await bootstrap(chain, { player: { name: "Dust Test Player", club: null, position: null, fictional: true }, placeholderPrice: E6, say: () => {} });

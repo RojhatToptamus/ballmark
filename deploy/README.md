@@ -24,8 +24,8 @@ keeps its state in SQLite and JSON files in one data directory.
 - A private devnet RPC endpoint for the guardian. The public endpoint limits the request rate (see "Devnet" in
   [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md)).
 - A Sepolia RPC endpoint for the relay.
-- The deployment's data directory (`deployment.devnet.json`, `programs.devnet.json` and the stores) and the admin
-  keypair of the market, from the machine that ran `pnpm bootstrap`.
+- The deployment's data directory (the market records in `markets/`, `programs.devnet.json` and the stores) and the
+  admin keypair, from the machine that created the markets.
 
 ## Install
 

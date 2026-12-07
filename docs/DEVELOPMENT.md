@@ -80,7 +80,7 @@ In one step, with real transactions, the script does these things:
 The opening price is demo input from the person who runs the script. It is not a valuation. After the setup, the
 guardian keeps running on `GUARDIAN_HOST:GUARDIAN_PORT`. Stop it with Ctrl-C, and start it again later with
 `pnpm guardian` and the same two variables. The three wallet keypairs are in `data/demo-wallets/`. Each run replaces
-`data/deployment.localnet.json` and the wallet files.
+the market record `data/markets/1.localnet.json` and the wallet files.
 
 ## Running the service
 
@@ -89,13 +89,11 @@ pnpm bootstrap "Player name" 5000000 --club "Club" --position "Forward"   # depl
 pnpm guardian                            # oracle, keeper, fixing; HTTP API on GUARDIAN_HOST:GUARDIAN_PORT (127.0.0.1:8787)
 ```
 
-`pnpm bootstrap --fictional` marks a made-up player of a test market (`player.fictional` in `GET /config`; records
-written before this flag existed read as `false`). `pnpm bootstrap` writes `data/deployment.<cluster>.json`. That file must
+`pnpm bootstrap --fictional` marks a made-up player of a test market (`player.fictional` in `GET /config`).
+`pnpm bootstrap` writes the market record `data/markets/<market id>.<cluster>.json`. That file must
 stay private: it is written with mode 600, and a record that other users can read is set to mode 600 when it is
 loaded. Off localnet the scripts refuse an admin keypair file that other users can read (`chmod 600` fixes it).
-Claims and faucet records are written atomically (a temporary file, then a rename). State and claims files of the
-older per-cluster format are taken over by a market only if they were last written after the market was created.
-Whether the market is open is then read from chain, and an active claim is kept only for an open market in a fixing. Club and position are optional facts shown in the app; the placeholder price only matters until the
+Claims and faucet records are written atomically (a temporary file, then a rename). Club and position are optional facts shown in the app; the placeholder price only matters until the
 opening auction. Users do not go through the service to trade: they sign their own transactions.
 
 ### Operator account
@@ -151,7 +149,6 @@ point; public keys are base58. Errors answer with a non-2xx status and `{ "error
 | `POST /fixings/:id/approve` | operator session | Always refused (HTTP 409): nobody approves a fee, UMA decides |
 | `POST /fixings/:id/reject` | operator session | Drop a proposal that was not submitted |
 | `GET /admin/demo-transfers`, `POST /admin/demo-transfers` | operator session | The self-service switch (`{"enabled": true}` or `false`, fictional player only, audited), its limits and the usage of the last 24 hours |
-| `POST /admin/retire` | operator session | Retire a test market (fictional player only): closed to new positions for good (`maxOi = 1`), phase `RETIRED`, and off the markets list in the app. No position is closed: holders close and withdraw as usual, and the guardian keeps cranking and running the keeper. The operator's agents that hold a position rest reduce-only orders at the mark, so that holders can close against them |
 | `POST /admin/open` | operator session | Run the opening auction and open the market. With `{"atMark": true}`: open at the current mark, only without crossing orders and only for a closed market of a fictional player or to reopen after a deficit reset; refused (409) otherwise. `GET /auction` says whether it is allowed now (`atMarkAllowed`) |
 | `POST /auth/login` | — | Operator sign-in: `{username, password}`; sets the session cookie. HTTP 401 for wrong credentials, 429 after 5 failures |
 | `POST /auth/logout` | — | Ends the session and clears the cookie |
@@ -373,11 +370,9 @@ reclaims SOL from abandoned loader buffers.
 
 - A deployment with the on-chain oracle runs on devnet and Sepolia: core `4wgFUSYLAbGezLQGxkyrrh6gY1EjSxDFSBUsitsLZQfG`,
   LimitMatcher `BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw`, EwmaOracle `8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2`,
-  FixingFeed `5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`. The market of the public app is
-  `2hEE1wYHcPwUBmuQuhVkfyUtfj8xGmu7cddqfHVKEz5A` (a fictional player), bound to TransferFeeOracle
-  `0xBF73a0EDd7495ad1dF3D16909417a17039623233` on Sepolia (challenge period 300 s, chosen for the demo). Its opening
-  auction ran on 6 December 2026 at 08:35 UTC, at 1.000000. A first market with a 7,200-second contract (`8sNgwZzPqYr4EN4iLgpwUJudB7j2ah3XTnMTHCws9FQh`,
-  `0x4F3e1545B15f4E48ecCe53435D42F546eF159c6A`) is superseded; it never opened.
+  FixingFeed `5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`. The public app runs the four markets of
+  `deploy/markets.json` (fictional players), each with its own Dex, bound to TransferFeeOracle
+  `0x8b308D3F9d8E5467418E4197aFcDf083AF32893F` on Sepolia (challenge period 300 s).
 - `pnpm test:e2e` on devnet and Sepolia, 5 December 2026: 55 of 55 checks, with a private devnet endpoint and a test
   contract with a 120-second challenge period. The fee went from its assertion on UMA through the real Wormhole
   guardian's signature to the market's feed and walked the mark from 5 to 10 in 24 steps, with a liquidation and ADL.

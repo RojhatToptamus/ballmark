@@ -12,7 +12,7 @@ if [ -z "$VALIDATOR" ] || [ ! -x "$VALIDATOR" ]; then
 fi
 DATA="${BALLMARK_DATA:-$ROOT/data}"
 mkdir -p "$DATA"
-rm -f "$DATA/programs.localnet.json" "$DATA/deployment.localnet.json" "$DATA/guardian-state.localnet.json" "$DATA/transfer-claims.localnet.json"
+rm -f "$DATA/programs.localnet.json" "$DATA"/markets/*.localnet.json
 # 1,000,000 shreds keep roughly 45 to 55 minutes of history under test load, so that an indexer a few minutes behind
 # loses nothing. 10,000 kept only about 30 seconds after each cleanup (measured 2026-12-03; see README).
 # The Wormhole core program verifies the messages that carry verified transfer fees (docs/ORACLE.md). On a local

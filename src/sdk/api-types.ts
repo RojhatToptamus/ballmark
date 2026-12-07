@@ -116,7 +116,7 @@ export interface OracleInfo {
 /** Facts about the player that the deployment was configured with. Never an estimated valuation. */
 export interface PlayerInfo {
   name: string; club: string | null; position: string | null;
-  /** True for a made-up player of a test market. Deployment records written before this field existed read as false. */
+  /** True for a made-up player of a test market. */
   fictional: boolean;
 }
 
@@ -175,11 +175,10 @@ export interface MarketSummary {
 
 /** FIXING_CARRYING: a verified transfer fee is in the market's feed and the mark is walking to it; new positions are
  *  off. FIXING_UNDER_REVIEW and FIXING_APPROVED are not used any more: while an assertion waits on UMA the market is
- *  OPEN (see `activeClaimId`). RETIRED: the operator retired the test market: new positions are off for good, and
- *  holders can still close their positions and withdraw. */
+ *  OPEN (see `activeClaimId`). */
 export type MarketPhase =
   | "PRE_OPENING" | "OPEN" | "FIXING_UNDER_REVIEW" | "FIXING_APPROVED" | "FIXING_CARRYING" | "DEFICIT"
-  | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED" | "RETIRED";
+  | "WIND_DOWN" | "RESOLVED" | "TOMBSTONED";
 
 export interface MarketState {
   slot: number;
