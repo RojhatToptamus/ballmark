@@ -12,8 +12,8 @@ This is a test deployment. Test USDC has no value, and the live markets are for 
 audited and not formally verified. One operator runs the off-chain service and holds the admin key of the markets.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/trade-dark.png">
-  <img alt="The order book and the order ticket of the web app" src="docs/images/trade-light.png" width="712">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/market-dark.png">
+  <img alt="The Emil Larkspire market in the web app: the chart shows the fixing from $1.00 million to $1.50 million, next to the order book and the order ticket" src="docs/images/market-light.png">
 </picture>
 
 ## The Problem
@@ -115,11 +115,6 @@ Connect a Solana wallet on devnet or create a test account directly in the brows
 See the [getting started guide](https://ballmark.fun/docs/get-started) for more details. The test market makers and
 bots are ordinary clients with test funds and no special rights ([`agents/`](agents/)). The app labels their wallets and excludes their trades from the 24-hour volume.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png">
-  <img alt="The Emil Larkspire market on a phone, after its fixing to $1.5 million" src="docs/images/phone-light.png" width="300">
-</picture>
-
 ## On-chain Validation
 
 The four deployed programs match [`programs/SHA256SUMS`](programs/SHA256SUMS), and `pnpm build:programs` reproduces
@@ -175,10 +170,10 @@ and the test market is [`GgG9ShVd…YdKK9`](https://explorer.solana.com/address/
 Two transfer fee claims were accepted through UMA without a dispute. On each market, the fixing took 14 price updates
 and about two minutes.
 
-| Market | Fee | Price adjustment | Claim on UMA | First and last price update of the fixing |
+| Market | Fee | Mark | Claim on UMA | First and last price update |
 |---|---|---|---|---|
-| [Emil Larkspire](https://ballmark.fun/markets/larkspire) | $1.5 million | about 1.00 to 1.50 | [`0xfd1dbc9f…b95c40`](https://sepolia.etherscan.io/tx/0xfd1dbc9f33e2b70591c54d65823987abde81c6e6ec48590dbb62ebce43b95c40) | [`3unezuBx…gjLJ4`](https://explorer.solana.com/tx/3unezuBxBEPEnbC7wntxnPE8TogymcqtgB6kCYTbsf3EgWJvfRnbDY19oVZDpVDioyNBchHQBgMZfp7Ur2yjgLJ4?cluster=devnet), [`3tQmVBsD…EZf1ZyV`](https://explorer.solana.com/tx/3tQmVBsDV1gNzcM6JFCBEXHBkBb6wBryTZnrL4MqQpCxAhYr5LvwYkeWhteVWkV4uBW2EGfTJmJ6AkerZEEf1ZyV?cluster=devnet) |
-| [Oskar Brindlemoor](https://ballmark.fun/markets/brindlemoor) | $3 million | about 2.00 to 3.00 | [`0xc8284d5e…3ba1`](https://sepolia.etherscan.io/tx/0xc8284d5e662d8d1b0b104fcdf98a311e26f1e93cd2aa19190bb55e68926a3ba1) | [`276VHHgf…jqi5X`](https://explorer.solana.com/tx/276VHHgf8vNiQWBX1aDg8wzxXHQUntia1SQCm2HLYgFC775dzvo1sGGcQwnptKvmzHViQtMZwX7Shdex6jnjqi5X?cluster=devnet), [`5zzQDctL…KuuKNU`](https://explorer.solana.com/tx/5zzQDctLbuccbZLYhFkAJ5HWz3RKbSkuT4NAvBQHtUEFoDpqR5X8kfCc67f4u4Zi3b7zWq8g8HSNMTQkRMKuuKNU?cluster=devnet) |
+| [Emil Larkspire](https://ballmark.fun/markets/larkspire) | $1.5m | 1.00 → 1.50 | [`0xfd1dbc9f…b95c40`](https://sepolia.etherscan.io/tx/0xfd1dbc9f33e2b70591c54d65823987abde81c6e6ec48590dbb62ebce43b95c40) | [`3unezuBx…gjLJ4`](https://explorer.solana.com/tx/3unezuBxBEPEnbC7wntxnPE8TogymcqtgB6kCYTbsf3EgWJvfRnbDY19oVZDpVDioyNBchHQBgMZfp7Ur2yjgLJ4?cluster=devnet), [`3tQmVBsD…EZf1ZyV`](https://explorer.solana.com/tx/3tQmVBsDV1gNzcM6JFCBEXHBkBb6wBryTZnrL4MqQpCxAhYr5LvwYkeWhteVWkV4uBW2EGfTJmJ6AkerZEEf1ZyV?cluster=devnet) |
+| [Oskar Brindlemoor](https://ballmark.fun/markets/brindlemoor) | $3.0m | 2.00 → 3.00 | [`0xc8284d5e…3ba1`](https://sepolia.etherscan.io/tx/0xc8284d5e662d8d1b0b104fcdf98a311e26f1e93cd2aa19190bb55e68926a3ba1) | [`276VHHgf…jqi5X`](https://explorer.solana.com/tx/276VHHgf8vNiQWBX1aDg8wzxXHQUntia1SQCm2HLYgFC775dzvo1sGGcQwnptKvmzHViQtMZwX7Shdex6jnjqi5X?cluster=devnet), [`5zzQDctL…KuuKNU`](https://explorer.solana.com/tx/5zzQDctLbuccbZLYhFkAJ5HWz3RKbSkuT4NAvBQHtUEFoDpqR5X8kfCc67f4u4Zi3b7zWq8g8HSNMTQkRMKuuKNU?cluster=devnet) |
 
 The players, the clubs and the disclosure documents of these fixings are fictional.
 
@@ -221,7 +216,24 @@ pnpm install:agave
 pnpm install:wormhole
 ```
 
-Start a local validator with `pnpm localnet` in one terminal, then run the end-to-end test in a second terminal:
+Start a local validator with `pnpm localnet` in one terminal. It prints nothing and is ready after a few seconds.
+
+To use the app, start a demo market in a second terminal and the web server in a third:
+
+```bash
+export ADMIN_USER=demo-operator
+export ADMIN_PASSWORD='<a test password, at least 16 characters>'
+pnpm demo:localnet
+```
+
+```bash
+pnpm web:dev
+```
+
+Then open <http://localhost:5173> and sign in with a test account. The demo market opens at 5.00 with resting orders,
+and the faucet funds the test account.
+
+To run the end-to-end test, stop the demo market with Ctrl-C first, because both use the same port. Then run:
 
 ```bash
 pnpm test:e2e
@@ -230,6 +242,10 @@ pnpm test:e2e
 The test deploys the programs, creates a market, starts the Guardian service and an Anvil fork of Sepolia, and runs a
 transfer fee from the UMA claim to the end of the fixing. Three parts are simulated locally: the test moves the fork's
 clock past the challenge period, a mock decides UMA's vote, and one test key signs for the Wormhole Guardians.
+
+No configuration is needed on a local validator: the tests create and fund their own keys. The end-to-end test needs
+internet access, because it forks Sepolia from a public RPC endpoint (`EVM_FORK_URL` sets another one). Each test
+writes its report to `results/`.
 
 <details>
 <summary>Test suites and CI</summary>
@@ -244,7 +260,7 @@ clock past the challenge period, a mock decides UMA's vote, and one test key sig
 | `pnpm test:oracle-recovery` | Guardian recovery during the transfer fee lifecycle | Local validator and an Anvil fork of Sepolia |
 | `pnpm test:wallet` | Trading and account management through the SDK | Local validator |
 | `pnpm test:markets` | Several markets in one Guardian service | Local validator |
-| `pnpm web:e2e` | The web app in a browser (Playwright) | Local validator |
+| `pnpm web:e2e` | The web app in a browser (Playwright). Needs a demo market and Google Chrome, see [`web/README.md`](web/README.md) | Local validator |
 
 The integration and end-to-end tests send real transactions and compare balances, positions, margins and the mark
 with the expected values. CI runs every suite except `test:markets` on each pull request that changes the code. When
