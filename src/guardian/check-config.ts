@@ -6,15 +6,18 @@ import fs from "fs";
 
 type Check = { name: string; run: () => Promise<boolean | void>; needsDeployment?: boolean };
 
-/** Whether `url` answers every call with a result (HTTP 200, no JSON-RPC error), one call at a time. */
-async function answers(url: string, calls: { method: string; params: unknown[] }[]): Promise<boolean> {
-  for (const c of calls) {
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...c }) });
-    const j = res.ok ? await res.json() as { result?: unknown; error?: unknown } : null;
-    if (!j || j.error !== undefined || j.result === undefined) return false;
-  }
-  return true;
+/** The result of one call to `url`, or undefined for an error (HTTP, JSON-RPC, network). */
+async function call(url: string, method: string, params: unknown[] = []): Promise<unknown> {
+  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const j = res.ok ? await res.json() as { result?: unknown; error?: unknown } : null;
+  return j && j.error === undefined ? j.result : undefined;
+}
+/** Whether a failover endpoint answers getSlot and, on devnet, returns the devnet genesis hash. */
+async function servesCluster(url: string, cfg: typeof import("../config.ts")): Promise<boolean> {
+  const genesis = await call(url, "getGenesisHash");
+  if (typeof genesis !== "string" || (cfg.CLUSTER === "devnet" && genesis !== cfg.GENESIS.devnet)) return false;
+  return typeof await call(url, "getSlot", [{ commitment: "confirmed" }]) === "number";
 }
 
 /** Runs the checks in order and returns the exit code: 0 when all passed, 1 otherwise. A check that the ones before
@@ -36,13 +39,8 @@ export async function checkConfig(print: (line: string) => void = (l) => console
       deployments = (await import("../deployment.ts")).loadDeployments();
       return deployments.every((d) => d.oracle !== null);
     } },
-    { name: "READ_RPC_URL, when set, answers the account reads it serves (getSlot, getMultipleAccounts)", needsDeployment: true, run: async () => {
-      if (!cfg!.READ_RPC) return;
-      return await answers(cfg!.READ_RPC, [
-        { method: "getSlot", params: [{ commitment: "confirmed" }] },
-        { method: "getMultipleAccounts", params: [deployments!.map((d) => d.market.toBase58()), { commitment: "confirmed", encoding: "base64" }] },
-      ]);
-    } },
+    { name: "READ_RPC_URL, when set, serves this cluster (genesis hash) and answers getSlot", run: async () => { if (cfg!.READ_RPC) return await servesCluster(cfg!.READ_RPC, cfg!); } },
+    { name: "LAST_RESORT_RPC_URL, when set, serves this cluster (genesis hash) and answers getSlot", run: async () => { if (cfg!.LAST_RESORT_RPC) return await servesCluster(cfg!.LAST_RESORT_RPC, cfg!); } },
     { name: "EVM relay (EVM_RPC_URL, EVM_PRIVATE_KEY: both or none)", run: async () => {
       const o = cfg!.ORACLE, set = [o.evmRpc, o.evmPrivateKey].filter(Boolean).length;
       if (set === 0) return;

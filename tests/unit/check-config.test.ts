@@ -29,7 +29,7 @@ const base = {
   PATH: process.env.PATH!, HOME: process.env.HOME!, GUARDIAN_CHECK_CONFIG: "1", SOLANA_CLUSTER: "devnet",
   // nothing listens on port 9: the node is not reachable, so SOLANA_CLUSTER names the cluster
   SOLANA_RPC_URL: "http://127.0.0.1:9/private-key-in-url", PUBLIC_RPC_URL: "https://api.devnet.solana.com", BALLMARK_DATA: dir, ADMIN_KEYPAIR: keypair,
-  ADMIN_USER: "desk-operator", ADMIN_PASSWORD_HASH: PASSWORD_HASH, EVM_RPC_URL: "http://127.0.0.1:9/evm-key", EVM_PRIVATE_KEY: "0x" + "11".repeat(32), TRANSFER_FEE_ORACLE: contract,
+  ADMIN_USER: "desk-operator", ADMIN_PASSWORD_HASH: PASSWORD_HASH, LAST_RESORT_RPC_URL: "", EVM_RPC_URL: "http://127.0.0.1:9/evm-key", EVM_PRIVATE_KEY: "0x" + "11".repeat(32), TRANSFER_FEE_ORACLE: contract,
 };
 function run(env: Record<string, string | undefined>) {
   const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/guardian.ts"], { cwd: ROOT, env: Object.fromEntries(Object.entries({ ...base, ...env }).filter(([, v]) => v !== undefined)) as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000 });
@@ -42,8 +42,8 @@ function run(env: Record<string, string | undefined>) {
 test("a complete configuration passes, and nothing starts", () => {
   const r = run({});
   assert.equal(r.code, 0, r.lines.join("\n"));
-  assert.equal(r.lines.at(-1), "configuration check: all 7 checks passed");
-  assert.equal(r.lines.filter((l) => l.startsWith("ok ")).length, 7);
+  assert.equal(r.lines.at(-1), "configuration check: all 8 checks passed");
+  assert.equal(r.lines.filter((l) => l.startsWith("ok ")).length, 8);
 });
 
 test("missing or invalid operator credentials fail their check, by name only", () => {
@@ -52,7 +52,7 @@ test("missing or invalid operator credentials fail their check, by name only", (
     const r = run(env);
     assert.equal(r.code, 1, JSON.stringify(env));
     assert.ok(r.lines.some((l) => /^FAILED +operator account/.test(l)), r.lines.join("\n"));
-    assert.equal(r.lines.at(-1), "configuration check: 1 of 7 checks did not pass");
+    assert.equal(r.lines.at(-1), "configuration check: 1 of 8 checks did not pass");
   }
 });
 
@@ -64,10 +64,10 @@ test("other refused settings: the keypair mode, a partial relay, a missing publi
   const bad = run({ SOLANA_CLUSTER: "SECRETVALUE" });
   assert.equal(bad.code, 1);
   assert.match(bad.lines[0], /^FAILED +environment/);
-  assert.equal(bad.lines.filter((l) => l.startsWith("not run")).length, 6);
+  assert.equal(bad.lines.filter((l) => l.startsWith("not run")).length, 7);
 });
 
-test("READ_RPC_URL, when set, must answer getSlot and getMultipleAccounts; the output names no URL", async () => {
+test("READ_RPC_URL, when set, must return the devnet genesis hash and answer getSlot; the output names no URL", async () => {
   const devnet = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
   let refuse = "";
   const server = http.createServer((req, res) => {
@@ -92,7 +92,7 @@ test("READ_RPC_URL, when set, must answer getSlot and getMultipleAccounts; the o
   };
   try {
     assert.match(await runWith(), /^ok /);
-    refuse = "getMultipleAccounts";
+    refuse = "getGenesisHash";
     assert.match(await runWith(), /^FAILED /);
     refuse = "getSlot";
     assert.match(await runWith(), /^FAILED /);

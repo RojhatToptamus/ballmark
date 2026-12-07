@@ -8,14 +8,15 @@
 //
 // Environment: GUARDIAN_URL (default http://127.0.0.1:GUARDIAN_PORT, 8787), AGENTS_RPC_URL (default SOLANA_RPC_URL, else
 // the public RPC endpoint of GET /config), AGENTS_RPC_MAX_RPS (default 3), BALLMARK_DATA (default ./data), MM_KEYPAIR (default BALLMARK_DATA/market-maker.json),
-// AGENTS_ROUND_MS (10000), AGENTS_PORT (8789). On SIGTERM or SIGINT it finishes the round, cancels every agent's
+// AGENTS_ROUND_MS (10000), AGENTS_PORT (8789), LAST_RESORT_RPC_URL (default the public devnet endpoint on devnet, empty =
+// none; 3 requests a second). On SIGTERM or SIGINT it finishes the round, cancels every agent's
 // orders (3 attempts each) and exits 0.
 import path from "path";
 import { fileURLToPath } from "url";
-import { Connection } from "@solana/web3.js";
 import { createApiClient } from "../../src/sdk/api-client.ts";
 import { chainConfig } from "../../src/sdk/config.ts";
-import { rpcFetch } from "../../src/sdk/rpc.ts";
+import type { Connection } from "@solana/web3.js";
+import { failoverConnection, rpcEndpoint, rpcFailover } from "../../src/sdk/rpc.ts";
 import type { MarketSummary } from "../../src/sdk/api-types.ts";
 import { errorText, redactUrls } from "../../src/redact.ts";
 import { startControlApi } from "./control-api.ts";
@@ -79,7 +80,16 @@ if (markets && !stopping) {
       // Capped by AGENTS_RPC_MAX_RPS so that the agents leave the guardian its budget.
       const rpc = process.env.AGENTS_RPC_URL || process.env.SOLANA_RPC_URL || pub.rpcUrl;
       log(`RPC source: ${process.env.AGENTS_RPC_URL ? "AGENTS_RPC_URL" : process.env.SOLANA_RPC_URL ? "SOLANA_RPC_URL (the operator's endpoint)" : "the public endpoint of GET /config"}`); // never the address: it can carry an API key
-      conn = new Connection(rpc, { commitment: "confirmed", fetch: rpcFetch({ maxRps: int("AGENTS_RPC_MAX_RPS", 3, 0, 1_000) }) });
+      // A failover as the guardian's: this endpoint, then SOLANA_RPC_URL (when it is another one), then
+      // LAST_RESORT_RPC_URL, each step after 3 errors within 60 s, back when a higher endpoint answers its probe. One
+      // transaction stays on one endpoint. Switches are logged by level, never by URL.
+      const maxRps = int("AGENTS_RPC_MAX_RPS", 3, 0, 1_000), operator = process.env.SOLANA_RPC_URL ?? "";
+      const lastResort = process.env.LAST_RESORT_RPC_URL ?? (pub.cluster === "devnet" ? "https://api.devnet.solana.com" : "");
+      conn = failoverConnection(rpc, rpcFailover([
+        { name: "primary", endpoint: rpcEndpoint(rpc, maxRps) },
+        { name: "secondary", endpoint: operator && operator !== rpc ? rpcEndpoint(operator, maxRps) : null },
+        { name: "public", endpoint: lastResort && lastResort !== rpc ? rpcEndpoint(lastResort, 3) : null },
+      ], { log }));
     }
     const s = new Supervisor({ conn, api: mapi, cfg, pub, market: m.slug, data: DATA, roundMs: ROUND_MS, startedAt: STARTED });
     await s.load(defs);

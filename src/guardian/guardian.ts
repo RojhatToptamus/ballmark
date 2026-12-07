@@ -21,7 +21,8 @@ import fs from "fs";
 import { errorText, redactUrls } from "../redact.ts";
 import path from "path";
 import { Connection, Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
-import { Chain } from "../chain.ts";
+import { Chain, guardianFailover } from "../chain.ts";
+import { failoverConnection, type RpcFailover } from "../sdk/rpc.ts";
 import { Client, type UserView } from "../client.ts";
 import { Deployment, type OracleSetup } from "../deployment.ts";
 import * as O from "../oracle/programs.ts";
@@ -93,6 +94,8 @@ function liquidationDetails(x: OpenLeg, before: UserView, pre: L.Market, post: L
 
 export class Guardian {
   client: Client; state: State; store: Store; indexer: Indexer;
+  /** The indexer's own failover when the guardian's chain has one (null otherwise), for GET /health. */
+  indexerRpc: RpcFailover | null = null;
   private lockFile: string; private seq = 0; private lastWarning = "";
   private busy = false; private timer: NodeJS.Timeout | null = null; private releaseLock: (() => void) | null = null;
   private lastIndexerError = "";
@@ -117,7 +120,11 @@ export class Guardian {
     // The indexer has its own connection: the same endpoint and request spacing, but without web3.js's automatic
     // HTTP 429 retries. On a public endpoint those retries keep the getTransaction budget used up; the indexer pauses.
     // It needs transaction history, so it stays on the guardian's endpoint, also with READ_RPC_URL set.
-    const indexerConn = new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
+    // With a failover on the guardian's chain, the indexer has its own, in the same order and with its own breaker: an
+    // endpoint without transaction history fails its calls, and its breaker moves on.
+    if (chain.failover) this.indexerRpc = guardianFailover("main", "indexer");
+    const indexerConn = this.indexerRpc ? failoverConnection(chain.conn.rpcEndpoint, this.indexerRpc)
+      : new Connection(chain.conn.rpcEndpoint, { commitment: "confirmed", fetch: chain.fetch, disableRetryOnRateLimit: true });
     this.indexer = new Indexer(indexerConn, this.client.cfg, this.store, GUARDIAN.indexerPollMs, { oracleProgram: d.oracle.oracleProgram });
     oracle.onChange((c, what) => void this.claimChanged(c, what).catch((e) => this.say(`[guardian] could not record a claim change: ${(e as Error).message}`)));
   }

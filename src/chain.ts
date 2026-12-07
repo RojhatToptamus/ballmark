@@ -8,11 +8,11 @@ import {
   type GetProgramAccountsFilter,
 } from "@solana/web3.js";
 import { keypairSigner, sendAndConfirm, simulate, type WalletSigner } from "./sdk/transactions.ts";
-import { rpcFetch } from "./sdk/rpc.ts";
+import { failoverConnection, rpcEndpoint, rpcFailover, rpcFetch, type RpcEndpoint, type RpcFailover } from "./sdk/rpc.ts";
 import { TxFailure } from "./sdk/errors.ts";
 import { readTokenAccount } from "./sdk/token.ts";
 import { requirePrivateFile } from "./files.ts";
-import { TX_POLL_MS } from "./config.ts";
+import { LAST_RESORT_RPC, LAST_RESORT_RPC_MAX_RPS, READ_RPC, READ_RPC_MAX_RPS, RPC, TX_POLL_MS } from "./config.ts";
 
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -29,6 +29,22 @@ export function loadAdminKeypair(file: string, isLocal: boolean): Keypair {
   return loadKeypair(file);
 }
 
+/** The guardian's endpoints, each with its own request spacing, shared by all its connections. */
+let endpoints: { main: RpcEndpoint; read: RpcEndpoint | null; last: RpcEndpoint | null } | null = null;
+/** A failover of one of the guardian's connections (sdk/rpc.ts rpcFailover), with its own breaker. `main` first:
+ *  SOLANA_RPC_URL, READ_RPC_URL, LAST_RESORT_RPC_URL (the loop with its transactions, the indexer). `read` first:
+ *  READ_RPC_URL, SOLANA_RPC_URL, LAST_RESORT_RPC_URL (the API reads). Levels: primary, secondary, public. */
+export function guardianFailover(first: "main" | "read", label: string): RpcFailover {
+  endpoints ??= {
+    main: rpcEndpoint(RPC, Number(process.env.RPC_MAX_RPS ?? 0)),
+    read: READ_RPC ? rpcEndpoint(READ_RPC, READ_RPC_MAX_RPS) : null,
+    last: LAST_RESORT_RPC ? rpcEndpoint(LAST_RESORT_RPC, LAST_RESORT_RPC_MAX_RPS) : null,
+  };
+  const order = (first === "main" ? [endpoints.main, endpoints.read] : [endpoints.read, endpoints.main]).filter((e) => e !== null);
+  return rpcFailover([...order.map((endpoint, i) => ({ name: i === 0 ? "primary" : "secondary", endpoint })), { name: "public", endpoint: endpoints.last }],
+    { log: (m) => console.log(`[rpc] ${label}: ${m}`) });
+}
+
 export class Chain {
   conn: Connection;
   /** every confirmed transaction, in order — the evidence trail of a run */
@@ -40,7 +56,9 @@ export class Chain {
   private signer: WalletSigner;
   /** `maxRps` > 0 spaces out all HTTP RPC requests (public devnet endpoints rate-limit aggressively). Network errors
    *  and HTTP 502/503/504 are retried with backoff (sdk/rpc.ts); RPC_DEBUG=1 logs every non-200 answer. */
-  constructor(rpc: string, public payer: Keypair, maxRps = Number(process.env.RPC_MAX_RPS ?? 0)) {
+  /** `failover`: requests go through it (sdk/rpc.ts) instead of to `rpc` alone, and `maxRps` does not apply: its
+   *  endpoints have their own spacing. One transaction stays on one endpoint (sendAndConfirm). */
+  constructor(rpc: string, public payer: Keypair, maxRps = Number(process.env.RPC_MAX_RPS ?? 0), readonly failover?: RpcFailover) {
     const logged: typeof fetch = async (input, init) => {
       const res = await fetch(input, init);
       if (res.status !== 200 && process.env.RPC_DEBUG) {
@@ -49,8 +67,8 @@ export class Chain {
       }
       return res;
     };
-    this.fetch = rpcFetch({ maxRps, fetchImpl: logged });
-    this.conn = new Connection(rpc, { commitment: "confirmed", fetch: this.fetch });
+    this.fetch = failover?.fetch ?? rpcFetch({ maxRps, fetchImpl: logged });
+    this.conn = failover ? failoverConnection(rpc, failover) : new Connection(rpc, { commitment: "confirmed", fetch: this.fetch });
     this.signer = keypairSigner(payer);
   }
 

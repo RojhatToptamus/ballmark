@@ -5,6 +5,7 @@ import {
   TransactionMessage, VersionedTransaction, type MessageV0,
 } from "@solana/web3.js";
 import { failureFromError, TxFailure } from "./errors.ts";
+import { onOneEndpoint } from "./rpc.ts";
 import { parseCoreEvents, type CoreEvent } from "./events.ts";
 
 /** What the SDK needs from a wallet (the wallet-adapter interface fits). */
@@ -123,6 +124,8 @@ export interface SendOptions {
  * node at or past the slot at which the blockhash was seen invalid, and an error is final only at "confirmed".
  */
 export async function sendAndConfirm(conn: Connection, signer: WalletSigner, ixs: TransactionInstruction[], opts: SendOptions = {}): Promise<{ signature: string; slot: number }> {
+  // with a failover connection (rpc.ts), the whole transaction stays on the endpoint it starts on
+  conn = onOneEndpoint(conn);
   const status = opts.onStatus ?? (() => {});
   let units = opts.computeUnits;
   if (units === undefined) {

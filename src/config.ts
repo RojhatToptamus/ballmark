@@ -46,10 +46,9 @@ async function detectCluster(): Promise<ClusterName> {
 }
 export const CLUSTER: ClusterName = await detectCluster();
 export const IS_LOCAL = CLUSTER === "localnet";
-/** Endpoint of the API's account reads (READ_RPC_METHODS in guardian/api.ts). null: the guardian's own endpoint
- *  (SOLANA_RPC_URL). getProgramAccounts, the indexer's transaction history, the keeper, the oracle cranks, the faucet
- *  and every transaction stay on SOLANA_RPC_URL. It can carry an API key: it is never published, and messages name no URL. When
- *  the node answers at start, it must serve the same cluster. */
+/** The guardian's second endpoint: first for the API reads, second for the loop (with its transactions) and the
+ *  indexer (chain.ts guardianFailover). null: none. It can carry an API key: it is never published, and messages name
+ *  no URL. When the node answers at start, it must serve the same cluster. */
 export const READ_RPC: string | null = process.env.READ_RPC_URL || null;
 if (READ_RPC) {
   const found = clusterOf(READ_RPC, await genesisHash(READ_RPC));
@@ -58,6 +57,14 @@ if (READ_RPC) {
 /** Requests per second on READ_RPC_URL (default 5, 0 = no spacing). Keep
  *  it, plus the agents' AGENTS_RPC_MAX_RPS on the same key, below the provider's limit: above it, every read fails. */
 export const READ_RPC_MAX_RPS = Number(envInt("READ_RPC_MAX_RPS", 5));
+/** The guardian's last endpoint, after SOLANA_RPC_URL and READ_RPC_URL, at 3 requests per second (below the public
+ *  devnet endpoint's limit). Default: the public devnet endpoint on devnet, none elsewhere; empty = none. */
+export const LAST_RESORT_RPC: string | null = (process.env.LAST_RESORT_RPC_URL ?? (CLUSTER === "devnet" ? "https://api.devnet.solana.com" : "")) || null;
+export const LAST_RESORT_RPC_MAX_RPS = 3;
+if (LAST_RESORT_RPC) {
+  const found = clusterOf(LAST_RESORT_RPC, await genesisHash(LAST_RESORT_RPC));
+  if (found && found !== CLUSTER) throw new Error(`LAST_RESORT_RPC_URL serves ${found}, but the guardian runs on ${CLUSTER}`);
+}
 /** RPC endpoint published to browsers in GET /config. Off localnet it must be set: the guardian's own endpoint can
  *  carry a private API key. null when it is missing. */
 export const PUBLIC_RPC: string | null = process.env.PUBLIC_RPC_URL ?? (IS_LOCAL ? RPC : null);

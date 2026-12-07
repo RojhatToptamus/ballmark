@@ -5,6 +5,8 @@
 // fails its preflight ("already processed", or "blockhash not found" from a node that is behind) and could make the
 // caller sign again. sendAndConfirm rebroadcasts the same signed bytes itself and reads the signature's status.
 
+import { Connection } from "@solana/web3.js";
+
 export interface RpcFetchOptions {
   /** Requests per second, 0 = no spacing (default 0). Each call of a JSON-RPC batch counts. */
   maxRps?: number;
@@ -47,4 +49,140 @@ export function rpcFetch(opts: RpcFetchOptions = {}): typeof fetch {
       await sleep(500 * 2 ** attempt);
     }
   };
+}
+
+/** One RPC endpoint with its own request spacing. Share one between connections, so that they share its limit. `url`
+ *  can carry an API key: it is never logged. */
+export interface RpcEndpoint { url: string; fetch: typeof fetch }
+export function rpcEndpoint(url: string, maxRps: number, opts: Omit<RpcFetchOptions, "maxRps"> = {}): RpcEndpoint {
+  return { url, fetch: rpcFetch({ ...opts, maxRps }) };
+}
+
+export interface RpcFailoverOptions {
+  /** Errors at the current endpoint within `windowMs` that move to the next one (default 3 within 60 s). Answers in
+   *  between do not reset the count: an endpoint that refuses one kind of call keeps answering the others. */
+  errors?: number;
+  windowMs?: number;
+  /** Interval of the probe (one getSlot) of the higher endpoints while below the first (default 60 s). A connection
+   *  that trips again within `windowMs` of climbing back doubles the interval, up to `maxProbeMs` (default 15 min); after
+   *  `probeResetMs` (default 10 min) without a trip it starts again from `probeMs`. A getSlot probe cannot see a limit on
+   *  one kind of call, so this keeps such an endpoint from being tried every minute. */
+  probeMs?: number;
+  maxProbeMs?: number;
+  probeResetMs?: number;
+  /** Time limit of one probe (default 10 s). */
+  probeTimeoutMs?: number;
+  /** Hears every switch, with the level names and the reason; never a URL. */
+  log?: (message: string) => void;
+}
+
+export interface RpcFailover {
+  /** For web3.js `Connection` ({ fetch }): each request goes to the current endpoint, whatever URL the Connection holds. */
+  fetch: typeof fetch;
+  /** The current endpoint's level name. */
+  level(): string;
+  /** A fetch fixed to the endpoint that is current now; its errors still count. */
+  pin(): typeof fetch;
+  /** Stops the probe timer. */
+  stop(): void;
+}
+
+/** JSON-RPC error codes that concern the request, not the endpoint: a transaction that fails its simulation. */
+const REQUEST_ERRORS = new Set([-32002]);
+/** Whether an answer is an error of the endpoint: HTTP not 2xx, or a JSON-RPC error (in any call of a batch). */
+async function isError(res: Response): Promise<string | null> {
+  if (!res.ok) return `HTTP ${res.status}`;
+  const text = await res.clone().text();
+  if (!text.includes('"error"')) return null;
+  try {
+    const j = JSON.parse(text) as { error?: { code?: number } } | { error?: { code?: number } }[];
+    const e = (Array.isArray(j) ? j : [j]).find((x) => x?.error && !REQUEST_ERRORS.has(Number(x.error.code)));
+    return e ? `RPC error ${e.error?.code ?? "?"}` : null;
+  } catch { return null; }
+}
+
+/** A connection's failover over an ordered list of endpoints (highest first), with its own breaker: after `errors`
+ *  errors within `windowMs` at the current endpoint (any error: HTTP, JSON-RPC, network, time-out), its requests move to the
+ *  next endpoint; while below the first, a probe every `probeMs` moves them back to the highest endpoint that answers.
+ *  A request already sent finishes where it was sent. */
+export function rpcFailover(endpoints: { name: string; endpoint: RpcEndpoint | null }[], opts: RpcFailoverOptions = {}): RpcFailover {
+  const levels = endpoints.filter((e): e is { name: string; endpoint: RpcEndpoint } => !!e.endpoint?.url);
+  if (levels.length === 0) throw new Error("an RPC failover needs at least one endpoint");
+  const limit = opts.errors ?? 3, windowMs = opts.windowMs ?? 60_000, probeMs = opts.probeMs ?? 60_000, log = opts.log ?? (() => {});
+  const maxProbeMs = opts.maxProbeMs ?? 15 * 60_000, probeResetMs = opts.probeResetMs ?? 10 * 60_000;
+  let current = 0, recent: number[] = [], timer: ReturnType<typeof setTimeout> | null = null, probing = false;
+  let probeEvery = probeMs, climbedAt = -Infinity, trippedAt = -Infinity;
+
+  /** The next probe, while below the first endpoint. */
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (current === 0) return;
+    timer = setTimeout(() => void probe().finally(schedule), probeEvery);
+    (timer as { unref?: () => void }).unref?.();
+  };
+  const moveTo = (to: number, reason: string) => {
+    if (to === current) return;
+    const now = Date.now();
+    if (to > current) {
+      if (now - trippedAt > probeResetMs) probeEvery = probeMs;
+      if (now - climbedAt < windowMs) probeEvery = Math.min(probeEvery * 2, maxProbeMs);
+      trippedAt = now;
+    } else climbedAt = now;
+    log(`RPC ${levels[current].name} → ${levels[to].name}: ${reason}${to > current && probeEvery > probeMs ? `; next probe in ${probeEvery / 1000} s` : ""}`);
+    current = to; recent = [];
+    schedule();
+  };
+  const result = (at: number, error: string | null) => {
+    if (at !== current || !error) return;
+    const now = Date.now();
+    recent = [...recent.filter((t) => now - t < windowMs), now];
+    if (recent.length >= limit && current < levels.length - 1) moveTo(current + 1, `${limit} errors within ${windowMs / 1000} s, the last ${error}`);
+  };
+  const at = (i: number): typeof fetch => async (_input, init) => {
+    try {
+      const res = await levels[i].endpoint.fetch(levels[i].endpoint.url, init);
+      result(i, await isError(res));
+      return res;
+    } catch (e) {
+      const name = (e as Error).name;
+      if (name !== "AbortError") result(i, name === "TimeoutError" ? "a time-out" : "a network error");
+      throw e;
+    }
+  };
+  const fetches = levels.map((_, i) => at(i));
+  async function probe() {
+    if (probing) return;
+    probing = true;
+    try {
+      for (let i = 0; i < current; i++) {
+        try {
+          const res = await globalThis.fetch(levels[i].endpoint.url, { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(opts.probeTimeoutMs ?? 10_000),
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot", params: [{ commitment: "confirmed" }] }) });
+          const j = res.ok ? await res.json() as { result?: unknown } : null;
+          if (typeof j?.result === "number") { moveTo(i, "its probe answered"); return; }
+        } catch { /* still down: try the next one */ }
+      }
+    } finally { probing = false; }
+  }
+  return {
+    fetch: (input, init) => fetches[current](input, init),
+    level: () => levels[current].name,
+    pin: () => fetches[current],
+    stop: () => { if (timer) clearTimeout(timer); timer = null; },
+  };
+}
+
+const failovers = new WeakMap<object, RpcFailover>();
+/** A web3.js Connection whose requests go through `f`. `url` is only its nominal endpoint. */
+export function failoverConnection(url: string, f: RpcFailover): Connection {
+  const c = new Connection(url, { commitment: "confirmed", fetch: f.fetch, disableRetryOnRateLimit: true });
+  failovers.set(c, f);
+  return c;
+}
+/** For one transaction: a Connection fixed to the endpoint that `conn`'s failover uses now, so that its blockhash, send
+ *  and confirmation never mix endpoints. Any other Connection is returned as it is. */
+export function onOneEndpoint(conn: Connection): Connection {
+  const f = failovers.get(conn);
+  return f ? new Connection(conn.rpcEndpoint, { commitment: conn.commitment, fetch: f.pin(), disableRetryOnRateLimit: true }) : conn;
 }

@@ -31,6 +31,9 @@ export interface Health {
   cluster: Cluster;
   /** Latest slot the guardian read from its RPC endpoint. */
   slot: number;
+  /** The endpoint level each of the guardian's connections uses now: "primary", "secondary" or "public". `loop`: the
+   *  loop, the keeper, the faucet and their transactions; `indexer`; `api`: the API reads. Absent from older guardians. */
+  rpc?: { loop: string; indexer: string; api: string };
   guardian: { lastTickAt: string | null; lastTickSlot: number | null; lastError: string | null };
   indexer: { lastSlot: number | null; lagSlots: number | null; lastError: string | null };
 }
