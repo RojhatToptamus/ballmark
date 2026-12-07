@@ -2,7 +2,7 @@
 import { TextButton } from "../ui/TextButton";
 import t from "./table.module.css";
 
-interface PagedQuery { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }
+export interface PagedQuery { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }
 
 export function ListMore({ query }: { query: PagedQuery }) {
   if (!query.hasNextPage) return null;

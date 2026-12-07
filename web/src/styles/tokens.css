@@ -207,7 +207,9 @@
   --col-time: 96px;
   --col-side: 88px;
   --col-action: 96px;
+  --col-funds: 184px; /* two small buttons: Deposit and Withdraw */
   --col-event: 152px;
+  --col-market: 192px;
   --col-date: 160px;
   --col-status: 144px;
   --col-timeline: 200px;

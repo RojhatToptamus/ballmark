@@ -217,6 +217,15 @@
   .list td::before {
     content: none;
   }
+  /* A list that spans markets names the record's market on a first line. */
+  .list tr:has(> td[data-slot="market"]) {
+    grid-template-areas:
+      "market market"
+      "title value"
+      "detail detail"
+      "meta end";
+  }
+  .list td[data-slot="market"] { grid-area: market; }
   .list td[data-slot="title"] { grid-area: title; }
   .list td[data-slot="value"] { grid-area: value; text-align: right; }
   .list td[data-slot="detail"] { grid-area: detail; font-size: var(--text-caption); line-height: var(--leading-caption); }

@@ -1,5 +1,6 @@
 .colTime { width: var(--col-time); }
 .colEvent { width: var(--col-event); }
+.colMarket { width: var(--col-market); }
 .colAmount { width: var(--col-amount); }
 .colTx { width: var(--col-tx); }
 
