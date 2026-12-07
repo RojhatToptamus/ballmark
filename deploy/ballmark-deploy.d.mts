@@ -12,3 +12,6 @@ export declare function failedCritical(checks: Check[]): Check[];
 export declare function main(argv: string[]): Promise<number>;
 export declare function parseServices(list: unknown[], where?: string): { unit: string; health: string | null }[];
 export declare function crashLooping(startRestarts: number, nowRestarts: number, limit?: number): boolean;
+export declare function describeAnswer(j: unknown): string;
+export declare function runChecks(cfg: Record<string, unknown>, opts?: { remote?: string | null; expect?: { sha?: string; release?: string }; mmBaseline?: boolean | null }): Check[];
+export declare const DEFAULTS: Record<string, unknown>;
