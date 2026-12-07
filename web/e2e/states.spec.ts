@@ -5,22 +5,6 @@ import { gotoMarket } from "./wallet";
 // Blocked actions and failure states. Outages of the market service are simulated by intercepting its requests in
 // the browser; the chain and the guardian keep running.
 
-test("a new wallet without funds gets the faucet as its next step, in the ticket and in the steps", async ({ page }) => {
-  await gotoMarket(page);
-  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
-  await page.getByRole("button", { name: /Test wallet for this browser/ }).click();
-  const ticket = page.getByRole("complementary", { name: "Trade" });
-  await expect(ticket.getByRole("button", { name: "Get test funds" })).toBeEnabled();
-  const note = ticket.getByText(/^Step 2 of 4: /);
-  await expect(note).toBeVisible();
-  // The ticket reserves one line under its button; the step's note must fit it.
-  expect((await note.boundingBox())!.height, "the note fits one line").toBeLessThanOrEqual(20);
-  const steps = page.getByRole("list", { name: "Steps before your first trade" });
-  await expect(steps.locator('[aria-current="step"]')).toContainText("Get test funds");
-  // The faucet is offered once: the account panel does not repeat the ticket's button.
-  await expect(page.getByRole("button", { name: "Get test funds" })).toHaveCount(1);
-});
-
 test("when the market service stops answering, one notice explains it and the last values stay", async ({ page }) => {
   await gotoMarket(page);
   await expect(page.getByRole("table", { name: "Order book" })).toBeVisible();

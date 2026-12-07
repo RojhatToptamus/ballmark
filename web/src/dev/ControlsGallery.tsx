@@ -22,15 +22,15 @@ const Shot = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 );
 
-/** A live value for e2e/number.spec.ts: Rise and Fall change it by USD 10,000, as a mark update would. */
+/** A live value: Rise and Fall change it by USD 10,000, as a mark update would. */
 function NumberDemo() {
   const [v, setV] = useState(23_950_000n);
   return (
-    <section className={s.numberDemo} data-testid="number-demo" data-text={usdMillions(v)}>
-      <span className={s.number} data-testid="number"><AnimatedNumber text={usdMillions(v)} value={v} indicator /></span>
-      <span data-testid="after">after</span>
-      <button type="button" data-testid="rise" onClick={() => setV((x) => x + 10_000n)}>Rise</button>
-      <button type="button" data-testid="fall" onClick={() => setV((x) => x - 10_000n)}>Fall</button>
+    <section className={s.numberDemo}>
+      <span className={s.number}><AnimatedNumber text={usdMillions(v)} value={v} indicator /></span>
+      <span>after</span>
+      <button type="button" onClick={() => setV((x) => x + 10_000n)}>Rise</button>
+      <button type="button" onClick={() => setV((x) => x - 10_000n)}>Fall</button>
     </section>
   );
 }
