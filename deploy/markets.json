@@ -1,5 +1,5 @@
 {
-  "transferFeeOracle": null,
+  "transferFeeOracle": "0x8b308D3F9d8E5467418E4197aFcDf083AF32893F",
   "markets": [
     { "slug": "larkspire", "name": "Emil Larkspire", "club": "Copperwick Rovers", "position": "Forward", "listingPrice": "1000000", "fictional": true },
     { "slug": "brindlemoor", "name": "Oskar Brindlemoor", "club": "Kestrelmouth FC", "position": "Midfielder", "listingPrice": "2000000", "fictional": true },
