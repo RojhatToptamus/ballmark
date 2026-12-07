@@ -92,8 +92,8 @@ set it in the shell when it is not 5173.
 
 Before you run them:
 
-1. Start the guardian with a higher faucet limit for one client address. One run takes 9 faucet grants from
-   127.0.0.1, and 11 with the opening test. The default limit is 5 per hour. Use
+1. Start the guardian with a higher faucet limit for one client address. One run takes 11 faucet grants from
+   127.0.0.1, and 13 with the opening test. The default limit is 5 per hour. Use
    `FAUCET_PER_IP_PER_HOUR=40` or more to run the suite several times an hour.
 2. A market in the pre-opening phase (`pnpm demo:localnet --no-open`) is opened by `opening.spec.ts`, which runs first.
    On a market that is already open, that test skips and the others run.
@@ -114,8 +114,8 @@ Example run, with the same test account as the guardian:
 ADMIN_USER=demo-operator ADMIN_PASSWORD='<the test password>' pnpm web:e2e
 ```
 
-`layout.spec.ts` measures layout shift on every page at 1440 and 375 px (with and without a funded wallet) and checks
-that nothing scrolls sideways at 375 px. It takes one faucet grant.
+`pages.spec.ts` opens every page at 375 px and checks that nothing scrolls sideways. The other tests use a 1440 px
+window.
 
 The other tests work on any deployment state: an empty book, orders only inside the band, and positions left over
 from earlier runs. They create fresh test wallets and fund them from the faucet.

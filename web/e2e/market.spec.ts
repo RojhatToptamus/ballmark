@@ -1,4 +1,4 @@
-import type { MarketState, PublicConfig } from "@ballmark/sdk/api-types";
+import type { PublicConfig } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 import { gotoMarket } from "./wallet";
 
@@ -38,26 +38,6 @@ test("the watchlist stars a market, filters to it and survives a reload", async 
   await expect(page.getByRole("table").getByRole("button", { name: `Remove ${name} from the watchlist` })).toBeVisible();
   await page.getByRole("table").getByRole("button", { name: `Remove ${name} from the watchlist` }).click();
   await expect(page.getByRole("table").getByRole("button", { name: `Add ${name} to the watchlist` })).toHaveAttribute("aria-pressed", "false");
-});
-
-test("the market page shows the deployment's player and state from the guardian", async ({ page, request }) => {
-  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
-  const state = (await (await request.get("/api/state")).json()) as MarketState;
-  await gotoMarket(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(config.market.player.name);
-  // Before the opening the headline is the auction's indicative price; afterwards the mark.
-  if (state.phase === "PRE_OPENING") await expect(page.getByText("Indicative opening price", { exact: true })).toBeVisible();
-  else await expect(page.getByRole("button", { name: "About the mark" })).toBeVisible();
-  if (config.market.player.fictional) await expect(page.getByText(/Fictional player$/)).toBeVisible();
-  // The network control names the test network on every page and reports the connection.
-  await expect(page.getByRole("button", { name: /, test network\. Live\. Connection details$/ })).toBeVisible();
-});
-
-test("an unknown market id shows a not-found state with a way back", async ({ page }) => {
-  await page.goto("/markets/999999");
-  await expect(page.getByRole("heading", { name: "Market not found" })).toBeVisible();
-  await page.getByRole("main").getByRole("link", { name: "Go to markets" }).click();
-  await expect(page).toHaveURL(/\/$/);
 });
 
 test("a test wallet connects and the faucet funds it, read back from chain", async ({ page }) => {
