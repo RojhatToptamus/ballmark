@@ -158,7 +158,7 @@ Diagrams, captions, the README and the documentation use the same names, written
 | Guardian service. In prose: the guardian service of the operator | Guardian (alone), keeper bot, backend |
 | Web app | Frontend, UI, dApp |
 | Trader's wallet | User wallet, your wallet (in a figure) |
-| Test agents: the test market maker and the activity bots | Bots, market maker (alone) |
+| Test agents: the test market makers and the activity bots | Bots, market maker (alone) |
 | Off-chain, on-chain | Off chain, offchain |
 | Solana devnet, Ethereum Sepolia | Devnet, Sepolia (alone, in a region title) |
 | Operator, Anyone, Trader | Admin, permissionless user, user |

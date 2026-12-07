@@ -59,7 +59,7 @@ takes only resting orders within 1.5% of the mark, from any maker, best price fi
 | State | When | What the agent does |
 |---|---|---|
 | running | no guard holds it | acts |
-| blocked | the market phase is not OPEN, a transfer claim is active, the feed is active (the mark walks to a fixing), the oracle is older than 600 slots, the guardian API does not answer, SOL is below 0.005, or the daily loss budget is used | cancels its orders, opens nothing; the reason is shown |
+| blocked | the market phase is not OPEN, a transfer claim is active, the feed is active (a fixing is in progress), the oracle is older than 600 slots, the guardian API does not answer, SOL is below 0.005, or the daily loss budget is used | cancels its orders, opens nothing; the reason is shown |
 | paused | the operator paused it | cancels its orders, keeps the position |
 | stopped | the operator stopped it | cancels its orders and closes the position with reduce trades until flat, then stays stopped |
 
@@ -73,7 +73,7 @@ in `BALLMARK_DATA/agents/state.json`.
 At start, and whenever its wallet has less than 0.01 SOL or its equity + wallet test USDC is below its collateral
 target (1,000 test USDC for a bot, 50,000 for the maker), an agent asks `POST /faucet` like any user. It respects the
 faucet's cooldown (`retryAfterSeconds`). It creates its portfolio and book if they are missing, and deposits its wallet's
-test USDC. The faucet gives SOL once per wallet (0.02 SOL on devnet). Creating the portfolio and the book costs about
+test USDC. The faucet gives SOL once per wallet (0.07 SOL on the public deployment). Creating the portfolio and the book costs about
 0.0148 SOL of rent, so a new bot starts with about 0.005 SOL for fees; once it falls below 0.005 it is blocked, and
 someone has to send it SOL (any wallet can).
 

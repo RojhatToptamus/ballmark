@@ -24,12 +24,13 @@ export function Protocol() {
           orders through the core in one transaction.
         </p>
         <p>
-          <strong>EwmaOracle.</strong> Percolator's oracle program. Its address is the market's oracle authority, so no key can set
-          the mark. It moves the mark along the trade premium, or toward a confirmed fee.{" "}
+          <strong>EwmaOracle.</strong> Percolator's oracle program. Its address is the market's oracle authority, so no key signs a
+          price update, although the admin key can replace the oracle authority. It moves the mark along the trade
+          premium, or toward a confirmed fee.{" "}
           <D to="/docs/trading#how-the-mark-moves">How the mark moves</D>
         </p>
         <p>
-          <strong>FixingFeed.</strong> Ballmark's own Solana program. It holds the price that EwmaOracle walks toward, and it
+          <strong>FixingFeed.</strong> Ballmark's own Solana program. It holds the fee that EwmaOracle moves the mark toward, and it
           accepts a fee only from a Wormhole message sent by Ballmark's contract for this market.
         </p>
         <p>
@@ -72,7 +73,7 @@ export function Protocol() {
               <tr>
                 <td>Adjustable open-interest cap</td>
                 <td>The admin can change the cap at any time; nothing else can change after creation</td>
-                <td>The closed state before the opening and during a walk, and a cap that follows the mark</td>
+                <td>The closed state before the opening and during a fixing, and a cap that follows the mark</td>
               </tr>
               <tr>
                 <td>Price-impact fee</td>
