@@ -50,9 +50,13 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await expect(steps.nth(0)).toContainText("Proposed with an official document");
     await expect(steps.nth(1)).toContainText("Next");
 
-    // The operator submits it to UMA: the guardian asserts it and posts the bond.
+    // The operator finds it among the active proposals of every market, opens it and submits it to UMA: the guardian
+    // asserts it and posts the bond.
     await signIn(page);
-    const review = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, $7.50m` }) }).filter({ hasText: "Browser test" }).last();
+    await page.getByRole("row").filter({ hasText: "$7.50m" }).filter({ hasText: "Proposed" }).getByRole("link", { name: config.market.player.name }).first().click();
+    await expect(page).toHaveURL(`/admin/proposals/${config.market.slug}/${encodeURIComponent(claimId)}`);
+    const review = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, $7.50m` }) });
+    await expect(review).toContainText("Browser test");
     await review.getByRole("button", { name: "Submit to UMA" }).click();
     const confirm = page.getByRole("dialog", { name: "Submit this transfer fee to UMA?" });
     await expect(confirm).toContainText("Anyone can dispute it during the challenge period");
@@ -100,12 +104,13 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
       data: { player: config.market.player.name, feeUsd: "6000000", source: "Test filing", proposer: "Browser test", documentBase64: Buffer.from("Test filing 2.\n").toString("base64"), documentContentType: "text/plain" },
     });
     const dropId = ((await second.json()) as TransferClaimView).id;
-    await page.goto("/admin");
-    const drop = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, $6.00m` }) }).last();
+    await page.goto(`/admin/proposals/${config.market.slug}/${encodeURIComponent(dropId)}`);
+    const drop = page.getByRole("article").filter({ has: page.getByRole("link", { name: `${config.market.player.name}, $6.00m` }) });
     await drop.getByLabel("Note, recorded with the decision").fill("Browser test, not a real filing.");
     await drop.getByRole("button", { name: "Drop" }).click();
     await page.getByRole("dialog", { name: "Drop this proposal?" }).getByRole("button", { name: "Drop" }).click();
-    await expect(drop).toHaveCount(0, { timeout: 30_000 });
+    await expect(drop.getByText("Rejected", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(drop.getByRole("button", { name: "Drop" })).toHaveCount(0);
     await page.goto(`/transfers/${encodeURIComponent(dropId)}`);
     await expect(page.getByText("The operator dropped the proposal before submitting it to UMA.")).toBeVisible();
     await expect(page.getByText("Browser test, not a real filing.")).toBeVisible();

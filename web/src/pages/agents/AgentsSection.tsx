@@ -1,7 +1,8 @@
-// The operator's agents of the selected market (agents/, GET /api/agents/): what each one is for, its state and why, its wallet, balances,
-// position, P&L, resting orders, last action and last error, all read by the agents from the chain. The operator can
-// pause, resume or stop an agent, pause all of them, and change an agent's configuration within fixed bounds. The
-// proxy lets a command through only with the operator's session.
+// The operator's agents of the selected market (agents/, GET /api/agents/): what each one is for, its state and why, its
+// wallet, balances, position, P&L, resting orders, last action and last error, all read by the agents from the chain.
+// The operator can pause, resume or stop an agent and change its configuration within fixed bounds. Pausing every
+// agent at once is on the operator's overview (PauseAllAgents). The proxy lets a command through only with the
+// operator's session.
 import type { AgentView } from "@ballmark/sdk/agents-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -32,26 +33,20 @@ const COMMAND_TEXT: Record<AgentCommand, { title: string; text: string; label: s
 const amount = (v: string | null, f: (x: bigint) => string) => (v === null ? "–" : f(BigInt(v)));
 const signedUsdc = (v: string | null) => (v === null ? "–" : withSign(BigInt(v), usdc(BigInt(v))));
 
+/** Every agent of every market, as the agents report them. */
+export function useAgents() {
+  return useQuery({ queryKey: AGENTS_KEY, queryFn: ({ signal }) => agentsApi.list(signal), refetchInterval: 5_000 });
+}
+
 export function AgentsSection() {
   const id = useId();
-  const queryClient = useQueryClient();
   const { market, config } = useNetwork();
-  const agents = useQuery({ queryKey: AGENTS_KEY, queryFn: ({ signal }) => agentsApi.list(signal), refetchInterval: 5_000 });
+  const agents = useAgents();
   const slug = market ?? config.data?.market.slug;
   const mine = agents.data?.agents.filter((x) => x.market === slug) ?? [];
-  const [confirmAll, setConfirmAll] = useState(false);
-  const pauseAll = useMutation({
-    mutationFn: () => agentsApi.pauseAll(),
-    onSuccess: () => { setConfirmAll(false); void queryClient.invalidateQueries({ queryKey: AGENTS_KEY }); },
-  });
   return (
     <section className={s.section} aria-labelledby={`${id}-title`}>
-      <div className={c.head}>
-        <h2 id={`${id}-title`} className={s.sectionTitle}>Agents</h2>
-        {agents.data && agents.data.agents.length > 0 && (
-          <Button size="sm" variant="danger" onClick={() => setConfirmAll(true)}>Pause all</Button>
-        )}
-      </div>
+      <h2 id={`${id}-title`} className={s.sectionTitle}>Agents</h2>
       {agents.data ? (
         mine.length === 0 ? (
           <Empty title="No agents for this market yet">Agents of an open market appear here after their first round.</Empty>
@@ -63,15 +58,35 @@ export function AgentsSection() {
       ) : (
         <Loading />
       )}
-      <Dialog open={confirmAll} onOpenChange={(o) => !pauseAll.isPending && setConfirmAll(o)} title="Pause all agents?"
-        description="Every agent of every market cancels its resting orders and acts no more. Positions stay open. Resume each agent on its own.">
+    </section>
+  );
+}
+
+/** Pauses every agent of every market after a confirmation that says how many agents and markets it stops. */
+export function PauseAllAgents() {
+  const queryClient = useQueryClient();
+  const agents = useAgents().data?.agents ?? [];
+  const active = agents.filter((x) => x.operator === "active");
+  const markets = new Set(active.map((x) => x.market)).size;
+  const [confirm, setConfirm] = useState(false);
+  const pauseAll = useMutation({
+    mutationFn: () => agentsApi.pauseAll(),
+    onSuccess: () => { setConfirm(false); void queryClient.invalidateQueries({ queryKey: AGENTS_KEY }); },
+  });
+  if (active.length === 0 && !confirm) return null;
+  const count = `${active.length} ${active.length === 1 ? "agent" : "agents"}`;
+  return (
+    <>
+      <Button size="sm" variant="danger" onClick={() => { pauseAll.reset(); setConfirm(true); }}>Pause all agents</Button>
+      <Dialog open={confirm} onOpenChange={(o) => !pauseAll.isPending && setConfirm(o)} title={`Pause ${count}?`}
+        description={`${active.length === 1 ? "One agent" : `${active.length} agents`} in ${markets} ${markets === 1 ? "market" : "markets"} cancel their resting orders and stop acting. Agents already paused or stopped stay as they are. Positions stay open. Resume each agent on its market's page.`}>
         {pauseAll.isError && <p className={a.problem} role="alert">{describeRefusal(pauseAll.error)}</p>}
         <div className={a.actions}>
-          <Button onClick={() => setConfirmAll(false)} disabled={pauseAll.isPending}>Cancel</Button>
-          <Button variant="danger" loading={pauseAll.isPending} onClick={() => pauseAll.mutate()}>Pause all</Button>
+          <Button onClick={() => setConfirm(false)} disabled={pauseAll.isPending}>Cancel</Button>
+          <Button variant="danger" loading={pauseAll.isPending} onClick={() => pauseAll.mutate()}>Pause {count}</Button>
         </div>
       </Dialog>
-    </section>
+    </>
   );
 }
 

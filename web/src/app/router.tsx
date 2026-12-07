@@ -32,7 +32,10 @@ export const router = createBrowserRouter([
           { path: "reference", lazy: () => import("../docs/routes").then((m) => ({ Component: m.Reference })) },
         ],
       },
+      // The operator's pages: each shows the sign-in form until the operator's session is open.
       { path: "admin", lazy: () => import("../pages/AdminPage").then((m) => ({ Component: m.AdminPage })) },
+      { path: "admin/markets/:slug", lazy: () => import("../pages/AdminPage").then((m) => ({ Component: m.AdminMarketPage })) },
+      { path: "admin/proposals/:slug/:id", lazy: () => import("../pages/AdminPage").then((m) => ({ Component: m.AdminProposalPage })) },
       // Development only: the controls gallery used for state screenshots.
       ...(import.meta.env.DEV ? [{ path: "dev/controls", lazy: () => import("../dev/ControlsGallery").then((m) => ({ Component: m.ControlsGallery })) }] : []),
       { path: "*", element: <NotFoundPage /> },

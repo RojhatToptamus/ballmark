@@ -76,15 +76,15 @@
   /* The Ballmark mark only (DESIGN.md 2.1): a fresh tangerine, never a state or a price color in the interface. */
   --brand: oklch(0.72 0.18 52);
 
-  /* ---- player colors (DESIGN.md 2.3): one per player icon, spread around the hue circle (amber, teal, sky, indigo,
-     magenta, raspberry). Never green or red (up and down) and never the brand's tangerine; each stands at least 3:1
-     apart from the page, the panel and the overlay. */
-  --player-1: oklch(0.640 0.135 75);
-  --player-2: oklch(0.585 0.105 180);
-  --player-3: oklch(0.585 0.110 228);
-  --player-4: oklch(0.560 0.190 268);
-  --player-5: oklch(0.585 0.190 318);
-  --player-6: oklch(0.585 0.190 352);
+  /* ---- player colors (DESIGN.md 2.3): one per player icon, five hues that stay apart (amber, teal, blue, violet,
+     pink). Never green or red (up and down) and never the brand's tangerine. Each stands at least 3:1 apart from the
+     page, the panel and the overlay, and every two are at least 0.12 apart in OKLab (tokens.test.ts). Neighbors on
+     the hue circle also differ in lightness. */
+  --player-1: oklch(0.620 0.121 80);
+  --player-2: oklch(0.550 0.089 195);
+  --player-3: oklch(0.550 0.171 255);
+  --player-4: oklch(0.480 0.190 300);
+  --player-5: oklch(0.580 0.190 345);
 
   /* ---- chart (read at run time by the chart and passed to Lightweight Charts). The line and its fill take the
      direction color (--positive, --negative, --text-2); these are the rest. */
@@ -201,6 +201,7 @@
   --col-star: 40px;
   --row-market: 64px;
   --w-card-min: 300px;
+  --w-card-compact: 248px; /* the operator's market cards: four in a row on a wide page */
   --col-time: 96px;
   --col-side: 88px;
   --col-action: 96px;
@@ -311,12 +312,11 @@
   --on-solid: oklch(0.165 0.020 255);
   --brand: oklch(0.76 0.16 55);
 
-  --player-1: oklch(0.780 0.160 75);
-  --player-2: oklch(0.700 0.125 180);
-  --player-3: oklch(0.700 0.135 228);
-  --player-4: oklch(0.680 0.165 268);
-  --player-5: oklch(0.700 0.190 318);
-  --player-6: oklch(0.700 0.190 352);
+  --player-1: oklch(0.800 0.156 80);
+  --player-2: oklch(0.760 0.122 195);
+  --player-3: oklch(0.700 0.150 255);
+  --player-4: oklch(0.760 0.136 300);
+  --player-5: oklch(0.700 0.190 345);
 
   --chart-fill-opacity: 0.20;
 

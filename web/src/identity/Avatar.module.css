@@ -11,3 +11,8 @@
 .md { width: var(--avatar-md); height: var(--avatar-md); }
 .lg { width: var(--avatar-lg); height: var(--avatar-lg); }
 .xl { width: var(--avatar-xl); height: var(--avatar-xl); }
+
+/* Until the market list says which icon a market has: a plain disc in the skeleton's fill, of the same size. */
+.pending {
+  fill: var(--fill-subtle);
+}

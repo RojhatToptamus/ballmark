@@ -115,10 +115,22 @@ describe("color tokens", () => {
     });
   }
 
-  it("has six player colors in both themes", () => {
-    expect(players).toHaveLength(6);
+  it("has five player colors in both themes", () => {
+    expect(players).toHaveLength(5);
     for (const p of players) expect(dark[p]).not.toBe(light[p]);
   });
+
+  // Two markets with different colors must never look alike: every two player colors are at least 0.12 apart in
+  // OKLab (the old palette's closest pair, two blues, was 0.088 apart).
+  for (const [theme, vars] of [["light", light], ["dark", dark]] as const)
+    it(`${theme}: every two player colors are clearly apart`, () => {
+      const lab = (c: Color) => [c.l, c.c * Math.cos((c.h * Math.PI) / 180), c.c * Math.sin((c.h * Math.PI) / 180)];
+      for (const [i, p] of players.entries())
+        for (const q of players.slice(i + 1)) {
+          const [a, b] = [lab(color(vars, p)), lab(color(vars, q))];
+          expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), `${p} and ${q}`).toBeGreaterThanOrEqual(0.12);
+        }
+    });
 
   // A player icon is a disc whose cut-outs show the surface behind it (DESIGN.md 2.3): the disc must stand apart from
   // every surface it sits on, at 20 px too, in both themes.

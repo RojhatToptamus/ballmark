@@ -6,6 +6,22 @@
   padding: 0 var(--gutter) var(--space-16);
 }
 
+/* A page's control row under its header: controls of one size side by side; on phones, one per line at full width. */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--gap-section);
+}
+
+@media (width < 48rem) {
+  .controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 .back {
   display: inline-flex;
   align-items: center;
