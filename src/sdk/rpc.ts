@@ -104,7 +104,8 @@ async function isError(res: Response): Promise<string | null> {
 /** A connection's failover over an ordered list of endpoints (highest first), with its own breaker: after `errors`
  *  errors within `windowMs` at the current endpoint (any error: HTTP, JSON-RPC, network, time-out), its requests move to the
  *  next endpoint; while below the first, a probe every `probeMs` moves them back to the highest endpoint that answers.
- *  A request already sent finishes where it was sent. */
+ *  A request that fails is retried once on the next endpoint, so that its caller does not see the failure. `pin()`
+ *  (one transaction's lifecycle) is never retried elsewhere. */
 export function rpcFailover(endpoints: { name: string; endpoint: RpcEndpoint | null }[], opts: RpcFailoverOptions = {}): RpcFailover {
   const levels = endpoints.filter((e): e is { name: string; endpoint: RpcEndpoint } => !!e.endpoint?.url);
   if (levels.length === 0) throw new Error("an RPC failover needs at least one endpoint");
@@ -139,18 +140,23 @@ export function rpcFailover(endpoints: { name: string; endpoint: RpcEndpoint | n
     recent = [...recent.filter((t) => now - t < windowMs), now];
     if (recent.length >= limit && current < levels.length - 1) moveTo(current + 1, `${limit} errors within ${windowMs / 1000} s, the last ${error}`);
   };
-  const at = (i: number): typeof fetch => async (_input, init) => {
+  /** One request at endpoint `i`; its outcome counts for the breaker. `failed`: the endpoint failed it (an error answer
+   *  or a thrown error other than the caller's own abort). */
+  const attempt = async (i: number, init: RequestInit | undefined): Promise<{ res?: Response; thrown?: unknown; failed: boolean }> => {
     try {
       const res = await levels[i].endpoint.fetch(levels[i].endpoint.url, init);
-      result(i, await isError(res));
-      return res;
+      const error = await isError(res);
+      result(i, error);
+      return { res, failed: error !== null };
     } catch (e) {
       const name = (e as Error).name;
       if (name !== "AbortError") result(i, name === "TimeoutError" ? "a time-out" : "a network error");
-      throw e;
+      return { thrown: e, failed: name !== "AbortError" };
     }
   };
-  const fetches = levels.map((_, i) => at(i));
+  const answer = (a: { res?: Response; thrown?: unknown }) => { if (a.res) return a.res; throw a.thrown; };
+  /** A fetch fixed to endpoint `i`, for one transaction: never retried elsewhere. */
+  const fetches = levels.map((_, i): typeof fetch => async (_input, init) => answer(await attempt(i, init)));
   async function probe() {
     if (probing) return;
     probing = true;
@@ -166,7 +172,13 @@ export function rpcFailover(endpoints: { name: string; endpoint: RpcEndpoint | n
     } finally { probing = false; }
   }
   return {
-    fetch: (input, init) => fetches[current](input, init),
+    // A request that the current endpoint fails is sent once more, at once, to the next endpoint, and the caller gets
+    // that answer: a client sees no error from a single endpoint while its breaker counts towards a switch.
+    fetch: async (_input, init) => {
+      const i = current, first = await attempt(i, init);
+      if (!first.failed || i === levels.length - 1) return answer(first);
+      return answer(await attempt(i + 1, init));
+    },
     level: () => levels[current].name,
     pin: () => fetches[current],
     stop: () => { if (timer) clearTimeout(timer); timer = null; },
