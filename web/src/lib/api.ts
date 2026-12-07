@@ -90,7 +90,7 @@ export async function request<T>(path: string, decode: Decoder<T>, init: Request
 const cluster = literal<Cluster>({ localnet: true, devnet: true, custom: true });
 const phase = literal<MarketPhase>({
   PRE_OPENING: true, OPEN: true, FIXING_UNDER_REVIEW: true, FIXING_APPROVED: true, FIXING_CARRYING: true,
-  DEFICIT: true, WIND_DOWN: true, RESOLVED: true, TOMBSTONED: true, RETIRED: true,
+  DEFICIT: true, WIND_DOWN: true, RESOLVED: true, TOMBSTONED: true,
 });
 const claimStatus = literal<ClaimStatus>({ PROPOSED: true, UNDER_REVIEW: true, APPROVED: true, CARRYING: true, DONE: true, REJECTED: true });
 const band = object<PriceBand>({ low: u64, high: u64 });
@@ -264,8 +264,6 @@ export const api = {
   demoTransfers: (market: string | null, signal?: AbortSignal) => request(at(market, "/admin/demo-transfers"), demoTransfers, { signal }),
   setDemoTransfers: (market: string | null, enabled: boolean) => request(at(market, "/admin/demo-transfers"), demoTransfers, { body: { enabled } }),
   openMarket: (market: string | null, atMark = false) => request(at(market, "/admin/open"), marketState, { body: atMark ? { atMark: true } : {} }),
-  /** Retire a test market (operator session): wind-down, then every remaining position closes at the mark. */
-  retireMarket: (market: string | null) => request(at(market, "/admin/retire"), marketState, { body: {} }),
   /** Test facility: test USDC (and SOL where enabled) for a wallet. Answers 429 with retryAfterSeconds while cooling down. */
   faucet: (owner: string) => request("/faucet", faucetResult, { body: { owner } }),
 };

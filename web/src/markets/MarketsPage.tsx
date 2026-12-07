@@ -47,8 +47,7 @@ export function MarketsPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "oi", dir: "desc" });
   const q = useDeferredValue(query);
   const spark = useSparks(markets.data, now);
-  // a retired market leaves the list; its page stays reachable by its own address for the holders
-  const all = useMemo(() => markets.data?.filter((m) => m.phase !== "RETIRED") ?? null, [markets.data]);
+  const all = markets.data ?? null;
   const watched = useMemo(() => (all ? all.filter((m) => watch.list.includes(m.address)) : null), [all, watch.list]);
   const rows = useMemo(() => {
     const base = filter === "watchlist" ? watched : all;

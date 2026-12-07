@@ -1,9 +1,7 @@
 # Agents
 
-This folder runs the operator's test traders of every market as one process: per market two market makers (one for the
-market created before market slugs existed) and two activity bots. On a retired market they stay blocked and cancel their quotes; an
-agent that holds a position rests one reduce-only order at the mark that closes it, so that holders on the other side can
-close. They make the test markets usable (there is always a price) and show some trading. They are ordinary clients of the market.
+This folder runs the operator's test traders of every market as one process: per market two market makers and two
+activity bots. They make the test markets usable (there is always a price) and show some trading. They are ordinary clients of the market.
 
 Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server: `deploy/ballmark-agents.service`.
 
@@ -28,8 +26,7 @@ Start: `pnpm agents` (or `node --import tsx agents/src/main.ts`). On the server:
   line of `guardian.env` into `/run/ballmark-agents-env/rpc.env` (memory only, root only). `guardian.env` itself is not
   loaded and not readable by the agents. The log names the RPC source the agents chose, never its address.
 - Files: `guardian.env`, `/opt/ballmark/keys` and the backups are inaccessible. Of `/opt/ballmark/data` the agents see
-  only `data/agents/` (read and write: their state, configuration, bot keys and the disclosure file) and the maker's key
-  file `data/market-maker.json` (read only). The guardian's stores and claim records are not visible to them.
+  only `data/agents/` (read and write: their state, configuration, keys and the disclosure file). The guardian's stores and claim records are not visible to them.
 - The control API binds to 127.0.0.1. Only Caddy reaches it; every request other than GET or HEAD needs a signed-in
   operator session (`forward_auth` to the guardian's `/auth/check`).
 
@@ -44,16 +41,12 @@ actions. Each agent signs and pays its transactions with its own key.
 rests 4 bids and 4 asks, interleaved: A at 0.5%, 1.1%, 1.7% and 2.3% from the mark with 500 test USDC per level, B at
 0.8%, 1.4%, 2.0% and 2.6% with 1,000. The book shows 8 levels a side, 6,000 test USDC per side. Each caps its position
 at 5,000 test USDC; the collateral targets (15,000 and 20,000) cover the cap plus twice the larger side, so every
-quoted order can fill. Otherwise they work as the maker below. Their bots are `<slug>-bot-1` and `<slug>-bot-2`.
+quoted order can fill. A maker never quotes across the mark and always stays inside the ±3% trade band. Sizes in units
+are derived again only when the mark has moved more than 5% since the last sizing; otherwise every oracle update would
+change every size. An order is replaced only when it is missing, partly filled, or more than 25 basis points away from
+the wanted price.
 
-**Market maker** (`market-maker`, label "Test maker"). It rests 4 bids and 4 asks at 1.0%, 1.5%, 2.0% and 2.5% from
-the market's mark, 500 test USDC notional per level, never across the mark and always inside the ±3% trade band. Its
-position is capped at 8,000 test USDC notional. Sizes in units are derived again only when the mark has moved more than
-5% since the last sizing; otherwise every oracle update would change every size. An order is replaced only when it is
-missing, partly filled, or more than 25 basis points away from the wanted price. It keeps the existing maker wallet
-(`MM_KEYPAIR`, default `BALLMARK_DATA/market-maker.json`).
-
-**Activity bots** (`activity-1`, `activity-2`, labels "Test bot 1" and "Test bot 2"). A bot is flat or holds one
+**Activity bots** (`<slug>-bot-1` and `<slug>-bot-2`, labels "Test bot 1" and "Test bot 2"). A bot is flat or holds one
 position. When flat, it opens 8 to 20 minutes (random) after its last position, for 1% to 5% of the open interest's
 notional, clamped to 50..500 test USDC. It chooses the side so that its own opening trades net out: it keeps a ledger of
 its opening notionals (buys plus, sells minus) and buys with probability 0.5 − ledger / 2,000, kept between 0.1 and
@@ -92,7 +85,7 @@ On `127.0.0.1:8789` (`AGENTS_PORT`). It has no login: it must be reachable only 
 | Request | Answer |
 |---|---|
 | `GET /` | `{ agents, updatedAt }`: per agent its state and reason, SOL (lamports), wallet test USDC, equity, position, P&L today and since start (equity + pending profit, as described above), resting orders, last actions and errors, config. Amounts are E6 strings; `null` before the first read from chain |
-| `GET /health` | `{ ok, problems, marketMaker: { quoting, expected, reason }, activity: [{ id, active, expected, reason }] }`. `ok` is false when an agent failed 5 rounds in a row, an agent has less than 0.005 SOL, or the maker is expected to quote but has not quoted for more than 60 s. The first 60 s after start do not count |
+| `GET /health` | `{ ok, problems, marketMaker: { quoting, expected, reason }, activity: [{ id, active, expected, reason }] }`. `ok` is false when an agent failed 5 rounds in a row, an agent that is expected to act has less than 0.005 SOL, or the maker is expected to quote but has not quoted for more than 60 s. An agent that is not expected to act and has less than 0.005 SOL is not a problem: its reason says "waiting for funding". The first 60 s after start do not count |
 | `POST /:id/pause`, `/:id/resume`, `/:id/stop`, `POST /pause-all` | operator commands, applied next round |
 | `PATCH /:id/config` | JSON body with the fields to change; 400 with a message when a field is unknown or out of bounds |
 
@@ -124,5 +117,5 @@ whole basis points, times whole minutes. Changes take effect next round.
 | `collateralTargetUsdc` | 1,000 | 100..20,000 |
 
 Environment: `GUARDIAN_URL` (default `http://127.0.0.1:8787`), `AGENTS_RPC_URL` (default `SOLANA_RPC_URL`, else the public endpoint in
-`GET /config`), `AGENTS_RPC_MAX_RPS` (default 3, so that the agents leave the guardian most of a shared endpoint's budget), `BALLMARK_DATA`, `MM_KEYPAIR`, `AGENTS_ROUND_MS` (10,000), `AGENTS_PORT` (8789). On
+`GET /config`), `AGENTS_RPC_MAX_RPS` (default 3, so that the agents leave the guardian most of a shared endpoint's budget), `BALLMARK_DATA`, `AGENTS_ROUND_MS` (10,000), `AGENTS_PORT` (8789). On
 SIGTERM the process finishes its round, cancels every agent's orders (3 attempts each) and exits with code 0.

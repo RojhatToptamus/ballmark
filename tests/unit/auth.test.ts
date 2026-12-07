@@ -147,7 +147,7 @@ async function server() {
 test("operator routes: 401 without a session, 403 from another origin, no CORS; public routes keep their CORS", async () => {
   const { api, store, call, base, opened } = await server();
   try {
-    for (const p of ["/admin/open", "/m/1/admin/open", "/m/1/admin/retire", "/fixings/c1/review", "/fixings/c1/reject", "/fixings/c1/approve", "/fixings/c1/%72eview", "/%61dmin/open"]) {
+    for (const p of ["/admin/open", "/m/1/admin/open", "/fixings/c1/review", "/fixings/c1/reject", "/fixings/c1/approve", "/fixings/c1/%72eview", "/%61dmin/open"]) {
       const r = await call("POST", p, { body: {} });
       assert.equal(r.status, 401, p);
       assert.equal(r.headers.get("access-control-allow-origin"), null, p);

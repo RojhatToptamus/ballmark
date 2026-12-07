@@ -37,7 +37,7 @@ export async function checkConfig(print: (line: string) => void = (l) => console
     } },
     { name: "market records (BALLMARK_DATA), each with an on-chain oracle", run: async () => {
       deployments = (await import("../deployment.ts")).loadDeployments();
-      return deployments.every((d) => d.oracle !== null);
+      return deployments.length > 0 && deployments.every((d) => d.oracle !== null);
     } },
     { name: "READ_RPC_URL, when set, serves this cluster (genesis hash) and answers getSlot", run: async () => { if (cfg!.READ_RPC) return await servesCluster(cfg!.READ_RPC, cfg!); } },
     { name: "LAST_RESORT_RPC_URL, when set, serves this cluster (genesis hash) and answers getSlot", run: async () => { if (cfg!.LAST_RESORT_RPC) return await servesCluster(cfg!.LAST_RESORT_RPC, cfg!); } },

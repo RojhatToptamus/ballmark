@@ -1,7 +1,7 @@
 // HTTP API of the guardian service; the wire format is src/sdk/api-types.ts. Reads are public. Decisions on
-// transfer claims, the opening and the retirement need the operator's session (src/guardian/auth.ts). The faucet is a
+// transfer claims and the opening need the operator's session (src/guardian/auth.ts). The faucet is a
 // rate-limited test facility. Nothing here signs user transactions: users trade with their own keys, directly on-chain.
-// Every market's routes answer under /m/<slug>/ and, for the default market (the first one not retired), also without
+// Every market's routes answer under /m/<slug>/ and, for the default market (the first one), also without
 // the prefix. Sign-in, health, the markets list and the faucet are shared.
 import { getAddress } from "ethers";
 import { errorText, redactUrls } from "../redact.ts";
@@ -351,11 +351,6 @@ function marketApi(g: Guardian, sh: Shared) {
       await action(user, req, atMark ? `open market ${g.d.slug} at the current mark` : `open market ${g.d.slug}`, () => g.open({ atMark }));
       return done(200, await g.marketState());
     }
-    if (post && seg.length === 2 && seg[0] === "admin" && seg[1] === "retire") {
-      const user = operator(req);
-      await action(user, req, `retire market ${g.d.slug}`, () => g.retire());
-      return done(200, await g.marketState());
-    }
     return false;
   }
 
@@ -393,13 +388,13 @@ export function startApi(markets: Guardian[], o: ApiOptions): ApiServer {
   /** The operator's disclosed accounts (operator-accounts.ts), read again when the file changes. */
   const operatorAccounts = operatorAccountsReader(DATA);
   const apis = markets.map((g) => marketApi(g, { reads, o, operatorAccounts, operator, action }));
-  /** The market of the routes without a prefix: the first one that is not retired. */
-  const defaultMarket = () => apis.find((m) => !m.g.state.retired) ?? apis[0];
+  /** The market of the routes without a prefix: the first one. */
+  const defaultMarket = apis[0];
 
   /** GET /health: the default market's figures; ok only while every market's guardian and indexer are healthy. */
   const health = cached(1_000, async (): Promise<Health> => {
     const all = await Promise.all(apis.map((m) => m.health()));
-    return { ...all[apis.indexOf(defaultMarket())], ok: all.every((h) => h.ok) };
+    return { ...all[0], ok: all.every((h) => h.ok) };
   });
   /** GET /health/ops, cached for a minute: the problems of every market, each code once. */
   const ops = cached(60_000, async (): Promise<OpsHealth> => {
@@ -453,7 +448,7 @@ export function startApi(markets: Guardian[], o: ApiOptions): ApiServer {
     if (get && seg.length === 2 && seg[0] === "health" && seg[1] === "ops") { const r = await ops(); return reply(r.ok ? 200 : 503, r); }
     if (get && seg.length === 1 && seg[0] === "markets") return reply(200, await Promise.all(apis.map((m) => m.summary())));
     if (post && seg.length === 1 && seg[0] === "faucet") return faucet();
-    if (await defaultMarket().route(req, res, seg, q, reply)) return;
+    if (await defaultMarket.route(req, res, seg, q, reply)) return;
     throw new RequestError("not found", 404);
   }
 

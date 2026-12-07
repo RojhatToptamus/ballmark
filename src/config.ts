@@ -79,7 +79,6 @@ export const ADMIN_KEYPAIR = process.env.ADMIN_KEYPAIR ?? path.join(ROOT, ".keys
  *  SDK's default schedule applies, as in production. */
 export const TX_POLL_MS = process.env.TX_POLL_MS ? Number(envInt("TX_POLL_MS", 0)) : undefined;
 export const PROGRAMS_FILE = path.join(DATA, `programs.${CLUSTER}.json`);
-export const DEPLOYMENT = path.join(DATA, `deployment.${CLUSTER}.json`);
 
 /** A non-negative integer from the environment, or `fallback` when the variable is unset. */
 function envInt(name: string, fallback: number | bigint): bigint {

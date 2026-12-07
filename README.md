@@ -35,9 +35,8 @@ unit of a position is worth the mark in test USDC. A long gains when the mark ri
 Positions are 1x: a long of 300 units at 5.00 needs 1,500 test USDC of collateral.
 
 <!-- Live deployment: market count, currency and test accounts. Keep them in this paragraph only. -->
-The live deployment has one market, for a fictional player. Its mark and its oracle are in euros: the UMA claim states
-the fee in euros, and a mark of 5.00 means EUR 5 million. The operator runs a test market maker and two activity bots
-on it.
+The live deployment has four markets, each for a fictional player. Prices are in US dollars: a mark of 5.00 means
+$5 million. The operator runs two test market makers and two activity bots on each market.
 
 Only two sources move the mark:
 
@@ -147,8 +146,10 @@ Solana devnet:
 | LimitMatcher | [`BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw`](https://explorer.solana.com/address/BvwH5v1QExiVNc63JiuetggW7Y47qPQTqWSd5RFE66Aw?cluster=devnet) |
 | EwmaOracle | [`8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2`](https://explorer.solana.com/address/8aRF1opBjUcqbYhCYaNtsM45PhpHsTZpCzTfzNgrdqS2?cluster=devnet) |
 | FixingFeed | [`5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T`](https://explorer.solana.com/address/5V6cPHvyKvuNVSXLkQkDx1tbzc7zekJVH1PJpzCfQq7T?cluster=devnet) |
-| Market (fictional player) | [`2hEE1wYHcPwUBmuQuhVkfyUtfj8xGmu7cddqfHVKEz5A`](https://explorer.solana.com/address/2hEE1wYHcPwUBmuQuhVkfyUtfj8xGmu7cddqfHVKEz5A?cluster=devnet) |
-| Price feed of the market | [`4VSDP9DS2JXhG9k6fTbbnfhhW3hyE4RgZ3SsrsW1Nhe1`](https://explorer.solana.com/address/4VSDP9DS2JXhG9k6fTbbnfhhW3hyE4RgZ3SsrsW1Nhe1?cluster=devnet) |
+| Market: Emil Larkspire (fictional player) | [`FrcJ6xLD5qoLHNpeNQ6z736uSCdBpCYY5hw1utDY4XPp`](https://explorer.solana.com/address/FrcJ6xLD5qoLHNpeNQ6z736uSCdBpCYY5hw1utDY4XPp?cluster=devnet) |
+| Market: Oskar Brindlemoor (fictional player) | [`T5p23D2p2r7SJHSjUcG4QLfhkMiTx1aXRhJPfxfQj3K`](https://explorer.solana.com/address/T5p23D2p2r7SJHSjUcG4QLfhkMiTx1aXRhJPfxfQj3K?cluster=devnet) |
+| Market: Dario Sundquill (fictional player) | [`3X6oKSxF6ZncmFA25VUZfVUDviZUwiBhkiS7iwoMtwgz`](https://explorer.solana.com/address/3X6oKSxF6ZncmFA25VUZfVUDviZUwiBhkiS7iwoMtwgz?cluster=devnet) |
+| Market: Felix Wrenhallow (fictional player) | [`FUnD3y2i4Zs9wpGa9qwSwMagNHY9KGajQFB97RDVssqf`](https://explorer.solana.com/address/FUnD3y2i4Zs9wpGa9qwSwMagNHY9KGajQFB97RDVssqf?cluster=devnet) |
 | Test USDC mint | [`5dtftpUUDaLJPVdtCEYot8o1zfP4HdbyzEKK1BiehtTi`](https://explorer.solana.com/address/5dtftpUUDaLJPVdtCEYot8o1zfP4HdbyzEKK1BiehtTi?cluster=devnet) |
 | Wormhole core (Wormhole's deployment) | [`3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5`](https://explorer.solana.com/address/3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5?cluster=devnet) |
 
@@ -156,7 +157,7 @@ Ethereum Sepolia:
 
 | Component | Address |
 |---|---|
-| TransferFeeOracle of the market (challenge period 300 s) | [`0xBF73a0EDd7495ad1dF3D16909417a17039623233`](https://sepolia.etherscan.io/address/0xBF73a0EDd7495ad1dF3D16909417a17039623233) |
+| TransferFeeOracle of the markets (challenge period 300 s) | [`0x8b308D3F9d8E5467418E4197aFcDf083AF32893F`](https://sepolia.etherscan.io/address/0x8b308D3F9d8E5467418E4197aFcDf083AF32893F) |
 | UMA Optimistic Oracle V3 (UMA's deployment) | [`0xFd9e2642a170aDD10F53Ee14a93FcF2F31924944`](https://sepolia.etherscan.io/address/0xFd9e2642a170aDD10F53Ee14a93FcF2F31924944) |
 | Wormhole core (Wormhole's deployment) | [`0x4a8bc80Ed5a4067f1CCf107057b8270E0cC11A78`](https://sepolia.etherscan.io/address/0x4a8bc80Ed5a4067f1CCf107057b8270E0cC11A78) |
 
@@ -167,7 +168,7 @@ from <https://ballmark.fun/api/config>.
 ## A transfer fee from UMA to Solana, transaction by transaction
 
 One run of `pnpm test:e2e` on devnet and Sepolia used its own market and a test contract with a 120-second
-challenge period. A fee of EUR 10 million moved the mark from 5 to 10 in 24 oracle updates. One short
+challenge period. A fee of 10 million moved the mark from 5 to 10 in 24 oracle updates. One short
 position was liquidated on the way, and the long side was reduced by auto-deleveraging. All 55 checks of the test
 matched.
 

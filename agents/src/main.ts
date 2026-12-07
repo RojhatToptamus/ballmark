@@ -1,13 +1,12 @@
 // Ballmark agents: the operator's test market makers and activity bots of every market, in one process. They are
 // ordinary clients of the protocol: the public SDK, the guardian's public API (GET /markets, /m/<slug>/config, /state,
-// /book, POST /faucet) and their own wallets; no admin key, no operator session. The market created before market
-// slugs existed keeps its maker (MM_KEYPAIR) and two bots; every other market gets two makers and two bots, with keys
-// in BALLMARK_DATA/agents/keys/<id>.json. On a retired market the agents stay blocked: the makers cancel their orders.
+// /book, POST /faucet) and their own wallets; no admin key, no operator session. Every market gets two makers and two
+// bots, with keys in BALLMARK_DATA/agents/keys/<id>.json.
 //
 //   node --import tsx agents/src/main.ts        (pnpm agents)
 //
 // Environment: GUARDIAN_URL (default http://127.0.0.1:GUARDIAN_PORT, 8787), AGENTS_RPC_URL (default SOLANA_RPC_URL, else
-// the public RPC endpoint of GET /config), AGENTS_RPC_MAX_RPS (default 3), BALLMARK_DATA (default ./data), MM_KEYPAIR (default BALLMARK_DATA/market-maker.json),
+// the public RPC endpoint of GET /config), AGENTS_RPC_MAX_RPS (default 3), BALLMARK_DATA (default ./data),
 // AGENTS_ROUND_MS (10000), AGENTS_PORT (8789), LAST_RESORT_RPC_URL (default the public devnet endpoint on devnet, empty =
 // none; 3 requests a second). On SIGTERM or SIGINT it finishes the round, cancels every agent's
 // orders (3 attempts each) and exits 0.
@@ -20,7 +19,7 @@ import { failoverConnection, rpcEndpoint, rpcFailover } from "../../src/sdk/rpc.
 import type { MarketSummary } from "../../src/sdk/api-types.ts";
 import { errorText, redactUrls } from "../../src/redact.ts";
 import { startControlApi } from "./control-api.ts";
-import { marketRoster, operatorAccounts, roster } from "./roster.ts";
+import { marketRoster, operatorAccounts } from "./roster.ts";
 import { agentsDir, loadOrCreateKeypair, writeDisclosure } from "./store.ts";
 import { Supervisor } from "./supervisor.ts";
 
@@ -66,11 +65,7 @@ while (!markets && !stopping) {
   try { markets = await api.markets(); } catch (e) { log(`waiting for the guardian at ${redactUrls(GUARDIAN_URL)}: ${errorText(e)}`); await sleep(5_000); }
 }
 if (markets && !stopping) {
-  const defsOf = (m: MarketSummary) => m.slug === m.id
-    ? roster({ maker: loadOrCreateKeypair(process.env.MM_KEYPAIR ?? path.join(DATA, "market-maker.json"), "market maker keypair"),
-      bots: [loadOrCreateKeypair(path.join(keys, "activity-1.json"), "activity bot keypair"), loadOrCreateKeypair(path.join(keys, "activity-2.json"), "activity bot keypair")] })
-    : marketRoster(m.slug, (id) => loadOrCreateKeypair(path.join(keys, `${id}.json`), "agent keypair"));
-  const all = markets.map((m) => ({ m, defs: defsOf(m) }));
+  const all = markets.map((m) => ({ m, defs: marketRoster(m.slug, (id) => loadOrCreateKeypair(path.join(keys, `${id}.json`), "agent keypair")) }));
   if (writeDisclosure(DATA, operatorAccounts(all.flatMap((x) => x.defs)))) log(`wrote ${path.join(agentsDir(DATA), "operator-accounts.json")}`);
   let conn: Connection | null = null;
   for (const { m, defs } of all) {

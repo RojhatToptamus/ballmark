@@ -53,7 +53,6 @@ export const PHASE_LABEL: Record<MarketPhase, string> = {
   WIND_DOWN: "Wind-down",
   RESOLVED: "Closed",
   TOMBSTONED: "Closed",
-  RETIRED: "Retired",
 };
 
 export type SortKey = "name" | "mark" | "change" | "oi" | "volume";
