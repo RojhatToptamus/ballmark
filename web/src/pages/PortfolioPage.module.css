@@ -16,11 +16,19 @@
   background: var(--surface-panel);
 }
 
+/* Each figure is a label, a value and a line under it. The three share rows across the figures, so the labels sit on
+   one line and the values on the next, whatever the value's size. */
 .stats {
   display: grid;
   grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-  gap: var(--space-4) var(--space-8);
-  align-items: end;
+  grid-template-rows: repeat(3, auto);
+  column-gap: var(--space-8);
+}
+
+.stats > div {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
 }
 
 .stats dt {
@@ -30,6 +38,7 @@
 }
 
 .stats dt + dd {
+  align-self: end;
   margin-top: var(--space-1);
 }
 
@@ -116,7 +125,12 @@
 @media (width < 48rem) {
   .stats {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
     gap: var(--space-4);
+  }
+  .stats > div {
+    display: block;
+    grid-row: auto;
   }
   .actions > * {
     flex: 1 1 0;
