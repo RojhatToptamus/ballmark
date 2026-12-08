@@ -114,7 +114,7 @@ function OutageNotice() {
   );
 }
 
-/** The footer's links. The phone menu leaves out Docs, which it already lists with the pages. */
+/** The footer's links, all in one quiet style. The phone menu leaves out Docs, which it already lists with the pages. */
 function FooterLinks({ docs = true }: { docs?: boolean }) {
   return (
     <ul className={s.footerLinks}>
@@ -126,10 +126,10 @@ function FooterLinks({ docs = true }: { docs?: boolean }) {
         </li>
       )}
       <li>
-        <DisclosureLink />
+        <DisclosureLink quiet />
       </li>
       <li>
-        <CreditsLink />
+        <CreditsLink quiet />
       </li>
       <li>
         {/* The Lightweight Charts license asks for attribution and a link; the chart itself shows no logo. */}

@@ -31,7 +31,7 @@ export function Overview() {
     <div className={s.page}>
       <PageHeader
         title="Operator"
-        meta="Every market at a glance and every transfer proposal in one list. Open a market for its opening, its self-service fees and its agents."
+        meta="Open a market to run its opening, its self-service fees and its agents."
         actions={
           <>
             <PauseAllAgents />

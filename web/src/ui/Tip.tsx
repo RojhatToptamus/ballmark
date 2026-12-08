@@ -1,4 +1,5 @@
-// Tooltips for definitions (DESIGN.md 9): ink surface, 300 ms delay, neighbors open at once. The trigger must be focusable.
+// Tooltips for definitions (DESIGN.md 9): ink surface with an arrow to the trigger, 300 ms delay, neighbors open at
+// once. The trigger must be focusable.
 import * as T from "@radix-ui/react-tooltip";
 import type { ReactNode } from "react";
 import { Info } from "./icons";
@@ -22,8 +23,9 @@ export function Tip({ content, children, side = "top" }: TipProps) {
     <T.Root>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
-        <T.Content side={side} sideOffset={6} collisionPadding={12} className={s.content}>
+        <T.Content side={side} sideOffset={4} collisionPadding={12} className={s.content}>
           {content}
+          <T.Arrow className={s.arrow} />
         </T.Content>
       </T.Portal>
     </T.Root>

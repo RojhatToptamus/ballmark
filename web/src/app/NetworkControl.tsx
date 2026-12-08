@@ -1,11 +1,12 @@
 // The navbar's network control (DESIGN.md 10.1): the test network's name is always visible; a warning appears only
-// when data is delayed or a service is down. The panel explains the connection: network, RPC endpoint, slot, market
-// service, indexer and the configuration check.
+// when data is delayed or a service is down. A normal connection is not announced: no dot, no "Live". The panel
+// explains the connection: network, RPC endpoint, slot, market service, indexer and the configuration check.
 import { integer, shortAddress } from "../lib/format";
 import { networkLabel } from "../lib/network";
 import { useNetwork } from "../network/NetworkProvider";
 import { useHealth, useMarketState } from "../network/queries";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
+import { Warning } from "../ui/icons";
 import { Skeleton } from "../ui/states";
 import s from "./NetworkControl.module.css";
 
@@ -50,17 +51,12 @@ export function NetworkControl() {
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" className={s.trigger} data-alert={alert} data-tone={status.tone} aria-label={`${name}, test network. ${status.text}. Connection details`}>
-          {/* The state's word comes first: the slot is reserved for it, so the dot and the name never move. */}
+          {/* A problem shows an icon in its color and names the state in words, so color is never the only signal. The
+              control is the first of the navbar's right-hand group, so it grows to the left and moves nothing. */}
+          {alert && <Warning className={s.alertIcon} />}
           {alert && <span className={s.state}>{status.short}</span>}
-          {/* Until the configuration names the network, one placeholder holds the place of the dot and the name. */}
-          {config.isPending && network === null ? (
-            <Skeleton width="calc(6ch + var(--space-4))" className={s.nameSkeleton} />
-          ) : (
-            <>
-              <span className={s.dot} aria-hidden="true" />
-              <span className={s.name}>{name}</span>
-            </>
-          )}
+          {/* Until the configuration names the network, one placeholder holds the place of the name. */}
+          {config.isPending && network === null ? <Skeleton width="6ch" className={s.nameSkeleton} /> : <span className={s.name}>{name}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent label="Connection">

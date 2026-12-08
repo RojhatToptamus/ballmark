@@ -5,11 +5,14 @@ import { Dialog } from "../ui/Dialog";
 import { TextButton } from "../ui/TextButton";
 import s from "./Credits.module.css";
 
-export function CreditsLink() {
+/** Opens the credits. `quiet` sets it in the text color, as in the footer, where no link stands out. */
+export function CreditsLink({ quiet = false }: { quiet?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <TextButton onClick={() => setOpen(true)}>Credits</TextButton>
+      <TextButton quiet={quiet} onClick={() => setOpen(true)}>
+        Credits
+      </TextButton>
       <Dialog open={open} onOpenChange={setOpen} title="Credits">
         <div className={s.credits}>
           <section>

@@ -34,7 +34,10 @@ export function MenuRadioItem({ children, ...p }: ComponentProps<typeof M.RadioI
   );
 }
 
-/** An on/off setting. Selecting it keeps the menu open, so the new state stays visible. */
+/**
+ * An on/off setting. A switch at the end of the row shows the state in both positions, so "off" does not look like an
+ * action. Selecting it keeps the menu open, so the new state stays visible.
+ */
 export function MenuCheckboxItem({ children, onSelect, ...p }: ComponentProps<typeof M.CheckboxItem>) {
   return (
     <M.CheckboxItem
@@ -46,9 +49,9 @@ export function MenuCheckboxItem({ children, onSelect, ...p }: ComponentProps<ty
       {...p}
     >
       {children}
-      <M.ItemIndicator className={s.indicator}>
-        <Check />
-      </M.ItemIndicator>
+      <span className={s.switch} aria-hidden="true">
+        <span className={s.thumb} />
+      </span>
     </M.CheckboxItem>
   );
 }

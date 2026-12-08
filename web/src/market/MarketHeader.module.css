@@ -21,11 +21,13 @@
   min-width: 0;
 }
 
+/* The identity never grows past its row: on a phone the club and position line ends in an ellipsis inside the panel. */
 .identity {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  max-width: 100%;
 }
 
 .avatarSkeleton {

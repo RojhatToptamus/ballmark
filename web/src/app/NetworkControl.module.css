@@ -1,13 +1,10 @@
-/* The network as a quiet status (DESIGN.md 10.1): a dot and the name, a ghost control with no box at rest. The dot
-   is green when live, amber when delayed, red when offline; an alert also names the state in words, so color is never
-   the only signal. The control has the width of its widest state, "Delayed" and a name, from the first paint. The dot
-   and the name stay at its right edge and the state's word appears before them, so neither the name arriving nor a
-   warning appearing moves anything. */
+/* The network as a quiet label (DESIGN.md 10.1): the name in a ghost control, with no box at rest. A normal connection
+   adds nothing. When data is delayed or a service is down, a warning icon in the state's color and the state's word
+   come before the name. The control is the first of the navbar's right-hand group, so when it grows it grows to the
+   left: nothing else moves, and the name keeps its place. */
 .trigger {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  min-width: var(--w-network);
   gap: var(--space-2);
   height: var(--control-md);
   padding: 0 var(--space-3);
@@ -35,27 +32,24 @@
   color: var(--text);
 }
 
-.dot {
+.alertIcon {
   flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--icon);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
-.trigger[data-tone="ok"] .dot { background: var(--positive); }
-.trigger[data-tone="warn"] .dot { background: var(--warning); }
-.trigger[data-tone="down"] .dot { background: var(--negative); }
+.trigger[data-tone="warn"] .alertIcon { color: var(--warning); }
+.trigger[data-tone="down"] .alertIcon { color: var(--negative); }
 
 .trigger[data-alert="true"] {
   color: var(--text);
 }
 
 .state {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
-/* The placeholder of the dot and the name: a short static bar, centered on the text line. */
+/* The placeholder of the name: a short static bar, centered on the text line. */
 .trigger .nameSkeleton {
   height: var(--space-3);
   vertical-align: middle;
@@ -113,11 +107,9 @@
   color: var(--warning);
 }
 
-/* Phones and tablets: the dot and the name; the state's words are in the panel and the label. The navbar has no room
-   for the wide slot there. */
+/* Phones and tablets: the icon and the name; the state's word is in the panel and the label. */
 @media (width < 64rem) {
   .trigger {
-    min-width: var(--w-network-compact);
     padding: 0 var(--space-2);
   }
   .state {

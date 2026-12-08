@@ -121,7 +121,6 @@
   border: var(--rule) solid var(--surface-panel);
   border-radius: var(--radius-full);
   background: var(--text-3);
-  cursor: pointer;
   transition: transform var(--dur-2) var(--ease-out);
 }
 
@@ -129,8 +128,9 @@
   background: var(--accent);
 }
 
+/* The opening marker only explains (its tooltip), like a term: the help cursor. A transfer marker opens its claim. */
 .marker[data-kind="opening"] {
-  cursor: default;
+  cursor: help;
 }
 
 /* Delayed notes sit under the canvas in a slot of their own; an empty slot takes no space. */

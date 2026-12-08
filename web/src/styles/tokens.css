@@ -5,20 +5,21 @@
 :root {
   color-scheme: light;
 
-  /* ---- neutral ramp, light. Private: components use the roles. */
+  /* ---- neutral ramp, light. Private: components use the roles. Pure neutral grays (chroma 0): no blue cast and no
+     warm cast, so the page reads as a plain gray behind white panels and only the tangerine mark carries color. */
   --gray-0: oklch(1 0 0);
-  --gray-1: oklch(0.965 0.004 255);
-  --gray-2: oklch(0.955 0.004 255);
-  --gray-3: oklch(0.940 0.005 255);
-  --gray-4: oklch(0.922 0.006 255);
-  --gray-5: oklch(0.905 0.007 255);
-  --gray-6: oklch(0.905 0.006 255);
-  --gray-7: oklch(0.870 0.007 255);
-  --gray-8: oklch(0.650 0.010 255);
-  --gray-9: oklch(0.600 0.012 255);
-  --gray-10: oklch(0.505 0.013 255);
-  --gray-11: oklch(0.440 0.014 255);
-  --gray-12: oklch(0.200 0.012 255);
+  --gray-1: oklch(0.968 0 0);
+  --gray-2: oklch(0.955 0 0);
+  --gray-3: oklch(0.940 0 0);
+  --gray-4: oklch(0.922 0 0);
+  --gray-5: oklch(0.905 0 0);
+  --gray-6: oklch(0.910 0 0);
+  --gray-7: oklch(0.870 0 0);
+  --gray-8: oklch(0.650 0 0);
+  --gray-9: oklch(0.600 0 0);
+  --gray-10: oklch(0.505 0 0);
+  --gray-11: oklch(0.440 0 0);
+  --gray-12: oklch(0.200 0 0);
 
   /* ---- surfaces (0.5): group with fill and space, never with lines */
   --surface-page: var(--gray-1);
@@ -26,26 +27,29 @@
   --surface-raised: var(--gray-0);
   --surface-overlay: var(--gray-0);
   --fill-subtle: var(--gray-2);
+  /* A quiet group inside a panel or an overlay, such as the balances in the wallet menu: one step off the surface in
+     both themes (in dark mode --fill-subtle is almost the overlay's own color). */
+  --surface-inset: var(--gray-2);
   --fill: var(--gray-3);
   --fill-hover: var(--gray-4);
   --fill-active: var(--gray-5);
   /* A focused field moves one step away from the surface behind it (DESIGN.md 0.5): darker in light, lighter in dark.
      It never takes the color of the page or a panel, so a focused field never disappears into its background. */
-  --fill-focus: oklch(0.930 0.006 255);
+  --fill-focus: oklch(0.930 0 0);
   /* Overlays for transparent controls (ghost buttons, rows, menu items). */
-  --surface-hover: oklch(0.200 0.012 255 / 0.05);
-  --surface-active: oklch(0.200 0.012 255 / 0.09);
+  --surface-hover: oklch(0.200 0 0 / 0.05);
+  --surface-active: oklch(0.200 0 0 / 0.09);
   /* Lines remain in four places only (0.5): the navbar edge, the tab indicator, an overlay's edge, a sticky dialog
      footer. An overlay (a toast, a menu, a popover) can float over a white panel, so its edge shows in both themes. */
   --line: var(--gray-6);
-  --line-overlay: oklch(0.200 0.012 255 / 0.10);
+  --line-overlay: oklch(0.200 0 0 / 0.10);
   --icon: var(--gray-9);
   --text-3: var(--gray-10);
   --text-2: var(--gray-11);
   --text: var(--gray-12);
   --ink: var(--gray-12);
-  --ink-hover: oklch(0.300 0.012 255);
-  --ink-active: oklch(0.380 0.012 255);
+  --ink-hover: oklch(0.300 0 0);
+  --ink-active: oklch(0.380 0 0);
   --on-ink: var(--gray-0);
 
   /* ---- semantic roles */
@@ -98,13 +102,18 @@
   --chart-marker: 10px;
 
   /* ---- depth (0.5) */
-  --shadow-raised: 0 1px 2px oklch(0.200 0.012 255 / 0.10), 0 0 0 1px oklch(0.200 0.012 255 / 0.03);
-  --shadow-overlay: 0 4px 12px oklch(0.200 0.012 255 / 0.06), 0 16px 40px oklch(0.200 0.012 255 / 0.12);
-  --scrim: oklch(0.200 0.012 255 / 0.32);
+  --shadow-raised: 0 1px 2px oklch(0.200 0 0 / 0.10), 0 0 0 1px oklch(0.200 0 0 / 0.03);
+  --shadow-overlay: 0 4px 12px oklch(0.200 0 0 / 0.06), 0 16px 40px oklch(0.200 0 0 / 0.12);
+  --scrim: oklch(0.200 0 0 / 0.32);
 
   /* ---- type (0.2): five sizes */
   --font: "Inter Variable", "Inter Fallback", system-ui, sans-serif;
+  /* The wordmark (DESIGN.md 2.2): 18 px on a 24 px line, the mark's height, so the mark's center meets the center of
+     the capitals. A logo weight between semibold and bold, and tighter tracking than a title. */
   --text-logo: 1.125rem;
+  --leading-logo: 1.5rem;
+  --weight-logo: 650;
+  --tracking-logo: -0.025em;
   --text-caption: 0.75rem;
   --leading-caption: 1rem;
   --text-body: 0.875rem;
@@ -154,8 +163,15 @@
   --row-menu: 36px;
   --icon-sm: 16px;
   --icon-md: 20px;
+  /* An icon inside a line of text, such as a tooltip's information icon: the text's own size, never larger than its
+     words. Its box sits 0.125em below the baseline, so its center meets the center of Inter's capitals (0.73em). */
+  --icon-text: 1em;
+  --icon-text-shift: -0.125em;
+  /* A tooltip's arrow toward its trigger. */
+  --tip-arrow-w: 12px;
+  --tip-arrow-h: 6px;
   --touch-min: 44px;
-  --header-h: 64px;
+  --header-h: 56px;
   --avatar-xs: 20px;
   --avatar-sm: 24px;
   --avatar-md: 32px;
@@ -187,11 +203,6 @@
   --w-search: 280px;
   --w-equity: 136px;
   --w-wallet: 172px;
-  --w-wallet-compact: 104px;
-  /* The network control at its widest state, "Localnet Delayed", so a warning appearing moves nothing. */
-  --w-network: 160px;
-  /* Below 1024 px the network control shows the name only. */
-  --w-network-compact: 96px;
   --w-address: 120px;
   --col-price: 112px;
   --col-change: 112px;
@@ -225,6 +236,8 @@
   --h-chart-mobile: 240px;
   --h-book-side: 196px;
   --h-sheet-max: 90dvh;
+  --switch-w: 28px;
+  --switch-h: 16px;
   --grabber-w: 36px;
   --grabber-h: 4px;
 
@@ -284,6 +297,7 @@
 
   --surface-raised: oklch(0.310 0.010 255);
   --surface-overlay: oklch(0.220 0.007 255);
+  --surface-inset: oklch(0.260 0.008 255);
   --fill-focus: oklch(0.300 0.009 255);
   --surface-hover: oklch(0.960 0.004 255 / 0.05);
   --surface-active: oklch(0.960 0.004 255 / 0.09);

@@ -1,5 +1,6 @@
-// Text tabs (Radix Tabs for keyboard and ARIA) with a 2 px indicator that slides to the active tab. The indicator is a
-// 1 px element moved and stretched with transform, so the tabs never re-layout.
+// Text tabs (Radix Tabs for keyboard and ARIA) with a 2 px indicator that slides to the active tab. The indicator is
+// an absolutely placed line with the active tab's own width, moved with transform; it is out of the flow, so the tabs
+// never re-layout. It is not a 1 px line stretched with scaleX, which would stretch its rounded ends into a taper.
 import * as T from "@radix-ui/react-tabs";
 import { type ComponentProps, useLayoutEffect, useRef, useState } from "react";
 import s from "./Tabs.module.css";
@@ -19,11 +20,22 @@ export function TabList({ className, children, ...p }: ComponentProps<typeof T.L
       if (!active) return setPos(null);
       setPos((prev) => ({ x: active.offsetLeft, w: active.offsetWidth, ready: prev !== null }));
     };
-    measure();
-    const mo = new MutationObserver(measure);
-    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["data-state"], childList: true, characterData: true });
+    // Every tab is observed as well as the list: a tab's width can change without the list's (the web font arriving,
+    // a count appearing), and the indicator follows it. Each tab is observed once, here or when it is added: observe()
+    // on a box it already watches restarts that observation and reports again, so it never runs inside measure().
+    const tabs = (node: Node) => (node instanceof HTMLElement ? [...(node.matches('[role="tab"]') ? [node] : []), ...node.querySelectorAll<HTMLElement>('[role="tab"]')] : []);
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    tabs(el).forEach((t) => ro.observe(t));
+    const mo = new MutationObserver((records) => {
+      for (const r of records) {
+        r.addedNodes.forEach((n) => tabs(n).forEach((t) => ro.observe(t)));
+        r.removedNodes.forEach((n) => tabs(n).forEach((t) => ro.unobserve(t)));
+      }
+      measure();
+    });
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["data-state"], childList: true, characterData: true });
+    measure();
     return () => {
       mo.disconnect();
       ro.disconnect();
@@ -32,7 +44,7 @@ export function TabList({ className, children, ...p }: ComponentProps<typeof T.L
   return (
     <T.List ref={list} className={join(s.list, className)} {...p}>
       {children}
-      {pos && <span className={s.indicator} data-ready={pos.ready} style={{ transform: `translateX(${pos.x}px) scaleX(${pos.w})` }} aria-hidden="true" />}
+      {pos && <span className={s.indicator} data-ready={pos.ready} style={{ width: pos.w, transform: `translateX(${pos.x}px)` }} aria-hidden="true" />}
     </T.List>
   );
 }
