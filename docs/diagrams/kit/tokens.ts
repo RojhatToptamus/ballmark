@@ -23,17 +23,18 @@ export type Role =
 
 type Oklch = [number, number, number];
 
+// The light neutrals are pure grays (chroma 0), as in tokens.css.
 const LIGHT: Record<Role, Oklch> = {
-  canvas: [0.965, 0.004, 255],
+  canvas: [0.968, 0, 0],
   region: [1, 0, 0],
-  card: [0.94, 0.005, 255],
+  card: [0.94, 0, 0],
   focus: [0.96, 0.018, 262],
-  chip: [0.905, 0.007, 255],
-  text: [0.2, 0.012, 255],
-  text2: [0.44, 0.014, 255],
-  text3: [0.505, 0.013, 255],
-  flow: [0.6, 0.012, 255],
-  service: [0.65, 0.01, 255],
+  chip: [0.905, 0, 0],
+  text: [0.2, 0, 0],
+  text2: [0.44, 0, 0],
+  text3: [0.505, 0, 0],
+  flow: [0.6, 0, 0],
+  service: [0.65, 0, 0],
   accent: [0.53, 0.18, 262],
   warning: [0.55, 0.115, 65],
   brand: [0.72, 0.18, 52],
