@@ -1,5 +1,6 @@
 /* Tabs switch the sections of a page (DESIGN.md 0.6). Text only: the selected tab is ink with a 2 px indicator that
-   slides with transform; there is no line under the bar. A bar wider than its space scrolls sideways. */
+   slides under it, the width of its label; there is no line under the bar. A bar wider than its space scrolls
+   sideways. */
 .list {
   position: relative;
   display: flex;
@@ -53,16 +54,15 @@
   visibility: hidden;
 }
 
+/* The active tab's width (set inline) and its place, moved with transform. Both change together when it slides. */
 .indicator {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: var(--hairline);
   height: var(--rule);
   border-radius: var(--radius-full);
   background: var(--text);
-  transform-origin: left center;
-  transition: transform var(--dur-3) var(--ease-in-out);
+  transition: transform var(--dur-3) var(--ease-in-out), width var(--dur-3) var(--ease-in-out);
   pointer-events: none;
 }
 
