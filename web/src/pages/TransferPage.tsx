@@ -1,24 +1,29 @@
 // One transfer claim: where it stands on its way from UMA through Wormhole to the mark, fee, source, the stored
-// official document with its SHA-256, the assertion on UMA, the execution on-chain and every step taken on it.
+// official document with its SHA-256, the assertion on UMA, the execution on-chain and every step taken on it. The
+// address names the claim's market (/markets/:slug/transfers/:id): the page selects that market for the whole app, as
+// the market's own page does, so a direct link shows the claim to any visitor.
 import { Link, useParams } from "react-router";
+import { ApiFailure } from "../lib/api";
 import { DASH, fullTime, integer, shortAddress, usdFee, usdMillions } from "../lib/format";
 import { lifecycle, stageSummary, type StepState } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
+import { useRouteMarket } from "../markets/routeMarket";
 import { useNetwork } from "../network/NetworkProvider";
 import { Tag, type TagTone } from "../ui/Tag";
 import { useFixing } from "../network/queries";
 import { Price } from "../ui/Num";
 import { ArrowLeft } from "../ui/icons";
 import { PageHeader } from "../ui/PageHeader";
-import { Failure, Loading } from "../ui/states";
+import { Empty, Failure, Loading } from "../ui/states";
 import { ClaimStatusText, claimLabel } from "./claims";
 import { DocumentView } from "./DocumentView";
 import s from "./pages.module.css";
 
 export function TransferPage() {
-  const { id = "" } = useParams();
-  const claim = useFixing(id);
-  const c = claim.data;
+  const { slug = "", id = "" } = useParams();
+  const route = useRouteMarket(slug);
+  const claim = useFixing(id, route.ready);
+  const c = route.ready ? claim.data : undefined;
   const now = useNow(1_000);
   const oracle = useNetwork().config.data?.oracle;
   // Links to Sepolia's explorer only where the fees really come from Sepolia (a local run forks it)
@@ -31,9 +36,17 @@ export function TransferPage() {
         All transfers
       </Link>
       {!c ? (
-        claim.isError ? (
+        route.missing ? (
           <div className={s.panel}>
-            <Failure title="Transfer unavailable" error={claim.error} compact />
+            <Empty title="Market not found" compact>There is no market {slug}.</Empty>
+          </div>
+        ) : claim.error instanceof ApiFailure && claim.error.status === 404 ? (
+          <div className={s.panel}>
+            <Empty title="Transfer not found" compact>This market has no transfer {id}.</Empty>
+          </div>
+        ) : claim.isError || (route.markets.isError && !route.markets.data) ? (
+          <div className={s.panel}>
+            <Failure title="Transfer unavailable" error={claim.error ?? route.markets.error} compact />
           </div>
         ) : (
           <div className={s.panel}>

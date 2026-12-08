@@ -6,8 +6,9 @@ import type { MarketState } from "@ballmark/sdk/api-types";
 import { Link } from "react-router";
 import { usdMillions, integer, percentBps, percentE6 } from "../lib/format";
 import { carrySteps } from "../lib/market";
-import { pendingStage, stageSummary, transferStage } from "../lib/transfer";
+import { claimPath, pendingStage, stageSummary, transferStage } from "../lib/transfer";
 import { useNow } from "../hooks/useNow";
+import { useCurrentMarket } from "../markets/MarketSelect";
 import { useFixing } from "../network/queries";
 import { Price, Num } from "../ui/Num";
 import { Skeleton } from "../ui/states";
@@ -16,6 +17,7 @@ import s from "./FixingBanner.module.css";
 export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMoveBps: number }) {
   const claimId = state.activeClaimId;
   const claim = useFixing(claimId ?? "", claimId !== null).data;
+  const market = useCurrentMarket();
   const now = useNow(1_000);
   const mark = BigInt(state.markPrice);
   // A fee on its way: the market is open and the claim is on UMA or carried by Wormhole. The walk is phase FIXING_*.
@@ -34,10 +36,10 @@ export function FixingBanner({ state, maxMoveBps }: { state: MarketState; maxMov
       <p className={s.title}>
         <span>
           {review ? (summary?.title ?? "Transfer fee on its way") : "Transfer fixing in progress"}
-          {claim && fee !== null && (
+          {claim && fee !== null && market && (
             <>
               {": "}
-              <Link to={`/transfers/${encodeURIComponent(claim.id)}`}>
+              <Link to={claimPath(market, claim.id)}>
                 {claim.player}, {usdMillions(fee)}
               </Link>
             </>

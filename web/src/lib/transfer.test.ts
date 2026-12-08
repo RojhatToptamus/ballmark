@@ -1,6 +1,6 @@
 import type { TransferClaimView } from "@ballmark/sdk/api-types";
 import { describe, expect, it } from "vitest";
-import { lifecycle, pendingStage, stageSummary, transferStage } from "./transfer";
+import { claimPath, lifecycle, pendingStage, stageSummary, transferStage } from "./transfer";
 
 const T0 = Date.parse("2026-12-05T12:00:00Z");
 const uma = (over: Partial<NonNullable<TransferClaimView["uma"]>> = {}): NonNullable<TransferClaimView["uma"]> => ({
@@ -64,5 +64,14 @@ describe("lifecycle", () => {
   });
   it("a disputed assertion is labelled as decided by the vote", () => {
     expect(lifecycle(claim({ status: "UNDER_REVIEW", uma: uma({ disputed: true }) }), T0)[2].label).toContain("UMA's vote");
+  });
+});
+
+describe("claimPath", () => {
+  it("puts the claim under its market", () => {
+    expect(claimPath("brindlemoor", "mxdda45y-c4e3b8c9")).toBe("/markets/brindlemoor/transfers/mxdda45y-c4e3b8c9");
+  });
+  it("encodes both parts", () => {
+    expect(claimPath("a b", "x/y?z")).toBe("/markets/a%20b/transfers/x%2Fy%3Fz");
   });
 });

@@ -11,6 +11,7 @@ import { describeFailure, describeRefusal } from "../../lib/failure";
 import { absolute, DASH, usdMillions, units } from "../../lib/format";
 import { ChangeCell, MarketState } from "../../markets/MarketCard";
 import { change24h } from "../../markets/summary";
+import { useRouteMarket } from "../../markets/routeMarket";
 import { useNetwork } from "../../network/NetworkProvider";
 import { useAuction, useFixings, useMarketState } from "../../network/queries";
 import { Button } from "../../ui/Button";
@@ -24,7 +25,6 @@ import a from "../AdminPage.module.css";
 import { DemoTransfersSection } from "../DemoTransfersSection";
 import s from "../pages.module.css";
 import o from "./Operator.module.css";
-import { useRouteMarket } from "./routeMarket";
 import { useAfterDecision } from "./session";
 
 export function MarketDetailsPage() {

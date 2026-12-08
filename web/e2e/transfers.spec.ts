@@ -41,7 +41,7 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await form.getByLabel("Official document file").setInputFiles({ name: "filing.txt", mimeType: "text/plain", buffer: Buffer.from("Test filing: fixed fee USD 7,500,000.\n") });
     await form.getByRole("button", { name: "Submit proposal" }).click();
 
-    await expect(page).toHaveURL(/\/transfers\/[^/]+$/);
+    await expect(page).toHaveURL(new RegExp(`/markets/${config.market.slug}/transfers/[^/]+$`));
     claimId = decodeURIComponent(page.url().split("/").pop()!);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${config.market.player.name}, $7.50m`);
     await expect(page.getByText("It is not on UMA and has no effect on the market.")).toBeVisible();
@@ -70,7 +70,7 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await expect(review).toContainText("Nothing to decide here.");
 
     // During the challenge period the claim page names its end, and the market trades as usual.
-    await page.goto(`/transfers/${encodeURIComponent(claimId)}`);
+    await page.goto(`/markets/${config.market.slug}/transfers/${encodeURIComponent(claimId)}`);
     await expect(page.getByRole("heading", { name: "Challenge period on UMA" })).toBeVisible();
     await expect(page.getByText(/Anyone can dispute it until .+ \(\d+ h( \d+ min)? from now\)\. The market trades as usual\./)).toBeVisible();
     await expect(steps.nth(1)).toContainText("Now");
@@ -91,7 +91,7 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     // UMA's vote (a mock on the fork) says false: rejected, and the mark never moved because of it.
     await fork(request, "/vote", { truthful: false });
     await expect(banner).toHaveCount(0, { timeout: 60_000 });
-    await page.goto(`/transfers/${encodeURIComponent(claimId)}`);
+    await page.goto(`/markets/${config.market.slug}/transfers/${encodeURIComponent(claimId)}`);
     await expect(page.getByText("UMA resolved the assertion as not true. The fee never reached the market.")).toBeVisible();
     await expect(steps.nth(2)).toContainText("Disputed, decided by UMA's vote");
     await expect(steps.nth(2)).toContainText("Stopped");
@@ -111,7 +111,7 @@ test("a proposal changes nothing; on UMA the market stays open; a disputed fee t
     await page.getByRole("dialog", { name: "Drop this proposal?" }).getByRole("button", { name: "Drop" }).click();
     await expect(drop.getByText("Rejected", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(drop.getByRole("button", { name: "Drop" })).toHaveCount(0);
-    await page.goto(`/transfers/${encodeURIComponent(dropId)}`);
+    await page.goto(`/markets/${config.market.slug}/transfers/${encodeURIComponent(dropId)}`);
     await expect(page.getByText("The operator dropped the proposal before submitting it to UMA.")).toBeVisible();
     await expect(page.getByText("Browser test, not a real filing.")).toBeVisible();
   } finally {

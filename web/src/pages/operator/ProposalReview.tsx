@@ -9,6 +9,8 @@ import { api, ApiFailure, type Decision } from "../../lib/api";
 import { describeRefusal } from "../../lib/failure";
 import { changePercentE6, fullTime, integer, MINUS, percentBps, units, usdMillions } from "../../lib/format";
 import { carrySteps } from "../../lib/market";
+import { claimPath } from "../../lib/transfer";
+import { useRouteMarket } from "../../markets/routeMarket";
 import { useNetwork } from "../../network/NetworkProvider";
 import { useFixing, useFixings, useMarketState } from "../../network/queries";
 import { Button } from "../../ui/Button";
@@ -21,7 +23,6 @@ import a from "../AdminPage.module.css";
 import { ClaimStatusText } from "../claims";
 import { DocumentView } from "../DocumentView";
 import s from "../pages.module.css";
-import { useRouteMarket } from "./routeMarket";
 import { useAfterDecision } from "./session";
 
 export function ProposalPage() {
@@ -41,7 +42,7 @@ export function ProposalPage() {
           <Empty title="Market not found">There is no market {slug}.</Empty>
         </div>
       ) : claim.data && route.ready ? (
-        <ClaimReview claim={claim.data} />
+        <ClaimReview claim={claim.data} market={slug} />
       ) : claim.error instanceof ApiFailure && claim.error.status === 404 ? (
         <div className={s.section}>
           <Empty title="Proposal not found">This market has no proposal {id}.</Empty>
@@ -63,7 +64,7 @@ export function ProposalPage() {
  * The proposal, in this order: title, status, the facts beside the stored document, the note, the decisions
  * its status allows. Every decision opens a confirmation that says what it does.
  */
-function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
+function ClaimReview({ claim: c, market: slug }: { claim: TransferClaimView; market: string }) {
   const { config, market } = useNetwork();
   const state = useMarketState().data;
   const others = useFixings().data?.find((x) => x.id !== c.id && (x.status === "UNDER_REVIEW" || x.status === "APPROVED" || x.status === "CARRYING"));
@@ -97,7 +98,7 @@ function ClaimReview({ claim: c }: { claim: TransferClaimView }) {
   return (
     <article className={a.review} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className={a.claimTitle}>
-        <Link to={`/transfers/${encodeURIComponent(c.id)}`} title="The public page of this proposal, with every decision on it">
+        <Link to={claimPath(slug, c.id)} title="The public page of this proposal, with every decision on it">
           {c.player}, {usdMillions(fee)}
         </Link>
       </h2>

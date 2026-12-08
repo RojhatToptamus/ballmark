@@ -1,4 +1,4 @@
-import type { Activity, MarketState, Page as ApiPage, TransferClaimView } from "@ballmark/sdk/api-types";
+import type { Activity, MarketState, Page as ApiPage, PublicConfig, TransferClaimView } from "@ballmark/sdk/api-types";
 import { expect, test } from "@playwright/test";
 import { gotoMarket, onboard } from "./wallet";
 
@@ -33,11 +33,12 @@ test("the fixing banner follows the claim from the challenge period to the walk"
     const state = (await (await request.get("/api/state")).json()) as MarketState;
     await route.fulfill({ json: claim(state, carrying) });
   });
+  const config = (await (await request.get("/api/config")).json()) as PublicConfig;
   await gotoMarket(page);
   const banner = page.getByRole("region", { name: "Transfer fixing" });
   await expect(banner).toContainText("Challenge period on UMA");
   await expect(banner).toContainText("The market trades as usual.");
-  await expect(banner.getByRole("link", { name: /^Demo Player, \$[\d.]+m$/ })).toHaveAttribute("href", `/transfers/${CLAIM}`);
+  await expect(banner.getByRole("link", { name: /^Demo Player, \$[\d.]+m$/ })).toHaveAttribute("href", `/markets/${config.market.slug}/transfers/${CLAIM}`);
   carrying = true;
   await expect(banner).toContainText("Transfer fixing in progress", { timeout: 30_000 });
   await expect(banner).toContainText("New positions are off on-chain.");

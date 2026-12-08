@@ -3,6 +3,9 @@
 import type { TransferClaimView } from "@ballmark/sdk/api-types";
 import { duration, fullTime } from "./format";
 
+/** The address of a claim's page: under its market, because every market has its own claims. */
+export const claimPath = (market: string, id: string) => `/markets/${encodeURIComponent(market)}/transfers/${encodeURIComponent(id)}`;
+
 export type TransferStage =
   | "proposed" // stored with its document; not on UMA
   | "challenge" // asserted on UMA; anybody can dispute until the challenge period ends
