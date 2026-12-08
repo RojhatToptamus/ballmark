@@ -6,6 +6,8 @@ import { useNow } from "../hooks/useNow";
 import type { ReactNode } from "react";
 import { ago, DASH, fullTime, percentE6, shortAddress, units, usdc } from "../lib/format";
 import { explorerUrl } from "../lib/network";
+import { claimPath } from "../lib/transfer";
+import { useCurrentMarket } from "../markets/MarketSelect";
 import { useNetwork } from "../network/NetworkProvider";
 import { useEvents } from "../network/queries";
 import { Price, Num } from "../ui/Num";
@@ -90,6 +92,7 @@ function title(e: MarketEvent): string {
 export function EventsList() {
   const events = useEvents();
   const { network, config } = useNetwork();
+  const market = useCurrentMarket();
   const now = useNow(5_000);
   if (!events.data) return events.isError ? <Failure title="Market events unavailable" error={events.error} /> : <Loading />;
   const items = events.data.pages.flatMap((p) => p.items);
@@ -121,10 +124,10 @@ export function EventsList() {
                   <td role="cell" data-label="Event" className={t.strong}>{title(e)}</td>
                   <td role="cell" data-label="Details" className={t.muted}>
                     {sentence(e)}
-                    {e.type === "fixing" && (
+                    {e.type === "fixing" && market && (
                       <>
                         {" "}
-                        <Link to={`/transfers/${encodeURIComponent(e.claimId)}`}>View transfer</Link>
+                        <Link to={claimPath(market, e.claimId)}>View transfer</Link>
                       </>
                     )}
                     {e.type === "liquidation" && <span className={t.sub}>Wallet {shortAddress(e.owner)}</span>}

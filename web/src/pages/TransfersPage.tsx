@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { FIXINGS_LIMIT } from "../lib/api";
 import { absolute, fullTime, usdFee, usdMillions } from "../lib/format";
+import { claimPath } from "../lib/transfer";
 import t from "../market/table.module.css";
 import { useMarketsFixings } from "../network/queries";
 import { Button } from "../ui/Button";
@@ -26,7 +27,10 @@ export function TransfersPage() {
   const fixings = current ? all[slugs.indexOf(current)] : undefined;
   const now = useNow(60_000);
   const [proposing, setProposing] = useState(false);
-  const claims = fixings?.data ? [...fixings.data].sort((a, b) => b.proposedAt.localeCompare(a.proposedAt)) : null;
+  // Each row links to its claim's page, under the market the list belongs to.
+  const claims = current && fixings?.data
+    ? [...fixings.data].sort((a, b) => b.proposedAt.localeCompare(a.proposedAt)).map((c) => ({ ...c, path: claimPath(current, c.id) }))
+    : null;
   return (
     <div className={s.page}>
       <PageHeader
@@ -65,7 +69,7 @@ export function TransfersPage() {
                     <tr role="row" key={c.id} className={s.linkRow}>
                       <td role="cell" data-label="Player" data-slot="title">
                         {/* The link covers the whole row. */}
-                        <Link to={`/transfers/${encodeURIComponent(c.id)}`} className={s.rowLink}>
+                        <Link to={c.path} className={s.rowLink}>
                           {c.player}
                         </Link>
                       </td>

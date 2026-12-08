@@ -61,7 +61,7 @@ The app has these pages:
 | `/` | Markets: every market of the deployment, from `GET /markets`. The 24-hour change and volume come from the guardian's indexed history and show "—" with the reason when that history does not cover the period. |
 | `/markets/:id` | One market: chart, order book, ticket, positions, orders and history. `:id` is the market id from `GET /config`. |
 | `/portfolio` | The connected wallet: balances, position, open orders and activity. |
-| `/transfers`, `/transfers/:id` | Official transfer proposals and their documents. |
+| `/transfers`, `/markets/:slug/transfers/:id` | Official transfer proposals, and one proposal with its documents. The address of a proposal names its market. |
 | `/admin` | The operator page (see below). |
 
 The navbar always shows the test network's name. It turns into a warning when market data is delayed or a service does
@@ -106,6 +106,7 @@ Some tests need a particular state and skip without it:
 | Test | Needs | Effect on the deployment |
 |---|---|---|
 | `transfers.spec.ts` | `ADMIN_USER` and `ADMIN_PASSWORD`, an open market without a transfer in progress | Proposes a claim, reviews it and rejects it. The mark does not move. |
+| `claims.spec.ts` | A second market (`pnpm markets:create`) | Proposes a claim in that market. With `ADMIN_USER` and `ADMIN_PASSWORD`, it rejects the claim at the end. |
 | `opening.spec.ts` | `ADMIN_USER` and `ADMIN_PASSWORD`, a market in the pre-opening phase (a fresh `pnpm bootstrap`) | Rests auction orders and opens the market. |
 
 Example run, with the same test account as the guardian:

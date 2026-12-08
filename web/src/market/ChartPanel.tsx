@@ -7,6 +7,8 @@ import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState, useSync
 import { useNavigate } from "react-router";
 import { useNow } from "../hooks/useNow";
 import { absolute, changePercentE6, usdMillions, fullTime, integer, price } from "../lib/format";
+import { claimPath } from "../lib/transfer";
+import { useCurrentMarket } from "../markets/MarketSelect";
 import { useNetwork } from "../network/NetworkProvider";
 import { useFixings, useHealth, useMarketState, useMarkHistory } from "../network/queries";
 import { claimLabel } from "../pages/claims";
@@ -63,6 +65,7 @@ export function ChartPanel() {
   const lag = useHealth().data?.indexer.lagSlots ?? null;
   const { network, config } = useNetwork();
   const navigate = useNavigate();
+  const market = useCurrentMarket();
   const state = useMarketState().data;
   const bandWidth = state ? (Number(state.band.high) - Number(state.band.low)) / 1e6 : null;
   const [range, setRange] = useState<Range>("1D");
@@ -79,7 +82,7 @@ export function ChartPanel() {
   }, [history.data]);
   const markers = useMemo(() => chartMarkers(points, fixings.data ?? []), [points, fixings.data]);
   const win = useMemo(() => fitWindow(points, range), [points, range]);
-  const onMarkerClick = useCallback((id: string) => id !== "opening" && navigate(`/transfers/${encodeURIComponent(id)}`), [navigate]);
+  const onMarkerClick = useCallback((id: string) => id !== "opening" && market && navigate(claimPath(market, id)), [navigate, market]);
 
   const empty = !history.data ? null : points.length === 0;
   // the operator runs activity bots here (GET /config operatorAccounts): said once, under the chart

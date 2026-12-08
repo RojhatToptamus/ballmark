@@ -8,6 +8,7 @@ import { parseAmount } from "../lib/amount";
 import { api } from "../lib/api";
 import { describeRefusal } from "../lib/failure";
 import { changePercentE6 } from "../lib/format";
+import { claimPath } from "../lib/transfer";
 import { useNetwork } from "../network/NetworkProvider";
 import { useMarketState } from "../network/queries";
 import { Button } from "../ui/Button";
@@ -36,7 +37,7 @@ function readBase64(file: File): Promise<string> {
 }
 
 export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { config, market } = useNetwork();
+  const { config } = useNetwork();
   const rules = config.data?.transfers;
   const mark = useMarketState().data?.markPrice;
   const queryClient = useQueryClient();
@@ -74,7 +75,8 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
     if (fileInput.current) fileInput.current.value = "";
   };
 
-  const player = config.data?.market.player.name ?? "";
+  // The market the form proposes for: the one whose player it names. The proposal and its page belong to it.
+  const target = config.data?.market;
   const parsedFee = fee.trim() ? wholeDollars(fee) : null;
   const feeUsd = parsedFee?.ok ? parsedFee.value : null;
   const fileProblem = file && file.size > MAX_DOCUMENT_BYTES ? "The document is larger than 10 MB." : file && file.size === 0 ? "The file is empty." : null;
@@ -86,28 +88,29 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
   };
   const valid = Object.values(problems).every((p) => p === null);
 
-  const propose = useMutation<TransferClaimView, unknown, ProposalInput>({
-    mutationFn: (input) => api.propose(market, input),
-    onSuccess: (claim) => {
+  const propose = useMutation<TransferClaimView, unknown, { market: string; input: ProposalInput }>({
+    mutationFn: ({ market, input }) => api.propose(market, input),
+    onSuccess: (claim, { market }) => {
       void queryClient.invalidateQueries({ queryKey: ["fixings"] });
       onOpenChange(false);
-      navigate(`/transfers/${encodeURIComponent(claim.id)}`);
+      navigate(claimPath(market, claim.id));
     },
   });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!valid || feeUsd === null || !player) return;
-    const base = { player, feeUsd: feeUsd.toString(), source: source.trim(), proposer: proposer.trim() };
-    if (!file) return propose.mutate({ ...base, documentUrl: url.trim() });
+    if (!valid || feeUsd === null || !target) return;
+    const market = target.slug;
+    const base = { player: target.player.name, feeUsd: feeUsd.toString(), source: source.trim(), proposer: proposer.trim() };
+    if (!file) return propose.mutate({ market, input: { ...base, documentUrl: url.trim() } });
     let documentBase64: string;
     try {
       documentBase64 = await readBase64(file!);
     } catch (err) {
       return setFileError(err instanceof Error ? err.message : String(err));
     }
-    propose.mutate({ ...base, documentBase64, documentContentType: file!.type || "application/octet-stream" });
+    propose.mutate({ market, input: { ...base, documentBase64, documentContentType: file!.type || "application/octet-stream" } });
   };
   const show = (p: string | null) => (tried ? p : null);
   const field = (name: string) => `${id}-${name}`;
@@ -127,7 +130,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
       <form className={s.form} onSubmit={(e) => void submit(e)} noValidate>
         <div className={s.player}>
           <span className={s.playerLabel}>Player</span>
-          <span className={s.playerName}>{player}</span>
+          <span className={s.playerName}>{target?.player.name}</span>
         </div>
 
         <TextField
@@ -219,7 +222,7 @@ export function ProposeTransferDialog({ open, onOpenChange }: { open: boolean; o
             The proposal was not saved. {describeRefusal(propose.error)}
           </p>
         )}
-        <Button type="submit" variant="primary" size="lg" block loading={propose.isPending} disabled={!player}>
+        <Button type="submit" variant="primary" size="lg" block loading={propose.isPending} disabled={!target}>
           Submit proposal
         </Button>
       </form>

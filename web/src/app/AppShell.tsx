@@ -23,10 +23,12 @@ import { type Theme, useTheme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 import s from "./AppShell.module.css";
 
+/** A claim's page (/markets/:slug/transfers/:id) lives under its market but belongs to the Transfers section. */
+const claimPage = (p: string) => /^\/markets\/[^/]+\/transfers\//.test(p);
 const NAV = [
-  { to: "/", label: "Markets", match: (p: string) => p === "/" || p.startsWith("/markets") },
+  { to: "/", label: "Markets", match: (p: string) => p === "/" || (p.startsWith("/markets") && !claimPage(p)) },
   { to: "/portfolio", label: "Portfolio", match: (p: string) => p.startsWith("/portfolio") },
-  { to: "/transfers", label: "Transfers", match: (p: string) => p.startsWith("/transfers") },
+  { to: "/transfers", label: "Transfers", match: (p: string) => p === "/transfers" || claimPage(p) },
   { to: "/docs", label: "Docs", match: (p: string) => p.startsWith("/docs") },
 ];
 

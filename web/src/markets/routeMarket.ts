@@ -1,8 +1,9 @@
-// The market named in an operator route (/admin/markets/:slug, /admin/proposals/:slug/:id). The page selects it for
-// the whole app, as a market's own page does, so its reads, its sections and its decisions all use that market.
+// The market named in a page's route (/markets/:slug/transfers/:id, /admin/markets/:slug, /admin/proposals/:slug/:id).
+// The page selects it for the whole app, as a market's own page does, so its reads, its sections and its decisions all
+// use that market.
 import { useEffect } from "react";
-import { useMarkets } from "../../markets/useMarkets";
-import { useNetwork } from "../../network/NetworkProvider";
+import { useNetwork } from "../network/NetworkProvider";
+import { useMarkets } from "./useMarkets";
 
 export function useRouteMarket(slug: string) {
   const { market, config, selectMarket } = useNetwork();

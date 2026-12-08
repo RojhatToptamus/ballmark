@@ -15,9 +15,9 @@ export const router = createBrowserRouter([
       { index: true, element: <MarketsPage /> },
       { path: "markets", element: <Navigate to="/" replace /> },
       { path: "markets/:slug", element: <MarketPage /> },
+      { path: "markets/:slug/transfers/:id", lazy: () => import("../pages/TransferPage").then((m) => ({ Component: m.TransferPage })) },
       { path: "portfolio", lazy: () => import("../pages/PortfolioPage").then((m) => ({ Component: m.PortfolioPage })) },
       { path: "transfers", lazy: () => import("../pages/TransfersPage").then((m) => ({ Component: m.TransfersPage })) },
-      { path: "transfers/:id", lazy: () => import("../pages/TransferPage").then((m) => ({ Component: m.TransferPage })) },
       // The documentation: one chunk for all seven pages. AppShell renders it without PageGate.
       {
         path: "docs",
