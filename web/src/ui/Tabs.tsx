@@ -15,19 +15,27 @@ export function TabList({ className, children, ...p }: ComponentProps<typeof T.L
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
-    // Every tab is observed as well as the list: a tab's width can change without the list's (the web font arriving,
-    // a count appearing), and the indicator follows it.
-    const ro = new ResizeObserver(() => measure());
     const measure = () => {
-      el.querySelectorAll<HTMLElement>('[role="tab"]').forEach((t) => ro.observe(t));
       const active = el.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
       if (!active) return setPos(null);
       setPos((prev) => ({ x: active.offsetLeft, w: active.offsetWidth, ready: prev !== null }));
     };
+    // Every tab is observed as well as the list: a tab's width can change without the list's (the web font arriving,
+    // a count appearing), and the indicator follows it. Each tab is observed once, here or when it is added: observe()
+    // on a box it already watches restarts that observation and reports again, so it never runs inside measure().
+    const tabs = (node: Node) => (node instanceof HTMLElement ? [...(node.matches('[role="tab"]') ? [node] : []), ...node.querySelectorAll<HTMLElement>('[role="tab"]')] : []);
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    measure();
-    const mo = new MutationObserver(measure);
+    tabs(el).forEach((t) => ro.observe(t));
+    const mo = new MutationObserver((records) => {
+      for (const r of records) {
+        r.addedNodes.forEach((n) => tabs(n).forEach((t) => ro.observe(t)));
+        r.removedNodes.forEach((n) => tabs(n).forEach((t) => ro.unobserve(t)));
+      }
+      measure();
+    });
     mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["data-state"], childList: true, characterData: true });
+    measure();
     return () => {
       mo.disconnect();
       ro.disconnect();
