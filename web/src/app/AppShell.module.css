@@ -55,7 +55,7 @@
   text-decoration: none;
 }
 
-/* The pages, as the documentation lists its pages: compact rows, the current one filled. */
+/* The pages, as the documentation lists its pages: compact rows, the current one raised. */
 .nav {
   display: flex;
   align-items: center;
@@ -74,21 +74,27 @@
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
+/* The current page is a raised chip, as the selected option of a segmented control. Hover and press are a light gray
+   on the other pages only, so a hovered page never looks like the current one. */
 @media (hover: hover) and (pointer: fine) {
   .navLink:hover {
-    background: var(--surface-hover);
     color: var(--text);
     text-decoration: none;
   }
+
+  .navLink:not([data-active="true"]):hover {
+    background: var(--surface-hover);
+  }
 }
 
-.navLink:active {
+.navLink:not([data-active="true"]):active {
   background: var(--surface-active);
 }
 
 .navLink[data-active="true"] {
-  background: var(--fill);
+  background: var(--surface-raised);
   color: var(--text);
+  box-shadow: var(--shadow-raised);
 }
 
 .tools {
@@ -209,7 +215,7 @@
   animation: sheet-in var(--dur-3) var(--ease-out);
 }
 
-/* The pages, as on the desktop navbar and in the documentation's page list: rows, the current one filled. */
+/* The pages, as on the desktop navbar and in the documentation's page list: rows, the current one raised. */
 .sheetNav {
   display: flex;
   flex-direction: column;
@@ -235,18 +241,23 @@
 
 @media (hover: hover) and (pointer: fine) {
   .sheetLink:hover {
-    background: var(--surface-hover);
     color: var(--text);
+  }
+
+  .sheetLink:not([data-active="true"]):hover {
+    background: var(--surface-hover);
   }
 }
 
-.sheetLink:active {
+.sheetLink:not([data-active="true"]):active {
   background: var(--surface-active);
 }
 
+/* The current page: the raised chip, as on the desktop navbar. */
 .sheetLink[data-active="true"] {
-  background: var(--fill);
+  background: var(--surface-raised);
   color: var(--text);
+  box-shadow: var(--shadow-raised);
 }
 
 .sheetRow {

@@ -46,21 +46,23 @@
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
+/* The current page is a raised chip, as the selected option of a segmented control. Hover is a light gray on the
+   other pages only, so a hovered page never looks like the current one. The navbar and the phone menu do the same. */
 .navLink[data-active="true"] {
-  background: var(--fill);
+  background: var(--surface-raised);
   color: var(--text);
   font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-raised);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .navLink:hover {
-    background: var(--surface-hover);
     color: var(--text);
     text-decoration: none;
   }
 
-  .navLink[data-active="true"]:hover {
-    background: var(--fill);
+  .navLink:not([data-active="true"]):hover {
+    background: var(--surface-hover);
   }
 }
 
