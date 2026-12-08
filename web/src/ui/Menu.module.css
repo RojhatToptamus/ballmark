@@ -53,6 +53,13 @@
   background: var(--surface-hover);
 }
 
+/* A link item (asChild) keeps the item's color: never the link color or underline. */
+.item[href],
+.item[href]:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
 .item[data-disabled] {
   color: var(--text-3);
 }
@@ -88,7 +95,39 @@
   background: var(--surface-active);
 }
 
-/* Selected: the check mark and medium weight, different from hover and focus. */
-.item[data-state="checked"] {
+/* Selected (a radio item): the check mark and medium weight, different from hover and focus. */
+.item[role="menuitemradio"][data-state="checked"] {
   font-weight: var(--weight-medium);
+}
+
+/* An on/off setting: a small switch. Off, the thumb is a quiet disc at the start of a fill track; on, the track is ink
+   and the thumb moves to the end. Both states read in both themes without hue. */
+.switch {
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  border-radius: var(--radius-full);
+  background: var(--fill-active);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.thumb {
+  position: absolute;
+  top: var(--inset);
+  left: var(--inset);
+  width: calc(var(--switch-h) - 2 * var(--inset));
+  height: calc(var(--switch-h) - 2 * var(--inset));
+  border-radius: var(--radius-full);
+  background: var(--text-3);
+  transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease);
+}
+
+.item[data-state="checked"] .switch {
+  background: var(--ink);
+}
+
+.item[data-state="checked"] .thumb {
+  background: var(--on-ink);
+  transform: translateX(calc(var(--switch-w) - var(--switch-h)));
 }

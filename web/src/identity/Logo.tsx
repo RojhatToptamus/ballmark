@@ -24,8 +24,8 @@ export function Mark({ size = "md", className }: MarkProps) {
 }
 
 /**
- * Mark and wordmark. The wordmark is text in the UI family, so it scales and stays sharp. With `collapse`, phones show
- * the mark alone.
+ * Mark and wordmark. The wordmark is text in the UI family, so it scales and stays sharp. With `collapse`, the
+ * narrowest phones (below 360 px) show the mark alone.
  */
 export function Lockup({ className, collapse = false }: { className?: string; collapse?: boolean }) {
   return (

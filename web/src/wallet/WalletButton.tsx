@@ -1,7 +1,7 @@
-// The navbar's wallet control (DESIGN.md 10.1). Signed out: "Sign in". Signed in: the short address, which
-// opens the account menu with balances read from chain, the funds actions, the test faucet and the wallet settings.
-// Both states have the same width, so connecting moves nothing. While a wallet from an earlier visit reconnects, a
-// skeleton of the connected button's size holds the slot, so the navbar does not show "Sign in" first.
+// The navbar's wallet control (DESIGN.md 10.1). Signed out: "Sign in". Signed in: the account's badge and short
+// address (on phones the badge alone), which opens the account menu: the account, its balances read from chain, the
+// funds actions, the test faucet and the wallet settings. While a wallet from an earlier visit reconnects, a skeleton
+// of the connected button's size holds the slot, so the navbar does not show "Sign in" first.
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useReducer, useState } from "react";
@@ -13,8 +13,8 @@ import { useNetwork } from "../network/NetworkProvider";
 import { useUserSnapshot } from "../network/queries";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { ChevronDown } from "../ui/icons";
-import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../ui/Menu";
+import { ChevronDown, External } from "../ui/icons";
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../ui/Menu";
 import { Num } from "../ui/Num";
 import { AnimatedNumber } from "../ui/AnimatedNumber";
 import { AddressBadge } from "../identity/Avatar";
@@ -46,7 +46,7 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
   const [, refresh] = useReducer((n: number) => n + 1, 0);
 
   if (!publicKey && restoring(wallet?.readyState, network !== null || config.isError || rpcError != null)) {
-    return <span className={`${s.skeleton} ${compact ? s.compact : s.wide}`} role="status" aria-label="Reconnecting your wallet"><span className={s.skeletonBadge} /><span className={s.skeletonText} /></span>;
+    return <span className={`${s.skeleton} ${compact ? s.compact : s.wide}`} role="status" aria-label="Reconnecting your wallet"><span className={s.skeletonBadge} />{!compact && <span className={s.skeletonText} />}</span>;
   }
 
   if (!publicKey || !wallet) {
@@ -80,33 +80,44 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
         <MenuTrigger asChild>
           <button type="button" className={`${s.trigger} ${compact ? s.compact : s.wide}`} aria-label={`Wallet ${address}`}>
             <AddressBadge address={address} size="sm" />
-            <span className={s.address}>{compact ? address.slice(0, 4) : shortAddress(address)}</span>
-            <ChevronDown className={s.chevron} />
+            {!compact && (
+              <>
+                <span className={s.address}>{shortAddress(address)}</span>
+                <ChevronDown className={s.chevron} />
+              </>
+            )}
           </button>
         </MenuTrigger>
         <MenuContent className={s.menu}>
-          <MenuLabel>{isTest ? "Test account in this browser" : wallet.adapter.name}</MenuLabel>
-          <p className={s.full}>{address}</p>
-          {pf && (
-            <div className={s.lead}>
-              <span className={s.leadLabel}>Equity</span>
-              <span className={s.leadValue}>
-                <AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> <span className={s.unit}>USDC</span>
-              </span>
+          <div className={s.account}>
+            <AddressBadge address={address} size="md" />
+            <div className={s.accountText}>
+              <p className={s.accountAddress} title={address}>{shortAddress(address)}</p>
+              <p className={s.accountKind}>{isTest ? "Test account in this browser" : wallet.adapter.name}</p>
             </div>
-          )}
+          </div>
+          <div className={s.summary}>
+            {pf && (
+              <div className={s.lead}>
+                <span className={s.leadLabel}>Equity</span>
+                <span className={s.leadValue}>
+                  <AnimatedNumber text={usdc(pf.equity)} value={pf.equity} /> <span className={s.unit}>USDC</span>
+                </span>
+              </div>
+            )}
+            <dl className={s.balances}>
+              <div>
+                <dt>Wallet</dt>
+                <dd>{snap ? <><Num>{usdc(snap.usdc, "floor")}</Num> test USDC</> : "—"}</dd>
+              </div>
+              <div>
+                <dt>SOL</dt>
+                <dd>{snap ? <><Num>{sol(snap.lamports)}</Num> SOL</> : "—"}</dd>
+              </div>
+            </dl>
+          </div>
           {isTest && testWallet && !testWallet.persistent && <p className={s.warn}>This browser does not keep the test account. It is lost when you close this tab, with its test funds.</p>}
           {isTest && testWallet?.keptUnreadable && <p className={s.warn}>A stored test account could not be read. It was kept aside, not overwritten, and a new test account was created.</p>}
-          <dl className={s.balances}>
-            <div>
-              <dt>Wallet</dt>
-              <dd>{snap ? <><Num>{usdc(snap.usdc, "floor")}</Num> test USDC</> : "—"}</dd>
-            </div>
-            <div>
-              <dt>SOL</dt>
-              <dd>{snap ? <><Num>{sol(snap.lamports)}</Num> SOL</> : "—"}</dd>
-            </div>
-          </dl>
           <MenuSeparator />
           <MenuItem disabled={!pf} onSelect={() => openFunds("deposit")}>Deposit test USDC</MenuItem>
           <MenuItem disabled={!pf || pf.withdrawable === 0n} onSelect={() => openFunds("withdraw")}>Withdraw test USDC</MenuItem>
@@ -117,6 +128,7 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
             <MenuItem asChild>
               <a href={explorer} target="_blank" rel="noopener noreferrer">
                 View on Solana Explorer
+                <External className={s.itemIcon} />
               </a>
             </MenuItem>
           )}
@@ -135,6 +147,7 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
               <MenuItem danger onSelect={() => setConfirmReset(true)}>
                 Delete test account
               </MenuItem>
+              <MenuSeparator />
             </>
           )}
           <MenuItem onSelect={() => void disconnect()}>Sign out</MenuItem>

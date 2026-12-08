@@ -68,10 +68,10 @@ const TEXT = 4.5, UI = 3;
 const pairs: [fg: string, bg: string, min: number][] = [
   // Text on every surface and fill it can sit on (DESIGN.md 0.5).
   ["--text", "--surface-page", TEXT], ["--text", "--surface-panel", TEXT], ["--text", "--surface-raised", TEXT], ["--text", "--surface-overlay", TEXT],
-  ["--text", "--fill", TEXT], ["--text", "--fill-hover", TEXT], ["--text", "--fill-active", TEXT], ["--text", "--fill-focus", TEXT], ["--text", "--fill-subtle", TEXT],
+  ["--text", "--fill", TEXT], ["--text", "--fill-hover", TEXT], ["--text", "--fill-active", TEXT], ["--text", "--fill-focus", TEXT], ["--text", "--fill-subtle", TEXT], ["--text", "--surface-inset", TEXT],
   ["--text-2", "--surface-page", TEXT], ["--text-2", "--surface-panel", TEXT], ["--text-2", "--surface-overlay", TEXT], ["--text-2", "--fill", TEXT], ["--text-2", "--fill-hover", TEXT],
   ["--text-3", "--surface-page", TEXT], ["--text-3", "--surface-panel", TEXT], ["--text-3", "--surface-overlay", TEXT], ["--text-3", "--fill", TEXT],
-  ["--text-3", "--fill-hover", TEXT], ["--text-3", "--fill-focus", TEXT], ["--text-3", "--fill-subtle", TEXT],
+  ["--text-3", "--fill-hover", TEXT], ["--text-3", "--fill-focus", TEXT], ["--text-3", "--fill-subtle", TEXT], ["--text-3", "--surface-inset", TEXT],
   ["--icon", "--surface-panel", UI], ["--icon", "--surface-page", UI], ["--icon", "--fill", UI],
   ["--accent", "--surface-page", TEXT], ["--accent", "--surface-panel", TEXT], ["--accent", "--surface-overlay", TEXT], ["--accent", "--accent-tint", TEXT], ["--accent", "--fill", UI],
   ["--positive", "--surface-page", TEXT], ["--positive", "--surface-panel", TEXT], ["--positive", "--positive-tint", TEXT], ["--positive", "--long-tint", TEXT], ["--positive", "--long-tint-hover", TEXT],

@@ -82,11 +82,13 @@ function useDisclosure(): Disclosure {
 export const useShowDisclosure = () => useDisclosure().show;
 export const useRiskAcknowledgement = () => useDisclosure().acknowledge;
 
-/** A text button that opens the disclosure. */
-export function DisclosureLink({ children = "Risk disclosure" }: { children?: ReactNode }) {
+/** Opens the risk disclosure. `quiet` sets it in the text color, as in the footer, where no link stands out. */
+export function DisclosureLink({ children = "Risk disclosure", quiet = false }: { children?: ReactNode; quiet?: boolean }) {
   const show = useShowDisclosure();
   return (
-    <TextButton onClick={show}>{children}</TextButton>
+    <TextButton quiet={quiet} onClick={show}>
+      {children}
+    </TextButton>
   );
 }
 

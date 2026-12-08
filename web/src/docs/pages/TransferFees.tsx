@@ -45,7 +45,7 @@ export function TransferFees() {
         </p>
         <Note kind="testnet" title="On the test deployment">
           <p>
-            The challenge period is {SEPOLIA.challengeSeconds} seconds, chosen for the demo. UMA's default is two hours. The bond is{" "}
+            The challenge period is {SEPOLIA.challengeSeconds} seconds, so that a test fee arrives within minutes. UMA's default is two hours. The bond is{" "}
             {SEPOLIA.bondTokens.toLocaleString("en-US")} test tokens. Disputes are tested on a local copy of Sepolia, where a test contract
             decides the vote. On Wormhole's test network a single Guardian signs messages, where the main network needs 13 of 19.
           </p>

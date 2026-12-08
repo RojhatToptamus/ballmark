@@ -20,7 +20,8 @@
   transform: none;
 }
 
-/* ---- navbar: the page tone and the one line the system keeps at the top (DESIGN.md 0.5) */
+/* ---- navbar: the page tone and the one line the system keeps at the top (DESIGN.md 0.5). 56 px: the lockup, the
+   pages, then the network, the theme and the wallet. */
 .header {
   position: sticky;
   top: 0;
@@ -32,7 +33,7 @@
 .headerInner {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-6);
   max-width: var(--page-max);
   height: var(--header-h);
   margin: 0 auto;
@@ -44,6 +45,7 @@
   flex: none;
   align-items: center;
   height: var(--control-md);
+  padding-right: var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--text);
 }
@@ -53,61 +55,48 @@
   text-decoration: none;
 }
 
+/* The pages, as the documentation lists its pages: compact rows, the current one filled. */
 .nav {
   display: flex;
-  align-self: stretch;
-  gap: var(--space-6);
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .navLink {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  border-radius: var(--radius-xs);
-  color: var(--text-3);
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
   font-weight: var(--weight-medium);
-  transition: color var(--dur-1) var(--ease);
-}
-
-.navLink::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(-1 * var(--hairline));
-  height: var(--rule);
-  border-radius: var(--radius-full);
-  background: var(--text);
-  transform: scaleX(0);
-  transition: transform var(--dur-3) var(--ease-out);
-}
-
-.navLink[data-active="true"] {
-  color: var(--text);
-}
-
-.navLink[data-active="true"]::after {
-  transform: scaleX(1);
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .navLink:hover {
-    color: var(--text-2);
+    background: var(--surface-hover);
+    color: var(--text);
     text-decoration: none;
   }
 }
 
-.navLink:focus-visible {
-  outline-offset: calc(-1 * var(--rule));
+.navLink:active {
+  background: var(--surface-active);
+}
+
+.navLink[data-active="true"] {
+  background: var(--fill);
+  color: var(--text);
 }
 
 .tools {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin-left: auto;
 }
-
 
 /* ---- the one outage notice, above the page content, aligned with the page column */
 .outage {
@@ -163,8 +152,9 @@
   gap: var(--space-4);
 }
 
+/* Footer links: the quiet text-button color, so a link and a button in the footer look the same. */
 .quietLink {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -214,12 +204,12 @@
 .sheetBody {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
   padding: var(--space-4) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom));
   animation: sheet-in var(--dur-3) var(--ease-out);
 }
 
-/* The pages, as the documentation lists its pages: rows of one control height, the selected one filled. */
+/* The pages, as on the desktop navbar and in the documentation's page list: rows, the current one filled. */
 .sheetNav {
   display: flex;
   flex-direction: column;
@@ -229,7 +219,7 @@
 .sheetLink {
   display: flex;
   align-items: center;
-  min-height: var(--control-lg);
+  min-height: var(--control-md);
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-2);
@@ -264,7 +254,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: var(--control-lg);
+  min-height: var(--control-md);
   padding: 0 var(--space-3);
 }
 
@@ -312,18 +302,15 @@
 
 @media (width < 64rem) {
   .headerInner {
-    gap: var(--space-6);
-  }
-  .nav {
     gap: var(--space-4);
+  }
+  .navLink {
+    padding: 0 var(--space-2);
   }
 }
 
 @media (width < 48rem) {
   .headerInner {
     gap: var(--space-2);
-  }
-  .tools {
-    gap: var(--space-1);
   }
 }

@@ -9,16 +9,18 @@
   margin-left: var(--space-2);
 }
 
+/* Phones: the account's badge alone, in a square control of the navbar's height. */
 .compact {
-  width: var(--w-wallet-compact);
-  padding-left: var(--space-3);
-  padding-right: var(--space-3);
+  justify-content: center;
+  width: var(--control-md);
+  padding: 0;
 }
 
-/* The wallet is the navbar's one strong control: a filled button with the address badge, the short address and a
-   chevron. Connected and not connected have the same width, so connecting moves nothing. */
+/* The wallet is the navbar's one strong control: a control on the panel surface with the account's badge, the short
+   address and a chevron. Connected and reconnecting have the same size, so the address arriving moves nothing. */
 .trigger {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
   height: var(--control-md);
@@ -36,24 +38,21 @@
   transition: background-color var(--dur-1) var(--ease);
 }
 
-
+/* Hover and open take the fills, the same gray as the hover of the navbar's ghost controls. The subtle fill sits
+   almost at the page's own tone, so on hover the control seemed to lose its background. */
 @media (hover: hover) and (pointer: fine) {
   .trigger:hover {
-    background: var(--fill-subtle);
+    background: var(--fill);
   }
 }
 
 .trigger:active,
 .trigger[data-state="open"] {
-  background: var(--fill);
+  background: var(--fill-hover);
 }
 
 .trigger.compact {
-  padding: 0 var(--space-3) 0 var(--space-2);
-}
-
-.trigger.compact .chevron {
-  display: none;
+  padding: 0;
 }
 
 .address {
@@ -65,12 +64,54 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The menu's lead value: the trading account's equity. */
+.chevron {
+  color: var(--icon);
+}
+
+/* ---- the account menu: who, how much, then what to do */
+.menu {
+  width: var(--w-menu);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.accountText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.accountAddress {
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.accountKind {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+/* The balances: a quiet inset group, so the figures read apart from the actions without a line. */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+}
+
+/* The lead value: the trading account's equity. */
 .lead {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
 .leadLabel {
@@ -93,35 +134,9 @@
   font-weight: var(--weight-regular);
 }
 
-.chevron {
-  color: var(--icon);
-}
-
-.menu {
-  width: var(--w-menu);
-}
-
-.full {
-  padding: 0 var(--space-3) var(--space-2);
-  color: var(--text-3);
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
-  overflow-wrap: anywhere;
-}
-
-.warn {
-  margin: 0 var(--space-3) var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--warning-tint);
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
-}
-
 .balances {
   display: flex;
   flex-direction: column;
-  padding: 0 var(--space-3) var(--space-2);
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
 }
@@ -139,6 +154,20 @@
 
 .balances dd {
   text-align: right;
+}
+
+.warn {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warning-tint);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.itemIcon {
+  flex: none;
+  color: var(--icon);
 }
 
 .actions {
@@ -159,6 +188,10 @@
   border-radius: var(--radius-md);
   background: var(--surface-panel);
   font-size: var(--text-body);
+}
+
+.skeleton.compact {
+  padding: 0;
 }
 
 .skeletonBadge {

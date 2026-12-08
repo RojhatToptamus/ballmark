@@ -160,11 +160,15 @@ export default function MarkChart({ points, from, to, direction, markers, onMark
     const c = chart.current, box = el.current;
     if (!c || !box || points.length === 0) return;
     const ts = c.timeScale();
+    // A marker shows only when its time is inside the visible window. The library returns a coordinate for any time
+    // in the data, also one before the window (the opening, on a range that starts later), which would put the marker
+    // outside the chart. Marker times are data point times, so a point at the window's first bar still shows.
     const place = () => {
-      const sr = series.current;
+      const sr = series.current, visible = ts.getVisibleRange();
       if (!sr) return;
       setPlaced(
         markers.flatMap((m) => {
+          if (!visible || m.time < (visible.from as number) || m.time > (visible.to as number)) return [];
           const x = ts.timeToCoordinate(m.time as UTCTimestamp), y = sr.priceToCoordinate(m.price);
           return x === null || y === null ? [] : [{ m, x, y }];
         }),

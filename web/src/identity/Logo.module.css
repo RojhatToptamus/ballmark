@@ -12,6 +12,8 @@
   fill: var(--brand);
 }
 
+/* Mark and wordmark (DESIGN.md 2.2). The wordmark's line is the mark's height, and Inter centers its capitals on the
+   line, so the disc's center meets the center of the capitals without an offset. */
 .lockup {
   display: inline-flex;
   align-items: center;
@@ -20,13 +22,15 @@
 }
 
 .word {
-  font-size: var(--text-lead);
-  line-height: var(--leading-lead);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-title);
+  font-size: var(--text-logo);
+  line-height: var(--leading-logo);
+  font-weight: var(--weight-logo);
+  letter-spacing: var(--tracking-logo);
+  white-space: nowrap;
 }
 
-@media (width < 48rem) {
+/* The narrowest phones (below 360 px) have no room for the wordmark beside the navbar's controls: the mark alone. */
+@media (width < 22.5rem) {
   .collapse .word {
     display: none;
   }
