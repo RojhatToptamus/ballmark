@@ -45,7 +45,6 @@
   font-size: var(--text-body);
   line-height: var(--leading-body);
   outline: none;
-  cursor: default;
   user-select: none;
 }
 

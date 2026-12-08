@@ -118,7 +118,6 @@
   line-height: var(--leading-body);
   text-align: left;
   outline: none;
-  cursor: default;
   transition: background-color var(--dur-1) var(--ease);
 }
 

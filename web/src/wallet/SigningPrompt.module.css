@@ -33,7 +33,6 @@
   color: var(--text-3);
   font-size: var(--text-caption);
   line-height: var(--leading-caption);
-  cursor: pointer;
 }
 
 .heading {

@@ -1,8 +1,9 @@
-/* Tooltips carry definitions only (DESIGN.md 9). Ink surface, small text, scale from the trigger. */
+/* Tooltips carry definitions only (DESIGN.md 9). Ink surface, small text, scale from the trigger. A definition is a
+   sentence or two, so the padding gives it room, and a small arrow points at the term or icon it explains. */
 .content {
   z-index: var(--z-popover);
   max-width: var(--w-tooltip);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--ink);
   color: var(--on-ink);
@@ -15,6 +16,12 @@
 
 .content[data-state="instant-open"] {
   animation: none;
+}
+
+.arrow {
+  width: var(--tip-arrow-w);
+  height: var(--tip-arrow-h);
+  fill: var(--ink);
 }
 
 @keyframes enter {
@@ -40,18 +47,33 @@
   cursor: help;
 }
 
+/* The information icon: the size of the text it follows, so it never outweighs its label, and centered on the
+   capitals. Its hit area stays the small control's size (24 px), around the icon. */
 .info {
+  position: relative;
   display: inline-grid;
   place-items: center;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+  width: var(--icon-text);
+  height: var(--icon-text);
   padding: 0;
   border: 0;
   border-radius: var(--radius-full);
   background: none;
   color: var(--icon);
-  vertical-align: text-bottom;
+  vertical-align: var(--icon-text-shift);
   cursor: help;
+}
+
+.info svg {
+  width: 100%;
+  height: 100%;
+}
+
+.info::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--icon-text) - var(--control-xs)) / 2);
+  border-radius: var(--radius-full);
 }
 
 @media (hover: hover) and (pointer: fine) {

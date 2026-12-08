@@ -163,6 +163,13 @@
   --row-menu: 36px;
   --icon-sm: 16px;
   --icon-md: 20px;
+  /* An icon inside a line of text, such as a tooltip's information icon: the text's own size, never larger than its
+     words. Its box sits 0.125em below the baseline, so its center meets the center of Inter's capitals (0.73em). */
+  --icon-text: 1em;
+  --icon-text-shift: -0.125em;
+  /* A tooltip's arrow toward its trigger. */
+  --tip-arrow-w: 12px;
+  --tip-arrow-h: 6px;
   --touch-min: 44px;
   --header-h: 56px;
   --avatar-xs: 20px;

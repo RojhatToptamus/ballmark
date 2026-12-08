@@ -84,11 +84,16 @@ button, input, select, textarea {
   font-feature-settings: inherit;
 }
 
-button {
+/* The cursor, one rule for the whole app, set by role: anything that acts on a click shows the pointer (buttons,
+   links, menu items, options, tabs, radios, switches, disclosures); a disabled control shows "not allowed". A trigger
+   that only explains, such as a tooltip's term or icon, sets the help cursor in its own module. Components do not set
+   the pointer themselves. Specificity: the pointer rule has none (:where), so a component's own cursor wins; the
+   disabled rule has one class, so it wins over the pointer but not over a component's state, such as loading. */
+:where(button, summary, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"]) {
   cursor: pointer;
 }
 
-button:disabled {
+:where(button, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"]):is(:disabled, [aria-disabled="true"], [data-disabled]) {
   cursor: not-allowed;
 }
 
